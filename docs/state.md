@@ -27,20 +27,21 @@ przez użytkownika w całości (rekomendacje domyślne). Wynik: 32 decyzje (D1-D
 zamknięty rejestr kodów błędów (`06` §1.1), etap E0 podzielony na E0a/E0b, macierz weryfikacji z wierszami
 V/VE/VX, pułapki P1-P49, szkielet `scenariusz-obrony.md`.
 Lokalne repozytorium gita: gałąź `main` (pusty commit startowy) i `docs/project-plan` z dokumentacją. Bez remote.
-Gałąź `feat/e0a-skeleton` (od `docs/project-plan`): szkielet E0a działa w Dockerze, przeszedł `/review` i `/cso`.
+Gałąź `feat/e0a-skeleton` (od `docs/project-plan`): etap E0a zamknięty (kod, testy, `/review`, `/cso`, dokumentacja).
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste.
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod zweryfikowany w Dockerze (migracje, 25 e2e, V44, VX12, TTHW ok. 3 min); `/review` czysty po 5 poprawkach; `/cso` partial, 0 podatności | `/document-release` |
+| E1 Uwierzytelnianie | - | nie rozpoczęty | `/plan-eng-review` na `docs/design/auth.md` |
 
 ## Następny krok
 
-**Zamknięcie E0a**: `/document-release`: wpisy F01, F03, F04, F05, F06, F07 w `fragmenty-kodu.md` (pliki i wiersze),
-statusy w `08-owasp-top10.md` i `09-katalog-podatnosci.md`, wiersze osoby C w `scenariusz-obrony.md`. Potem E1
-według `14-plan-implementacji.md` (zacznij od `docs/design/auth.md`, `/plan-eng-review` na nim).
+**E1 Uwierzytelnianie** według `14-plan-implementacji.md`: najpierw `/plan-eng-review` na `docs/design/auth.md`,
+potem nowa gałąź `feat/e1-auth` od `feat/e0a-skeleton`. E1 obejmuje też moduł e-mail z `runAfterCommit`, klienta
+API frontu, `codeToMessage`, `AuthProvider` i zdarzenie `ORIGIN_REJECTED`. Praca w `auth` pod `/guard`; po kodzie
+`/review` + `/cso`. E0b (CI) czeka na repozytorium GitHub.
 Uruchomienie testów e2e: `cp docker-compose.override.example.yml docker-compose.override.yml`, w `.env`
 `DEV_DB_PORT=5433` (na tej maszynie 5432 zajmuje lokalny Postgres), `docker compose up -d postgres`,
 `pnpm --filter backend test:e2e`.
@@ -74,7 +75,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Etap | Status | Data |
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
-| E0a Szkielet | W TOKU (po `/review` i `/cso`, przed `/document-release`) | 2026-12-23 |
+| E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | - | |
 | E2 MFA | - | |

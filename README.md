@@ -7,7 +7,7 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etap E0a (szkielet). Działa pusta aplikacja za Caddy, API `/api/v1/health`, baza z rolami i migracjami.
+> Status: etap E0a (szkielet) zamknięty, następny E1 (uwierzytelnianie). Działa pusta aplikacja za Caddy, API `/api/v1/health`, baza z rolami i migracjami.
 > Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania
