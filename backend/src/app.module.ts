@@ -13,6 +13,7 @@ import { GLOBAL_THROTTLE } from './common/security.constants.js';
 import { AppConfig } from './config/app-config.js';
 import { ConfigModule } from './config/config.module.js';
 import { HealthController } from './health/health.controller.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({})
 export class AppModule implements NestModule {
@@ -21,6 +22,7 @@ export class AppModule implements NestModule {
       module: AppModule,
       imports: [
         ConfigModule.register(config),
+        PrismaModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({
           throttlers: [{ name: 'default', ttl: GLOBAL_THROTTLE.ttlMs, limit: GLOBAL_THROTTLE.limit }],

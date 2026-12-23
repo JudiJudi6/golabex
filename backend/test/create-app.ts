@@ -41,6 +41,12 @@ export class ProbeController {
   }
 
   @Public()
+  @Get('ping')
+  ping(): { pong: true } {
+    return { pong: true };
+  }
+
+  @Public()
   @Get('crash')
   crash(): never {
     throw new Error('database password=hunter2 leaked in message');

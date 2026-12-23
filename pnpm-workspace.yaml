@@ -10,5 +10,7 @@ engineStrict: true
 
 allowBuilds:
   sharp: true
+  prisma: true
+  "@prisma/engines": true
   "@parcel/watcher": false
   "@scarf/scarf": false

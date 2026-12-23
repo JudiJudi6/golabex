@@ -77,7 +77,7 @@ describe('HTTP security baseline', () => {
   });
 
   it('V41 sends API security headers without X-Powered-By', async () => {
-    const response = await request(app.getHttpServer()).get('/api/v1/health');
+    const response = await request(app.getHttpServer()).get('/api/v1/e2e-probe/ping');
     expect(response.status).toBe(200);
     expect(response.headers['content-security-policy']).toBe("default-src 'none';frame-ancestors 'none'");
     expect(response.headers['x-content-type-options']).toBe('nosniff');
@@ -88,9 +88,9 @@ describe('HTTP security baseline', () => {
   it('VX09 answers the 101st request in a minute with 429, Retry-After and details', async () => {
     const server = app.getHttpServer();
     for (let i = 0; i < 100; i += 1) {
-      await request(server).get('/api/v1/health').expect(200);
+      await request(server).get('/api/v1/e2e-probe/ping').expect(200);
     }
-    const response = await request(server).get('/api/v1/health');
+    const response = await request(server).get('/api/v1/e2e-probe/ping');
     expect(response.status).toBe(429);
     expect(response.headers['retry-after']).toMatch(/^\d+$/);
     expect(response.body.error.code).toBe('TOO_MANY_REQUESTS');

@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger 
 import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ApiError, type FieldError } from './api-error.js';
+import { SERVICE_BUSY_RETRY_AFTER_SECONDS } from '../security.constants.js';
 import { ErrorCode, type ErrorCodeName } from './error-codes.js';
 
 const CODE_BY_STATUS: Readonly<Record<number, ErrorCodeName>> = {
@@ -35,8 +36,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = http.getResponse<Response>();
     const requestId = String(request.id);
     const { code, fields, details } = this.classify(exception, response);
-    if (ErrorCode[code].status >= 500) {
+    if (ErrorCode[code].status === 500) {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');
+    }
+    if (ErrorCode[code].status === 503 && !response.hasHeader('Retry-After')) {
+      response.setHeader('Retry-After', String(SERVICE_BUSY_RETRY_AFTER_SECONDS));
     }
     const body: ErrorBody = { error: { code, message: ErrorCode[code].message, requestId } };
     if (fields !== undefined) {

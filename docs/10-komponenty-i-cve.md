@@ -21,7 +21,7 @@ podatności dotyczą używanych wersji i sposobu wykorzystania komponentów w ap
 
 ## 2. Komponenty (planowane wersje)
 
-Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy wersje z lockfile'a** i datę.
+Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0a): `prisma` 7.10.x opublikowano tokenem bota bez atestacji provenance, a 7.9.1 (CLI, klient, adapter) ma atestację SLSA z GitHub Actions; `trustPolicy: no-downgrade` (D21) odrzucił 7.10.1, polityka zostaje bez wyjątku. **Przy scaffoldzie wpisujemy wersje z lockfile'a** i datę.
 
 ### 2.1. Środowisko i infrastruktura
 
@@ -45,7 +45,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
 | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.x / 4.8.x | aktualizacje na żywo |
-| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.10.x (jedna linia dla trzech pakietów) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
+| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
 | `otplib` | 13.x | TOTP |
