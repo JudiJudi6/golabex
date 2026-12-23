@@ -10,3 +10,5 @@ engineStrict: true
 
 allowBuilds:
   sharp: true
+  "@parcel/watcher": false
+  "@scarf/scarf": false

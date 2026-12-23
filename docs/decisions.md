@@ -516,7 +516,10 @@ debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (
 2. `minimumReleaseAge` w `pnpm-workspace.yaml`: nie instalujemy wersji opublikowanej w ostatnich 3 dniach
    (robak npm „Shai-Hulud” 2025 publikował złośliwe wersje, wykrywane zwykle w ciągu godzin-dni).
 3. Skrypty instalacyjne zablokowane domyślnie; jawna lista pakietów, które mogą je uruchomić (`argon2`, `sharp`,
-   `prisma`, silniki Prismy).
+   `prisma`, silniki Prismy). pnpm 12: mapa `allowBuilds` w `pnpm-workspace.yaml` i `strictDepBuilds: true` (pakiet
+   ze skryptem spoza mapy przerywa instalację). Jawnie odrzucone: `@scarf/scarf` (telemetria instalacji ze
+   `swagger-ui-dist`) i `@parcel/watcher` (natywny watcher Jesta, niepotrzebny bez trybu watch). Dodatkowo
+   `blockExoticSubdeps`, `trustPolicy: no-downgrade`, `engineStrict` (E0a).
 4. Obrazy Dockera przypięte po digest; GitHub Actions przypięte po SHA commita; `permissions: contents: read`.
 5. CI: `pnpm audit --audit-level=high`, skan sekretów (gitleaks), SBOM CycloneDX jako artefakt, Dependabot.
 6. Każda zależność w `docs/10-komponenty-i-cve.md` z wersją i wynikiem analizy CVE.
@@ -590,7 +593,8 @@ Sieci (ENG-33):
 - `web` (`internal: true`): caddy i frontend; frontend nie ma dostępu wychodzącego ani do backendu i bazy
   (uściślenie przy E0a: sieć z publikowanym portem nie może być `internal`, więc frontend nie może dzielić `edge`),
 - `data` (`internal: true`): backend, postgres, migrate,
-- `mail` (tylko lokalnie): backend i mailpit; zwykła sieć, bo Docker nie publikuje portu UI z sieci `internal`,
+- `mail` (tylko lokalnie): backend i mailpit; zwykła sieć, bo Docker nie publikuje portu UI z sieci `internal`;
+  z mailpit osiągalny jest tylko port API backendu (te same guardy co dla Caddy), nie baza ani frontend,
 - `devdb` (tylko z override, ENG-39): postgres i port hosta.
 Wolumen Postgresa 18 montowany pod `/var/lib/postgresql` (nowy `PGDATA` obrazu: `/var/lib/postgresql/18/docker`).
 Kolejność startu: `migrate` czeka na `postgres: service_healthy`, backend na `postgres: service_healthy`

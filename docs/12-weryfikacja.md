@@ -56,14 +56,14 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V31 | upload limity | e2e: 6 MB → 413; 6 plików → 400; obraz 20 000² → odrzucony | P36 | T28 | PLAN |
 | V32 | XSS | e2e/qa: opis z `<script>`/`onerror` wyświetlany jako tekst; CSP w nagłówku | P09, P10 | T13 | PLAN |
 | V33 | SQLi | e2e: `q` z ładunkami SQL nie zmienia wyniku; `sort` spoza enum → 400; test grep `Unsafe(` | P08 | T12 | PLAN |
-| V34 | błędy | e2e: wymuszony wyjątek → 500 bez stosu, z `requestId` | P27 | T22 | PLAN |
+| V34 | błędy | e2e: wymuszony wyjątek → 500 bez stosu, z `requestId` | P27 | T22 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | V35 | logi bez sekretów | e2e: hasło-kanarek nie występuje w przechwyconych logach | P28 | T23 | PLAN |
 | V36 | dziennik append-only | e2e (SQL jako `golabex_app`): `UPDATE`/`DELETE security_events` → błąd | - | T17 | PLAN |
 | V37 | zdarzenia logowane | e2e: każdy typ z D15 p. 3 powstaje w odpowiedniej sytuacji | - | T19 | PLAN |
-| V38 | konfiguracja fail closed | e2e: start bez `JWT_ACCESS_SECRET` → proces kończy się błędem | P32 | T04 | PLAN |
-| V39 | Swagger w produkcji | e2e: `NODE_ENV=production` → `/api/docs` 404 | P35 | - | PLAN |
+| V38 | konfiguracja fail closed | e2e: start bez `JWT_ACCESS_SECRET` → proces kończy się błędem | P32 | T04 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
+| V39 | Swagger w produkcji | e2e: `NODE_ENV=production` → `/api/docs` 404 | P35 | - | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | V40 | inwentarz tras | e2e: lista tras = `06-rest-api.md` | - | API9 | PLAN |
-| V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | PLAN |
+| V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | ZROBIONE dla API (`http-baseline.e2e-spec.ts`); nagłówki Caddy i CSP frontendu sprawdzone curl i /browse w E0a, test automatyczny w E8 |
 | V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | PLAN |
 | V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
 | V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | PLAN |
@@ -93,7 +93,7 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VE14 | praca po commicie nie zabija procesu (ENG-22) | e2e: odrzucony mock maila po commicie → proces działa, `EMAIL_FAILED` | - | T29 | PLAN |
 | VE15 | błędy blokad bez 500 (ENG-15) | e2e: wymuszony lock timeout → 503 + `Retry-After` | - | T27 | PLAN |
 | VE16 | kolejność blokad (ENG-15) | e2e: równolegle blokada admina + webhook + wygaszanie → brak 500, stan spójny | - | T09 | PLAN |
-| VE17 | tylko JSON (D4, ENG-34) | e2e: `text/plain` → 415; `application/json; charset=utf-8` przyjęty; webhook z `charset` przyjęty | - | T14 | PLAN |
+| VE17 | tylko JSON (D4, ENG-34) | e2e: `text/plain` → 415; `application/json; charset=utf-8` przyjęty; webhook z `charset` przyjęty | - | T14 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | PLAN |
 | VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | PLAN |
 | VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | PLAN |
@@ -101,7 +101,7 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | PLAN |
 | VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | PLAN |
 | VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | PLAN |
-| VX01 | konfiguracja fail closed (D19, D22, DX-2, ENG-36) | unit: `mailpit` + `production` → błąd; brak `NODE_ENV` → błąd; `sk_live_` odrzucony; dwa braki w jednym przebiegu; wartość nie pojawia się w wyjściu | - | T23 | PLAN |
+| VX01 | konfiguracja fail closed (D19, D22, DX-2, ENG-36) | unit: `mailpit` + `production` → błąd; brak `NODE_ENV` → błąd; `sk_live_` odrzucony; dwa braki w jednym przebiegu; wartość nie pojawia się w wyjściu | - | T23 | PLAN (E0a: `mailpit`+`production`, brak `NODE_ENV`, wiele błędów naraz, brak wartości w wyjściu zrobione w `app-config.spec.ts`; `sk_live_` w E6) |
 | VX02 | init-env (D32, DX-1) | unit: drugie uruchomienie nie zmienia pliku; istniejąca wartość zachowana; wyjście bez wygenerowanych wartości; wartości przechodzą walidację | - | T23 | PLAN |
 | VX03 | seed-dev (D13, D32) | unit/e2e: odmowa przy `production` i bez `NODE_ENV`; bez admina błąd; słabe `SEED_DEMO_PASSWORD` błąd; idempotencja | - | T32 | PLAN |
 | VX04 | create-admin (D13, DX-7) | e2e CLI: `--password-stdin` tworzy admina; bez TTY i flagi exit 2 w < 2 s; istniejący e-mail → exit 1, rola bez zmian | - | T32 | PLAN |
@@ -109,10 +109,10 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VX06 | CSP bez wyjątków (D18, ENG-21) | CI: reguła lint propsa `style`; /qa: brak naruszeń CSP w konsoli na każdej trasie buildu produkcyjnego | P31 | T13 | PLAN |
 | VX07 | szkic niewidoczny (D31) | e2e: obcy → 404 na `GET` i `POST /bids` dla DRAFT; szkic nie w katalogu; `publish` obcego → 404, z ACTIVE → 409 | P03 | T20 | PLAN |
 | VX08 | dane tylko dla właściwego widza (DES-6, DES-7, DES-14) | e2e: `myAlias` i `myPayment` nie wracają gościowi, innemu użytkownikowi ani sprzedawcy; publiczny `UNPAID` bez stanu płatności | - | T21 | PLAN |
-| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN |
+| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN (E0a: `ErrorCode` ↔ `06` w `error-codes.spec.ts`, 429 z `Retry-After` w e2e; `codeToMessage` i `minNextBid` później) |
 | VX10 | limity WebSocket (D10, ENG-24, DX-10) | unit/e2e: 21. połączenie z IP odrzucone; 11. pokój → `ROOM_LIMIT`; 31. `join` w minucie → `ROOM_LIMIT` | - | T30 | PLAN |
 | VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | PLAN |
-| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `backend:4000` nieosiągalny; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | PLAN |
+| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `postgres:5432` i `frontend:3000` nieosiągalne; z frontendu brak wyjścia do internetu i do `backend:4000`; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | PLAN |
 
 ## 3. Wyniki pomiarów
 

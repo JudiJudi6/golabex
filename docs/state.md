@@ -33,18 +33,20 @@ Kodu jeszcze nie ma. `.env` ma wygenerowane lokalnie sekrety; klucze usług zewn
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0a Szkielet | gałąź `feat/e0a-skeleton` | start | spike CSP, potem workspace, compose, Nest, Prisma, Next |
+| E0a Szkielet | gałąź `feat/e0a-skeleton` | zrobione: spike CSP + szkielet Next, `env:init`, compose (caddy, frontend, backend, postgres, mailpit, profil stripe), `db/init`, Caddyfile, backend z `parseConfig` i `/health` | baza bezpieczeństwa Nest, Prisma, ESLint, e2e, README |
 
 ## Następny krok
 
-**E0a krok 1: spike CSP** (D19, `design/ui.md`): minimalna aplikacja Next.js 16 z `proxy.ts` ustawiającym CSP
-z nonce dla `script-src` i `style-src`, `force-dynamic`; sprawdzić w przeglądarce (`/browse`), że strona działa
-bez błędów CSP w konsoli i bez `unsafe-inline`. Jeśli nonce dla stylów nie działa z Tailwind 4, wynik idzie do
-`decisions.md` D19 przed dalszą pracą. Potem kolejno wg `14-plan-implementacji.md` E0a: `pnpm-workspace.yaml`
-(przypięty pnpm/Node, `minimumReleaseAge`, lista pakietów z dozwolonymi skryptami, D21), `scripts/init-env.mjs`
-(D32), `docker-compose.yml` + `db/init` + `caddy/Caddyfile`, szkielet Nest, pełny schemat Prisma, szkielet Next,
-ESLint, harness e2e. Sprawdzenie końcowe: `docker compose up --build` → `http://localhost:8080/api/v1/health`
-zwraca `{"status":"ok"}`, `pnpm --filter backend test:e2e` przechodzi na `golabex_test`.
+**E0a krok 4: baza bezpieczeństwa backendu** wg `14-plan-implementacji.md` E0a i D14/D17/D19: pino z redakcją,
+helmet (CSP API `default-src 'none'`), globalny filtr wyjątków z `requestId` i rejestrem `ErrorCode`
+(`backend/src/common/errors/error-codes.ts` = tabela `06` §1.1), middleware 415 (tylko JSON), `ValidationPipe`
+(`whitelist`, `forbidNonWhitelisted`, `forbidUnknownValues`), szkielety globalnych guardów w kolejności D14 z `@Public()`,
+throttler, `runAfterCommit`, moduł `mail` (transport `mailpit`/`resend`), Swagger tylko poza produkcją, Jest + testy
+jednostkowe `parseConfig`. Potem krok 5: pełny schemat Prisma 7.10 z `05` + migracje (rozszerzenia, granty, trigger)
++ usługa `migrate` w compose; krok 6: ESLint z regułami bezpieczeństwa (oba pakiety); krok 7: harness e2e na
+`golabex_test`; krok 8: README ścieżka startowa (pomiar TTHW), `/review` + `/cso` na całym E0a, `/document-release`.
+Sprawdzenie stosu: `pnpm env:init && docker compose up -d --build` → `curl http://localhost:8080/api/v1/health`
+zwraca `{"status":"ok"}`.
 
 ## Czeka na użytkownika
 

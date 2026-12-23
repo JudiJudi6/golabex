@@ -1,0 +1,67 @@
+import { Body, Controller, Get, type INestApplication, Post, type Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { IsString, MaxLength } from 'class-validator';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { Public } from '../src/common/auth/public.decorator.js';
+import { type AppConfig, parseConfig } from '../src/config/app-config.js';
+
+export const TEST_ORIGIN = 'http://localhost:8080';
+
+export function testConfig(overrides: Record<string, string> = {}): AppConfig {
+  const result = parseConfig({
+    NODE_ENV: 'test',
+    APP_ORIGIN: TEST_ORIGIN,
+    DATABASE_URL: 'postgresql://golabex_app:unused@localhost:5432/golabex_test',
+    JWT_ACCESS_SECRET: 'e2e-'.repeat(16),
+    MFA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
+    MAIL_TRANSPORT: 'mailpit',
+    MAIL_DAILY_BUDGET: '500',
+    ...overrides,
+  });
+  if (!result.ok) {
+    throw new Error(result.errors.join('\n'));
+  }
+  return result.config;
+}
+
+class EchoDto {
+  @IsString()
+  @MaxLength(20)
+  name!: string;
+}
+
+@Controller('e2e-probe')
+export class ProbeController {
+  @Public()
+  @Post('echo')
+  echo(@Body() body: EchoDto): { name: string } {
+    return { name: body.name };
+  }
+
+  @Public()
+  @Get('crash')
+  crash(): never {
+    throw new Error('database password=hunter2 leaked in message');
+  }
+
+  @Get('private')
+  privateRoute(): { ok: true } {
+    return { ok: true };
+  }
+}
+
+export async function createApp(
+  config: AppConfig = testConfig(),
+  controllers: Type[] = [ProbeController],
+): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule.register(config)],
+    controllers,
+  }).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
+  configureApp(app, config);
+  await app.init();
+  return app;
+}
