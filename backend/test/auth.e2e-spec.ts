@@ -473,11 +473,11 @@ describe('Authentication', () => {
     jest.spyOn(fs, 'writeSync').mockImplementation(((fd: number, data: unknown, ...rest: unknown[]) => {
       capture(data);
       return (writeSync as (...args: unknown[]) => number)(fd, data, ...rest);
-    }) as typeof fs.writeSync);
+    }));
     jest.spyOn(fs, 'write').mockImplementation(((fd: number, data: unknown, ...rest: unknown[]) => {
       capture(data);
       (write as (...args: unknown[]) => void)(fd, data, ...rest);
-    }) as typeof fs.write);
+    }));
     const email = uniqueEmail();
     await client().post('/auth/register', { email, displayName: 'Jan Kowalski', password: canary });
     await client().post('/auth/login', { email, password: canary });
