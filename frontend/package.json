@@ -14,10 +14,13 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/jest": "^30.0.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "jest": "^30.5.2",
     "tailwindcss": "^4.3.5",
+    "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
   }
 }

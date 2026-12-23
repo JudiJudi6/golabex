@@ -9,6 +9,7 @@ strictDepBuilds: true
 engineStrict: true
 
 allowBuilds:
+  argon2: true
   sharp: true
   prisma: true
   "@prisma/engines": true
