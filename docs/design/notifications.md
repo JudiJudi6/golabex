@@ -5,7 +5,8 @@ Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E1). Decyzje: D7, D1
 ## 1. Moduł `mail`
 
 - Jedna metoda `send({ to, template, data })`. Transport z `MAIL_TRANSPORT` (wymagane, bez wartości domyślnej):
-  - `resend`: SDK Resend, `RESEND_API_KEY` wymagany,
+  - `resend`: `POST https://api.resend.com/emails` zwykłym `fetch` z `Authorization: Bearer RESEND_API_KEY` (wymagany),
+    bez SDK (przegląd E1, R1),
   - `mailpit`: `POST http://mailpit:8025/api/v1/send` zwykłym `fetch`, dozwolony tylko przy `NODE_ENV` ∈
     {`development`, `test`} (CEO-1).
   Oba: timeout 10 s, jedno ponowienie po 2 s.

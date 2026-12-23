@@ -55,7 +55,6 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
 | `sharp` | 0.35.x | dekodowanie i przekodowanie zdjęć |
 | `stripe` | 23.x | Stripe API (Checkout, webhook) |
-| `resend` | 6.x | e-mail |
 | `@supabase/supabase-js` | 2.x | Supabase Storage |
 | `jest`, `supertest`, `ts-jest` | 30.x | testy |
 

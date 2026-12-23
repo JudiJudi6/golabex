@@ -138,7 +138,8 @@ ochrony; zapisane w `13-dlug-bezpieczenstwa.md` jako opcja wzmocnienia).
    je podnieść bez migracji (rehash przy następnym logowaniu).
 2. Polityka: długość 12-128 znaków, dowolne znaki Unicode, bez wymogów „wielka litera + cyfra + znak”, bez
    okresowej zmiany. Hasło nie może być na liście 10 000 najpopularniejszych haseł (plik w repo, ładowany przy
-   starcie) i nie może zawierać e-maila użytkownika.
+   starcie) i nie może zawierać części lokalnej e-maila użytkownika (bez rozróżniania wielkości liter), gdy ta ma co
+   najmniej 4 znaki; krótsza nie jest sprawdzana, bo odrzucałaby zwykłe hasła (uściślenie z przeglądu E1, R4).
 3. Weryfikacja przy logowaniu w czasie stałym względem istnienia konta: gdy konta nie ma, i tak liczymy
    Argon2id na stałym, fałszywym hashu (brak wycieku istnienia konta przez czas odpowiedzi).
 
@@ -377,8 +378,10 @@ Test e2e przechodzi po liście wszystkich tras i sprawdza, że każda bez `@Publ
    bidding), zły podpis webhooka, rozjazd kwoty płatności, każda akcja admina, wstrzymany e-mail.
    `ACCESS_DENIED` zapisywane dla 403 i dla JWT ze złym podpisem, nie dla brakującego ani wygasłego tokenu (to zwykły
    ruch). Zdarzenia bez uwierzytelnienia o dużym wolumenie (`ORIGIN_REJECTED`, `LOGIN_FAILED` dla nieistniejącego
-   konta, `WEBHOOK_SIGNATURE_INVALID`) są agregowane: jeden wiersz na typ i IP na minutę z licznikiem w `details`
-   (ENG-13). Zapisy ścieżki odrzucenia są commitowane osobno, przed zwróceniem błędu (ENG-4).
+   konta, `WEBHOOK_SIGNATURE_INVALID`) są agregowane (ENG-13): pierwsze zdarzenie okna (typ, IP, minuta) zapisywane od
+   razu, kolejne liczone w pamięci procesu, a po zamknięciu okna jeden wiersz podsumowania `details: { count,
+   windowStart, aggregated: true }`, gdy było ich więcej (uściślenie z przeglądu E1, R2: trigger append-only nie
+   pozwala podbijać licznika w istniejącym wierszu). Zapisy ścieżki odrzucenia są commitowane osobno, przed zwróceniem błędu (ENG-4).
 4. Logi aplikacyjne: `nestjs-pino`, JSON, redakcja `cookie`, `authorization`, `stripe-signature`, pól `password`,
    `token`, `code`, `secret` oraz nagłówka odpowiedzi `set-cookie` (ENG-20). Wartości od użytkownika w logach są
    polami JSON, nie sklejanym tekstem (log injection, CWE-117).
@@ -539,7 +542,8 @@ debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (
 
 ## D22 - E-maile przez Resend, wysyłane po commicie, bez outboxa -> PRZYJĘTE (2026-12-23)
 
-**Decyzja.** Moduł `mail` z jedną funkcją wysyłki (SDK Resend, timeout 10 s, jedno ponowienie). Wywoływany po
+**Decyzja.** Moduł `mail` z jedną funkcją wysyłki (REST API Resend zwykłym `fetch`, bez SDK; timeout 10 s, jedno
+ponowienie; uściślenie z przeglądu E1, R1: jeden kod wysyłki dla obu transportów i jedna zależność mniej). Wywoływany po
 zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią HTTP (ENG-10, ENG-22). Błąd wysyłki
 logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
 Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
@@ -657,6 +661,9 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
 2. Zablokowanie użytkownika: jego płatności `PENDING` → `EXPIRED` (z `sessions.expire`), jego aktywne aukcje →
    `BLOCKED`; aukcje, w których prowadzi, kończą się normalnie i bez płatności przechodzą w `UNPAID` po terminie
    (ENG-31). Endpointy: `POST /admin/users/:id/block` i `/unblock` (DX-12).
+3. Blokada zamraża konto także wobec tokenów e-mail wydanych wcześniej: `verify-email` i `reset-password` na koncie
+   `BLOCKED` → 400 `INVALID_TOKEN` bez zmian, a przejście do `ACTIVE` jest wyłącznie warunkowym `UPDATE … WHERE
+   status = 'PENDING_VERIFICATION'` (przegląd E1, R3).
 
 **OWASP.** A01, A07.
 

@@ -28,20 +28,24 @@ zamknięty rejestr kodów błędów (`06` §1.1), etap E0 podzielony na E0a/E0b,
 V/VE/VX, pułapki P1-P49, szkielet `scenariusz-obrony.md`.
 Lokalne repozytorium gita: gałąź `main` (pusty commit startowy) i `docs/project-plan` z dokumentacją. Bez remote.
 Gałąź `feat/e0a-skeleton` (od `docs/project-plan`): etap E0a zamknięty (kod, testy, `/review`, `/cso`, dokumentacja).
+Gałąź `feat/e1-auth` (od `feat/e0a-skeleton`): plan E1 po `/plan-eng-review` (decyzje D1-D7 przeglądu w `design/auth.md`
+rejestr R1-R6, zadania T1-T9); kodu E1 jeszcze nie ma.
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste.
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E1 Uwierzytelnianie | - | nie rozpoczęty | `/plan-eng-review` na `docs/design/auth.md` |
+| E1 Uwierzytelnianie | `feat/e1-auth` | plan po przeglądzie eng, kod nie rozpoczęty | zadania T1-T9 z `design/auth.md` „Implementation Tasks” |
 
 ## Następny krok
 
-**E1 Uwierzytelnianie** według `14-plan-implementacji.md`: najpierw `/plan-eng-review` na `docs/design/auth.md`,
-potem nowa gałąź `feat/e1-auth` od `feat/e0a-skeleton`. E1 obejmuje też moduł e-mail z `runAfterCommit`, klienta
-API frontu, `codeToMessage`, `AuthProvider` i zdarzenie `ORIGIN_REJECTED`. Praca w `auth` pod `/guard`; po kodzie
-`/review` + `/cso`. E0b (CI) czeka na repozytorium GitHub.
+**E1 Uwierzytelnianie, kod** na gałęzi `feat/e1-auth`: zadania T1-T9 z sekcji „Implementation Tasks” w
+`docs/design/auth.md` w kolejności torów („Równoległość”): najpierw `security-events` + `common/after-commit.ts`
+(T1, T3), potem `mail` przez `fetch` (T4), potem `auth` (T2, T5, T8, T9) z podziałem z §8 i §3 p.5-8; równolegle
+`frontend/lib` z Jest (T6). Nowe zależności E1: `@nestjs/jwt`, `argon2`, `cookie-parser` (są w `10`; `resend` usunięty,
+R1). Praca w `auth` pod `/guard`; testy z planu testów (`auth.md` §7) z prefiksami wierszy `12`; po kodzie `/review` +
+`/cso`. E0b (CI) czeka na repozytorium GitHub.
 Uruchomienie testów e2e: `cp docker-compose.override.example.yml docker-compose.override.yml`, w `.env`
 `DEV_DB_PORT=5433` (na tej maszynie 5432 zajmuje lokalny Postgres), `docker compose up -d postgres`,
 `pnpm --filter backend test:e2e`.
@@ -91,6 +95,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | `/plan-eng-review` E1: agregacja zdarzeń bez `UPDATE` (D15 p.3), e-mail przez `fetch` bez SDK Resend (D22), blokada zamraża tokeny e-mail (D29 p.3), próg części lokalnej e-maila w haśle (D5 p.2), Jest we froncie, kolejność retencji w `11` |
 | 2026-12-23 | E0a `/review`: IP klienta w logach zamiast IP Caddy, `.env` z prawami 0600 (test VX02 na Linuksie), log awarii bazy w health, lint tylko kodu projektu, doprecyzowany V44; `/cso` statyczny bez podatności |
 | 2026-12-23 | E0a kod: spike CSP (D18 p.5, P50), compose z segmentacją sieci, Prisma 7.9.1 (provenance), baza bezpieczeństwa API, ESLint, testy (9 unit, 13 e2e HTTP, 4 `env:init`) |
 | 2026-12-23 | `/autoplan` na planie: 94 zobowiązania przeglądu wprowadzone do `docs/`, nowe D31-D32, P41-P49, VE/VX, SD15-SD25, `scenariusz-obrony.md` |
