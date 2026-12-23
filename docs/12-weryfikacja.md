@@ -69,6 +69,51 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | PLAN |
 | V45 | zależności | `pnpm audit`, OSV, Trivy bez nierozpatrzonych `high`/`critical` | - | T18 | PLAN |
 
+### 2.1. Wiersze z przeglądu /autoplan 2026-12-23
+
+Każdy test bezpieczeństwa ma w nazwie identyfikator wiersza (np. `VE01 rejects bid that acquired lock after ends_at`),
+więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9). Plan testów: artefakt Eng
+(`~/.gstack/projects/GolabEx/…-eng-review-test-plan-*.md`).
+
+| ID | Zabezpieczenie | Test / sposób | Pułapka | Zagrożenie | Status |
+|---|---|---|---|---|---|
+| VE01 | czas oferty po blokadzie (D9, ENG-1) | e2e: transakcja A trzyma blokadę przez `ends_at`, oferta B rozpoczęta wcześniej → 409 `AUCTION_ENDED` | - | T08, T09 | PLAN |
+| VE02 | zamknięcie nie nadpisuje przedłużenia (D28, ENG-2) | e2e: oferta przedłużająca między wyborem kandydatów a zamknięciem → aukcja `ACTIVE`; unit: reentrancja harmonogramu | - | T09 | PLAN |
+| VE03 | jednorazowe sekrety (ENG-3) | e2e: równoległe refresh, kod zapasowy, kod TOTP, token resetu i weryfikacji → dokładnie jeden sukces | - | T03, T06, T35 | PLAN |
+| VE04 | blokada konta przetrwa 401 (ENG-4, ENG-25) | e2e: 5 równoległych złych haseł → `locked_until` w bazie; 4 złe + 16 min + 1 → brak blokady; MFA przy blokadzie → 401 | - | T01 | PLAN |
+| VE05 | granice kwot Stripe (D8, ENG-5) | unit + e2e: 99 999 999 przyjęte, 100 000 000 → 400; cena 199 → 400, 200 → 201 | - | T16 | PLAN |
+| VE06 | zapłata po terminie (D12, ENG-6) | e2e: `completed` dla `EXPIRED` → `PAID_AFTER_EXPIRY` HIGH, stan bez zmian; checkout 20 min przed terminem → 409 | - | T05, T16 | PLAN |
+| VE07 | PAID tylko po zapłacie (ENG-7) | e2e: `completed` z `payment_status = 'unpaid'` → bez zmiany, WARN | - | T05 | PLAN |
+| VE08 | wiele sesji jednej płatności (ENG-8) | e2e: `completed` starszej sesji → PAID; `expired` starej nie dotyka bieżącej; dwa równoległe checkouty → ten sam URL | - | T05 | PLAN |
+| VE09 | idempotencja checkoutu (ENG-8, DX-10) | e2e: timeout mocka → 503; ponowienie z identycznym kluczem i parametrami | - | T29 | PLAN |
+| VE10 | limit per użytkownik (ENG-9) | e2e: dwóch użytkowników za jednym IP ma osobne limity ofert | - | T27 | PLAN |
+| VE11 | odzyskanie zajętego adresu (ENG-11) | e2e: konto PENDING z hasłem atakującego → reset przez właściciela → loguje hasło właściciela, atakującego nie | - | T06 | PLAN |
+| VE12 | step-up przy MFA (ENG-12) | e2e: setup bez hasła → 400, złe hasło → 401, przy włączonym → 409; nieudane `enable` nie zmienia sekretu | - | T33 | PLAN |
+| VE13 | jedna reguła widoczności (ENG-19) | unit tabelaryczny `canViewAuction`; e2e: `GET /:id/bids` i WS `join` dla DRAFT/BLOCKED/CANCELLED → 404 / `NOT_FOUND` | P03 | T20 | PLAN |
+| VE14 | praca po commicie nie zabija procesu (ENG-22) | e2e: odrzucony mock maila po commicie → proces działa, `EMAIL_FAILED` | - | T29 | PLAN |
+| VE15 | błędy blokad bez 500 (ENG-15) | e2e: wymuszony lock timeout → 503 + `Retry-After` | - | T27 | PLAN |
+| VE16 | kolejność blokad (ENG-15) | e2e: równolegle blokada admina + webhook + wygaszanie → brak 500, stan spójny | - | T09 | PLAN |
+| VE17 | tylko JSON (D4, ENG-34) | e2e: `text/plain` → 415; `application/json; charset=utf-8` przyjęty; webhook z `charset` przyjęty | - | T14 | PLAN |
+| VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | PLAN |
+| VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | PLAN |
+| VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | PLAN |
+| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | PLAN |
+| VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | PLAN |
+| VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | PLAN |
+| VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | PLAN |
+| VX01 | konfiguracja fail closed (D19, D22, DX-2, ENG-36) | unit: `mailpit` + `production` → błąd; brak `NODE_ENV` → błąd; `sk_live_` odrzucony; dwa braki w jednym przebiegu; wartość nie pojawia się w wyjściu | - | T23 | PLAN |
+| VX02 | init-env (D32, DX-1) | unit: drugie uruchomienie nie zmienia pliku; istniejąca wartość zachowana; wyjście bez wygenerowanych wartości; wartości przechodzą walidację | - | T23 | PLAN |
+| VX03 | seed-dev (D13, D32) | unit/e2e: odmowa przy `production` i bez `NODE_ENV`; bez admina błąd; słabe `SEED_DEMO_PASSWORD` błąd; idempotencja | - | T32 | PLAN |
+| VX04 | create-admin (D13, DX-7) | e2e CLI: `--password-stdin` tworzy admina; bez TTY i flagi exit 2 w < 2 s; istniejący e-mail → exit 1, rola bez zmian | - | T32 | PLAN |
+| VX05 | frontend bez logiki serwerowej (D2, CEO-3, ENG-40, DES-12) | CI: błąd przy `route.ts`, `pages/api`, `next/headers`, `'use server'`, `cookies` w `proxy.ts`, `next/image` (test celowo złym plikiem) | - | T23 | PLAN |
+| VX06 | CSP bez wyjątków (D18, ENG-21) | CI: reguła lint propsa `style`; /qa: brak naruszeń CSP w konsoli na każdej trasie buildu produkcyjnego | P31 | T13 | PLAN |
+| VX07 | szkic niewidoczny (D31) | e2e: obcy → 404 na `GET` i `POST /bids` dla DRAFT; szkic nie w katalogu; `publish` obcego → 404, z ACTIVE → 409 | P03 | T20 | PLAN |
+| VX08 | dane tylko dla właściwego widza (DES-6, DES-7, DES-14) | e2e: `myAlias` i `myPayment` nie wracają gościowi, innemu użytkownikowi ani sprzedawcy; publiczny `UNPAID` bez stanu płatności | - | T21 | PLAN |
+| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN |
+| VX10 | limity WebSocket (D10, ENG-24, DX-10) | unit/e2e: 21. połączenie z IP odrzucone; 11. pokój → `ROOM_LIMIT`; 31. `join` w minucie → `ROOM_LIMIT` | - | T30 | PLAN |
+| VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | PLAN |
+| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `backend:4000` nieosiągalny; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | PLAN |
+
 ## 3. Wyniki pomiarów
 
 (uzupełniane w trakcie: V14 czas logowania, V24 wynik testu współbieżności, wyniki skanerów)

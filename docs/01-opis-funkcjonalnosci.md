@@ -49,11 +49,12 @@ Szczegóły ról: `04-rbac.md`. Diagram przypadków użycia: `03-przypadki-uzyci
   („Bidder 1”, „Bidder 2”), aktualizacja na żywo.
 
 ### F3. Wystawianie aukcji (hodowca, `design/auctions.md`)
-- utworzenie aukcji: dane gołębia (numer obrączki unikalny, rasa, płeć, rok wyklucia), tytuł, opis, cena
-  wywoławcza, termin zakończenia (od 1 h do 14 dni),
-- 1-5 zdjęć (JPEG/PNG/WebP, do 5 MB), przekodowywane przez serwer,
+- utworzenie szkicu aukcji: dane gołębia (numer obrączki unikalny, rasa, płeć, rok wyklucia), tytuł, opis, cena
+  wywoławcza (2,00-999 999,99 zł), czas trwania (od 1 h do 14 dni, liczony od publikacji), D31,
+- 0-5 zdjęć (JPEG/PNG/WebP, do 5 MB), przekodowywane przez serwer, dodawane przed publikacją,
+- publikacja szkicu (od tej chwili aukcja jest widoczna i biegnie jej czas),
 - edycja tytułu, opisu i zdjęć do pierwszej oferty; każda zmiana zapisana w historii,
-- anulowanie aukcji bez ofert,
+- anulowanie szkicu albo aukcji bez ofert,
 - lista własnych aukcji ze statusami.
 
 ### F4. Licytacja (`design/bidding.md`)
@@ -68,7 +69,10 @@ Szczegóły ról: `04-rbac.md`. Diagram przypadków użycia: `03-przypadki-uzyci
 - e-mail do zwycięzcy i sprzedawcy,
 - płatność zwycięzcy przez Stripe Checkout (tryb testowy) w ciągu 72 h,
 - potwierdzenie płatności wyłącznie przez podpisany webhook,
-- lista wygranych aukcji ze statusem płatności.
+- lista wygranych aukcji ze statusem płatności, baner z terminem dla nieopłaconej wygranej,
+- sprzedawca widzi stan płatności swoich aukcji.
+
+Po opłaceniu aplikacja pokazuje kupującemu, że przekazanie ptaka odbywa się poza GołąbEx (DES-8).
 
 ### F6. Zgłaszanie aukcji
 - zalogowany użytkownik (nie właściciel) zgłasza aukcję z powodem (fałszywa obrączka, oszustwo, nieodpowiednia
@@ -89,8 +93,10 @@ sprzedaż (do hodowcy), potwierdzenie płatności, alert bezpieczeństwa (do adm
 
 | Co | Dlaczego |
 |---|---|
-| wysyłka i dostawa ptaka, oceny sprzedawców | nie dotyczy celu projektu (bezpieczeństwo aplikacji) |
-| wypłaty dla hodowców (Stripe Connect) | tryb testowy, osobny proces KYC; opisane w `13-dlug-bezpieczenstwa.md` |
+| przekazanie, wysyłka i dostawa ptaka, oceny sprzedawców | nie dotyczy celu projektu; wymiana danych kontaktowych stron to nowe dane osobowe do ochrony (DES-8, SD24) |
+| wypłaty dla hodowców (Stripe Connect) | `PROPOSED`: tryb testowy, osobny proces KYC; opisane w `13-dlug-bezpieczenstwa.md` (SD11, CEO-15) |
+| lista zalogowanych urządzeń, zdalne wylogowanie | `PROPOSED` (SD21); zmiana hasła i włączenie MFA unieważniają inne sesje |
+| płatności metodami opóźnionymi (BLIK, przelew) | tylko karty (SD18) |
 | usuwanie konta przez użytkownika (RODO) | wymaga decyzji o losie aukcji i płatności; opisane jako dług |
 | czat między użytkownikami | nowa powierzchnia ataku bez wartości dla tematu |
 | wiele walut, wiele języków | PLN, UI po angielsku (D7) |

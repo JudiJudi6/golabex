@@ -28,8 +28,10 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | Komponent | Wersja planowana | Rola | Uzasadnienie wyboru |
 |---|---|---|---|
 | Node.js | 24.x LTS | runtime backendu i frontu | LTS z poprawkami bezpieczeństwa |
-| pnpm | 12.x | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
-| PostgreSQL (obraz `postgres:18-alpine`) | 18.x | baza danych | dojrzała linia (19.0 dopiero wydana, odczekujemy) |
+| pnpm | 12.x (≥ 10.16, przypięty w `packageManager`) | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
+| PostgreSQL (obraz `postgres:18-alpine`) | 18.x | baza danych | dojrzała linia (19.0 dopiero wydana, odczekujemy); `PGDATA` obrazu 18 to `/var/lib/postgresql/18/docker`, wolumen pod `/var/lib/postgresql` (ENG-33) |
+| Mailpit (obraz `axllent/mailpit`, po digest) | ≥ 1.16 | przechwytywanie e-maili tylko lokalnie (D22) | bez nowej zależności npm (HTTP API); brak uwierzytelnienia, dlatego nigdy w produkcji |
+| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev |
 | Caddy (obraz `caddy:2-alpine`) | 2.11.x | reverse proxy, TLS | D2 |
 | Docker Engine / Compose | 27.x / 2.32+ | uruchomienie | wymaganie projektu |
 
@@ -77,8 +79,8 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE | Komponent | Opis | Wersje naprawione (do potwierdzenia) | Wstępna ocena dla GołąbEx |
 |---|---|---|---|---|
 | CVE-2025-29927 | Next.js | ominięcie middleware nagłówkiem `x-middleware-subrequest` | 12.3.5, 13.5.9, 14.2.25, 15.2.3 | nie dotyczy wersji 16.x; i tak nie opieramy autoryzacji na middleware (P37) |
-| CVE-2025-55182 (+ CVE-2025-66478 dla Next.js) | React Server Components | „React2Shell”: zdalne wykonanie kodu przez deserializację żądań do Server Functions | React 19.0.1 / 19.1.2 / 19.2.1 i odpowiadające wersje Next | sprawdzić, czy 19.3.x/16.5.x zawierają poprawkę; nie używamy Server Actions do logiki, ale podatność dotyczyła samej obsługi protokołu RSC |
-| CVE-2025-55183, CVE-2025-55184 | React Server Components | ujawnienie kodu Server Functions, DoS | j.w. | j.w. |
+| CVE-2025-55182 (+ CVE-2025-66478 dla Next.js) | React Server Components | „React2Shell”: zdalne wykonanie kodu przez deserializację żądań do Server Functions | React 19.0.1 / 19.1.2 / 19.2.1 i odpowiadające wersje Next | **mitigated by version**: potwierdzić przy scaffoldzie, że 19.3.x/16.5.x zawierają poprawkę; dodatkowo frontend nie ma Server Actions ani Route Handlers (D2, CEO-3), ale podatność dotyczyła samej obsługi protokołu RSC, więc zakaz nie zastępuje wersji |
+| CVE-2025-55183, CVE-2025-55184, CVE-2025-67779 | React Server Components | ujawnienie kodu Server Functions, DoS | j.w. | j.w. (**mitigated by version**) |
 | CVE-2025-47935, CVE-2025-47944 | multer (przez `@nestjs/platform-express`) | DoS: wyciek pamięci / błąd przy zniekształconym multipart | multer 2.0.x | sprawdzić wersję multera w drzewie zależności; upload jest naszym punktem wejścia plików |
 | CVE-2024-45296 | path-to-regexp (Express) | ReDoS w dopasowaniu tras | 0.1.10, 8.0.0 | sprawdzić wersję przechodnią |
 | CVE-2024-45590 | body-parser (Express) | DoS przy kodowaniu URL | 1.20.3 | API przyjmuje JSON; sprawdzić wersję |
@@ -86,7 +88,8 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE-2024-37890 | ws (Socket.IO) | DoS przez żądanie z wieloma nagłówkami | ws 8.17.1 | WebSocket publiczny: dotyczy, jeśli wersja podatna |
 | CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | przypinamy algorytm (P02); sprawdzić wersję |
 | CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
-| CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | sharp 0.32.6 | dekodujemy WebP od użytkownika, więc klasa podatności nas dotyczy; wersja 0.35.x do potwierdzenia |
+| CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | sharp 0.32.6 | dekodujemy WebP od użytkownika, więc klasa podatności nas dotyczy; wersja 0.35.x do potwierdzenia; ograniczenie skutków: 25 Mpx, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
+| - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
 | (do wyszukania) | PostgreSQL 18.x, Caddy 2.11.x, Node.js 24.x | biuletyny producentów | - | przypięcie najnowszej wersji poprawkowej |
 
 ## 4. Wyniki analizy

@@ -325,3 +325,66 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 i licznik prób jak przy haśle (D6).
 **Test:** ten sam poprawny kod dwa razy → drugi 401; 6. próba w minucie → 429.
 **Kod:** -
+
+### P41 - Czas startu transakcji zamiast czasu po blokadzie
+**Źle:** `SELECT … FOR UPDATE` i porównanie `ends_at` z `now()`; `now()` to czas **rozpoczęcia** transakcji, więc
+oferta, która czekała na blokadę dłużej niż do końca aukcji, przechodzi.
+**Dobrze:** po uzyskaniu blokady osobny odczyt `clock_timestamp()` i warunek `ends_at > clock_timestamp()` w samym
+`UPDATE` z kontrolą liczby wierszy (D9, ENG-1). Status: PLAN.
+**Test:** VE01. **Kod:** -
+
+### P42 - Odczyt, potem zapis przy jednorazowym sekrecie
+**Źle:** `findFirst({ where: { tokenHash, usedAt: null } })`, a potem `update({ usedAt: now })`; dwa równoległe
+żądania przechodzą oba sprawdzenie (TOCTOU, CWE-367).
+**Dobrze:** jedno `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` i kontrola liczby wierszy; to samo
+dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: PLAN.
+**Test:** VE03. **Kod:** -
+
+### P43 - Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia
+**Źle:** w `$transaction` inkrementacja `failed_login_count`, a potem `throw new UnauthorizedException()`; rollback
+cofa licznik, więc blokada konta nigdy nie zadziała, a zdarzenie `LOGIN_FAILED` znika.
+**Dobrze:** zapisy ścieżki odrzucenia commitowane osobno przed zwróceniem błędu; transakcja biznesowa zwraca obiekt
+wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: PLAN.
+**Test:** VE04. **Kod:** -
+
+### P44 - Limit „per użytkownik” liczony przed uwierzytelnieniem
+**Źle:** jeden globalny `ThrottlerGuard` przed `JwtAuthGuard` z kluczem `user?.id ?? ip`; użytkownika jeszcze nie ma,
+więc limit ofert jest w praktyce per IP (wszyscy za NAT-em dzielą jeden limit, a jeden użytkownik obchodzi go
+zmianą IP).
+**Dobrze:** `IpThrottlerGuard` na początku i osobny `UserThrottlerGuard` po `RolesGuard` (D14, ENG-9). Status: PLAN.
+**Test:** VE10. **Kod:** -
+
+### P45 - Token jednorazowy w query stringu linku z e-maila
+**Źle:** `/reset-password?token=…`; token trafia do logów dostępu proxy, historii przeglądarki i nagłówka `Referer`
+(CWE-598).
+**Dobrze:** token we fragmencie (`#token=…`), którego przeglądarka nie wysyła; strona czyta `location.hash`, czyści
+go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: PLAN.
+**Test:** /qa: log Caddy bez tokenu; unit redakcji. **Kod:** -
+
+### P46 - Promise bez obsługi po commicie
+**Źle:** `this.mail.send(...)` bez `await` i bez `catch` po zatwierdzeniu oferty; odrzucony promise przy
+`unhandledRejection → exit` zabija proces w końcówce aukcji.
+**Dobrze:** jedyna droga pracy po commicie to `runAfterCommit(fn)`, który łapie błąd i zapisuje `WARN`; ESLint
+`no-floating-promises` jako błąd (D19 p.6, ENG-22). Status: PLAN.
+**Test:** VE14. **Kod:** -
+
+### P47 - Reguła widoczności powielona w kilku miejscach
+**Źle:** warunek „zablokowana aukcja tylko dla właściciela i admina” w szczegółach, ale nie w `GET /:id/bids`,
+podpisywaniu zdjęć albo WS `join`; ukryta aukcja wycieka bocznym kanałem (CWE-639).
+**Dobrze:** jedna czysta funkcja `canViewAuction` wołana przez każdą ścieżkę odczytu, z testem tabelarycznym
+(D31 p.6, ENG-19). Status: PLAN.
+**Test:** VE13, VX07. **Kod:** -
+
+### P48 - Klucz idempotencji liczony przy każdym wywołaniu
+**Źle:** `idempotencyKey: 'checkout-' + payment.id + '-' + attempt` z licznikiem w pamięci albo `expires_at`
+liczone od nowa przy ponowieniu; Stripe odrzuca ten sam klucz z innymi parametrami albo tworzy drugą sesję.
+**Dobrze:** próba zapisana w `payment_checkout_sessions` przed wywołaniem; klucz `checkout-<id próby>` i parametry
+z zapisanej próby; wywołanie poza transakcją (P39) (D12, ENG-8). Status: PLAN.
+**Test:** VE09. **Kod:** -
+
+### P49 - Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi
+**Źle:** rejestracja istniejącego e-maila kończy się od razu (bez hashowania), a nowego czeka na Argon2id i wysyłkę
+maila; różnica czasu ujawnia konto (CWE-208).
+**Dobrze:** Argon2id na obu ścieżkach, e-mail po odpowiedzi. Ograniczenie: nowe konto robi dodatkowy zapis do bazy,
+różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: PLAN.
+**Test:** unit: obie ścieżki wołają hash; e2e: odpowiedź < 1 s przy mocku maila z opóźnieniem 2 s. **Kod:** -

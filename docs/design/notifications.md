@@ -1,14 +1,22 @@
 # Design: powiadomienia e-mail
 
-Status: PROJEKT (przed E1). Decyzje: D7, D15, D22.
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E1). Decyzje: D7, D15, D19, D22.
 
 ## 1. Moduł `mail`
-- Jedna metoda `send({ to, template, data })`; SDK Resend z timeoutem 10 s i jednym ponowieniem po 2 s.
-- Wywoływana wyłącznie po commicie transakcji (P39).
-- Błąd → zdarzenie `EMAIL_FAILED` (`WARN`, typ szablonu, bez treści i bez tokenów), operacja biznesowa się nie
+
+- Jedna metoda `send({ to, template, data })`. Transport z `MAIL_TRANSPORT` (wymagane, bez wartości domyślnej):
+  - `resend`: SDK Resend, `RESEND_API_KEY` wymagany,
+  - `mailpit`: `POST http://mailpit:8025/api/v1/send` zwykłym `fetch`, dozwolony tylko przy `NODE_ENV` ∈
+    {`development`, `test`} (CEO-1).
+  Oba: timeout 10 s, jedno ponowienie po 2 s.
+- Wywoływana wyłącznie przez `runAfterCommit` (P39, ENG-22), nigdy przed odpowiedzią HTTP (ENG-10).
+- Błąd → zdarzenie `EMAIL_FAILED` (`WARN`, typ szablonu, bez treści, tokenów i linków), operacja biznesowa się nie
   zmienia.
+- **Limity** (ENG-14), licznik w pamięci procesu: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt`
+  1/h, `password-reset` 3/h, `verify-email` 3/h, `outbid` 10/h) i dzienny budżet całkowity `MAIL_DAILY_BUDGET`
+  z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
 - Szablony: funkcje TypeScript zwracające `{ subject, text, html }`; wartości wstawiane do HTML przechodzą przez
-  funkcję escapującą; linki tylko z `APP_ORIGIN` (P24).
+  funkcję escapującą; linki tylko z `APP_ORIGIN` (P24); tokeny we fragmencie URL (`#token=`, ENG-20).
 - Nadawca `MAIL_FROM` z konfiguracji.
 
 ## 2. Szablony
@@ -17,7 +25,7 @@ Status: PROJEKT (przed E1). Decyzje: D7, D15, D22.
 |---|---|---|
 | `verify-email` | użytkownik | rejestracja, ponowne wysłanie |
 | `registration-attempt` | właściciel istniejącego adresu | rejestracja na istniejący e-mail |
-| `password-reset` | użytkownik | forgot-password |
+| `password-reset` | użytkownik | forgot-password (także konto niepotwierdzone) |
 | `password-changed` | użytkownik | zmiana lub reset hasła |
 | `account-locked` | użytkownik | blokada po nieudanych próbach |
 | `outbid` | poprzedni lider | nowa najwyższa oferta |
@@ -29,5 +37,15 @@ Status: PROJEKT (przed E1). Decyzje: D7, D15, D22.
 | `security-alert` | `SECURITY_ALERT_EMAIL` | zdarzenie `HIGH` (maks. 1 na typ / 10 min) |
 
 ## 3. Ograniczenia
-Resend w trybie testowym bez zweryfikowanej domeny dostarcza tylko na adres właściciela konta Resend: do testów
-zespół rejestruje konta na ten adres (aliasy `+`). Brak outboxa: SD04 w `13-dlug-bezpieczenstwa.md`.
+
+Resend w trybie testowym bez zweryfikowanej domeny dostarcza tylko na adres właściciela konta Resend; dlatego lokalnie
+używamy Mailpit (UI `http://127.0.0.1:8025`), a Resend tylko w scenariuszu produkcyjnym. Mailpit nie ma
+uwierzytelnienia i pokazuje tokeny, więc jest tylko w lokalnym compose, w osobnej sieci `mail` (D22, D25). Brak
+outboxa: SD04 w `13-dlug-bezpieczenstwa.md`. Liczniki limitów w pamięci jednej instancji (dług przy wielu instancjach).
+
+## 4. Testy
+
+Konfiguracja: `mailpit` + `production` → błąd startu; `mailpit` bez `NODE_ENV` → błąd; `resend` bez klucza → błąd;
+`mailpit` + `development` bez klucza Resend → start. Druga blokada konta w godzinie nie wysyła maila i zapisuje
+`EMAIL_SUPPRESSED`. Odrzucenie mocka maila po commicie nie kończy procesu i zapisuje `EMAIL_FAILED`. Testy e2e mockują
+transport na granicy modułu; dostarczenie do Mailpit sprawdzane ręcznie w /qa E1.

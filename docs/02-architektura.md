@@ -8,13 +8,14 @@ granice zaufania”). Decyzje: D1, D2, D3, D10, D11, D12, D16, D25.
 | Komponent | Technologia | Odpowiedzialność | Zaufanie |
 |---|---|---|---|
 | Przeglądarka | Next.js (kod kliencki) | UI, wywołania `/api`, odbiór WebSocket | **niezaufany**: wszystko, co przychodzi z przeglądarki, jest wejściem atakującego |
-| Caddy | reverse proxy | jedyny publiczny port; routing, TLS (prod), nagłówki wspólne, limit rozmiaru żądania | zaufany, brzeg systemu |
+| Caddy | reverse proxy | jedyny publiczny port; routing, TLS (prod), nagłówki wspólne, limit rozmiaru żądania (26 MB `/photos`, 100 KB reszta `/api`) | zaufany, brzeg systemu |
 | Frontend | Next.js server | serwuje strony i zasoby statyczne, generuje nonce CSP; **bez sekretów, bez dostępu do bazy** | zaufany, ale nie podejmuje decyzji bezpieczeństwa |
-| Backend | NestJS | REST API `/api/v1`, WebSocket `/socket.io`, logika biznesowa, uwierzytelnianie, autoryzacja, walidacja, harmonogram, integracje | zaufany, **jedyne miejsce decyzji** |
+| Backend | NestJS, port 4000 tylko w sieci Dockera | REST API `/api/v1`, WebSocket `/socket.io`, logika biznesowa, uwierzytelnianie, autoryzacja, walidacja, harmonogram, integracje | zaufany, **jedyne miejsce decyzji** |
 | Migrate | Prisma CLI (kontener jednorazowy) | `prisma migrate deploy` jako `golabex_migrator` | zaufany, działa tylko przy wdrożeniu |
 | PostgreSQL | baza relacyjna | dane aplikacji, sesje, dziennik zdarzeń | zaufany, sieć wewnętrzna |
 | Stripe | zewnętrzne API | Checkout (płatność), webhook (potwierdzenie) | **częściowo zaufany**: odpowiedzi API przez TLS; webhook tylko po weryfikacji podpisu |
-| Resend | zewnętrzne API | wysyłka e-maili | częściowo zaufany; awaria nie wpływa na stan |
+| Resend | zewnętrzne API | wysyłka e-maili (produkcja, `MAIL_TRANSPORT=resend`) | częściowo zaufany; awaria nie wpływa na stan |
+| Mailpit | kontener, tylko lokalnie | przechwytuje e-maile w dev/test (`MAIL_TRANSPORT=mailpit`), UI na `127.0.0.1:8025` | bez uwierzytelnienia, dlatego nigdy w produkcji (D22) |
 | Supabase Storage | zewnętrzne API | przechowywanie zdjęć (prywatny bucket) | częściowo zaufany; dostęp tylko z backendu kluczem serwisowym |
 
 ## 2. Diagram architektury z granicami zaufania
@@ -119,11 +120,17 @@ sequenceDiagram
     participant M as Resend
     B->>API: POST /api/v1/auctions/:id/bids {amount}
     API->>API: guardy (sesja, rola BUYER/BREEDER), DTO, throttling 10/min
-    API->>DB: BEGIN; SELECT auction FOR UPDATE
-    API->>API: reguły: ACTIVE, now() < ends_at, nie właściciel, nie najwyższy, krok, limit górny
-    API->>DB: INSERT bid; UPDATE auction (cena, ends_at przy anti-sniping); COMMIT
-    API-->>B: 201 {bid, auction}
-    API->>WS: bid.placed (dane publiczne, pseudonim)
+    API->>DB: BEGIN; SET LOCAL lock_timeout = '2s'; SELECT auction FOR UPDATE
+    API->>DB: SELECT clock_timestamp() (czas po uzyskaniu blokady)
+    API->>API: reguły: ACTIVE, czas < ends_at, nie właściciel, nie najwyższy, krok, limit górny
+    alt reguła odrzuca
+        API->>DB: ROLLBACK; osobno INSERT security_event BID_REJECTED
+        API-->>B: 409 (kod reguły, details)
+    else przyjęta
+        API->>DB: INSERT bid; UPDATE auction ... WHERE status='ACTIVE' AND ends_at > clock_timestamp(); COMMIT
+        API-->>B: 201 {bid, auction, myAlias, serverNow}
+    end
+    API->>WS: bid.placed (runAfterCommit, dane publiczne, pseudonim, serverNow)
     WS-->>O: bid.placed
     API->>M: e-mail „outbid” do poprzedniego lidera (po commicie)
 ```
@@ -138,15 +145,24 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant S as Stripe
     B->>API: POST /api/v1/auctions/:id/checkout
-    API->>DB: płatność PENDING tej aukcji, winner_id = użytkownik
-    API->>S: Checkout Session (kwota z bazy, metadata.paymentId, idempotency key)
-    S-->>API: session.url, session.id
-    API->>DB: zapis session_id
-    API-->>B: {url}
+    API->>DB: BEGIN; płatność PENDING FOR UPDATE (winner = użytkownik, due_at - teraz >= 30 min)
+    alt otwarta sesja istnieje
+        API->>DB: COMMIT
+        API-->>B: {url} istniejącej sesji
+    else
+        API->>DB: INSERT payment_checkout_sessions (attempt, expires_at = teraz + 30 min); COMMIT
+        API->>S: Checkout Session poza transakcją (kwota z bazy, card, metadata.paymentId, idempotencyKey checkout-<id próby>)
+        S-->>API: session.url, session.id (timeout/5xx → 503, ponowienie z tą samą próbą)
+        API->>DB: UPDATE próby SET stripe_session_id WHERE stripe_session_id IS NULL
+        API-->>B: {url}
+    end
     B->>S: płatność kartą testową na checkout.stripe.com
     S->>API: POST /api/v1/payments/stripe/webhook (Stripe-Signature)
     API->>API: constructEvent(rawBody, sig, secret)
-    API->>DB: BEGIN; INSERT stripe_event (unikalny id); sprawdź kwotę/walutę/paymentId; payment PAID; auction PAID; COMMIT
+    API->>DB: BEGIN; INSERT stripe_event (unikalny id); blokady: aukcja → płatność → sesje
+    API->>API: payment_status = paid, kwota/waluta/paymentId zgodne, płatność PENDING, aukcja nie BLOCKED
+    API->>DB: payment PAID (stripe_payment_intent), auction PAID, sesja COMPLETE; COMMIT
+    Note over API,DB: płatność EXPIRED albo aukcja BLOCKED → bez zmian + PAID_AFTER_EXPIRY (HIGH)
     API-->>S: 200
     B->>API: GET /api/v1/account/won (odpytywanie statusu)
 ```
@@ -161,10 +177,11 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant S as Supabase Storage
     B->>API: POST /api/v1/auctions/:id/photos (multipart, ≤5 MB, ≤5 plików)
-    API->>DB: aukcja należy do użytkownika, brak ofert, liczba zdjęć < 5
-    API->>API: sygnatura bajtów (JPEG/PNG/WebP), sharp: dekodowanie z limitem pikseli, resize, WebP, bez metadanych
-    API->>S: upload <auctionId>/<uuid>.webp (service key)
-    API->>DB: INSERT auction_photo, INSERT auction_revision
+    API->>DB: aukcja należy do użytkownika, DRAFT albo ACTIVE bez ofert, liczba zdjęć po dodaniu ≤ 5
+    API->>API: każdy plik po kolei: sygnatura bajtów (JPEG/PNG/WebP), sharp (25 Mpx, concurrency 1): resize, WebP, bez metadanych
+    API->>S: upload wszystkich <auctionId>/<uuid>.webp (service key)
+    API->>DB: jedna transakcja: INSERT auction_photo ×N, INSERT auction_revision
+    Note over API,S: błąd na dowolnym kroku → usunięcie obiektów wgranych w tym żądaniu (wszystko albo nic)
     API-->>B: 201 {photo}
 ```
 
@@ -182,7 +199,8 @@ GolabEx/
       users/                profil, konto
       breeder-applications/
       auctions/             katalog, CRUD, zdjęcia, historia zmian
-      bids/                 składanie ofert, reguły, gateway WS
+      bids/                 składanie ofert, reguły
+      realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
       payments/             Stripe Checkout, webhook
       reports/              zgłoszenia
       admin/                endpointy administratora
@@ -191,15 +209,18 @@ GolabEx/
       storage/              Supabase, przetwarzanie zdjęć
       scheduler/            zamykanie aukcji, wygasanie płatności
       cli/                  create-admin, seed-dev
-    test/                   e2e
+    test/                   e2e (baza golabex_test)
   frontend/
     app/                    strony (App Router)
     components/
     lib/                    klient API, typy
     proxy.ts                CSP z nonce
-  db/init/                  role bazy (D16)
+  db/init/                  role bazy i bazy test/shadow (D16)
   caddy/Caddyfile
-  docker-compose.yml
+  scripts/init-env.mjs      generowanie lokalnych sekretów (D32)
+  docker-compose.yml        lokalnie: caddy, frontend, backend, postgres, migrate, mailpit, profil stripe
+  docker-compose.override.example.yml  opcjonalny Postgres na 127.0.0.1:5432 (sieć devdb)
+  docker-compose.prod.yml   produkcja (E8): bez mailpit, bez override
   docs/
   .env.example
   README.md
@@ -209,6 +230,6 @@ GolabEx/
 
 | Środowisko | Gdzie | Różnice |
 |---|---|---|
-| lokalne (dev) | `docker compose up` u każdego członka zespołu | `http://localhost:8080`, Swagger włączony, Stripe CLI w profilu `stripe` przekazuje webhooki, Postgres opcjonalnie na `127.0.0.1:5432` |
+| lokalne (dev) | `docker compose up` u każdego członka zespołu | `http://localhost:8080`, Swagger włączony, Mailpit na `127.0.0.1:8025`, Stripe CLI w profilu `stripe` przekazuje webhooki, Postgres na `127.0.0.1:5432` tylko przez override (sieć `devdb`), build produkcyjny Next ze ścisłym CSP |
 | test (CI) | GitHub Actions | Postgres jako usługa, zewnętrzne API zamockowane |
 | produkcja (scenariusz) | `11-scenariusz-wdrozenia.md` | TLS, HSTS, Swagger wyłączony, sekrety poza repo, backupy, monitoring |

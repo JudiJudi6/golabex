@@ -22,55 +22,59 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-Etap projektowy zakończony w wersji roboczej (2026-12-23): komplet dokumentacji wymaganej przez PDF §3
-(opis, architektura z granicami zaufania, przypadki użycia UML, RBAC, baza z klasyfikacją danych, REST API,
-model zagrożeń z oceną ryzyka), analiza OWASP Top 10:2025 (statusy `PLAN`), katalog 40 pułapek, macierz
-45 weryfikacji, scenariusz wdrożenia, dług bezpieczeństwa, 30 decyzji (D1-D30), projekty funkcji w `design/`.
-Kodu jeszcze nie ma. Repozytorium GitHub jeszcze nie istnieje (folder nie jest repozytorium gita).
-`.env` utworzony z wygenerowanymi lokalnie sekretami (hasła ról bazy, JWT, klucz MFA); klucze usług puste.
+Dokumentacja projektowa po pełnym przeglądzie `/autoplan` (CEO, design, DX, eng; 2026-12-23), zaakceptowana
+przez użytkownika w całości (rekomendacje domyślne). Wynik: 32 decyzje (D1-D32), schemat bazy zamrożony do E0a,
+zamknięty rejestr kodów błędów (`06` §1.1), etap E0 podzielony na E0a/E0b, macierz weryfikacji z wierszami
+V/VE/VX, pułapki P1-P49, szkielet `scenariusz-obrony.md`.
+Lokalne repozytorium gita: gałąź `main` (pusty commit startowy) i `docs/project-plan` z dokumentacją. Bez remote.
+Kodu jeszcze nie ma. `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste.
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| Przegląd planu przez użytkownika | `docs/` | czeka | po akceptacji: `/autoplan` na planie, potem E0 |
+| E0a Szkielet | gałąź `feat/e0a-skeleton` | start | spike CSP, potem workspace, compose, Nest, Prisma, Next |
 
 ## Następny krok
 
-1. Użytkownik przegląda plan (`docs/decisions.md`, `docs/14-plan-implementacji.md`) i odpowiada na sprawy
-   z „Czeka na użytkownika”.
-2. `/autoplan` (CEO + design + eng review) na `docs/14-plan-implementacji.md` z kontekstem `docs/decisions.md`;
-   wnioski → poprawki w `decisions.md` / `design/`.
-3. **E0 Szkielet** wg `14-plan-implementacji.md`: zacznij od `pnpm-workspace.yaml` (z `minimumReleaseAge`
-   i listą pakietów z dozwolonymi skryptami instalacyjnymi, D21; klucze konfiguracji pnpm 12 sprawdzić
-   w dokumentacji pnpm), potem `docker-compose.yml` + `db/init/01-roles.sh` + `caddy/Caddyfile`. Sprawdzenie:
-   `docker compose up --build` → `http://localhost:8080/api/v1/health` zwraca `{"status":"ok"}`.
+**E0a krok 1: spike CSP** (D19, `design/ui.md`): minimalna aplikacja Next.js 16 z `proxy.ts` ustawiającym CSP
+z nonce dla `script-src` i `style-src`, `force-dynamic`; sprawdzić w przeglądarce (`/browse`), że strona działa
+bez błędów CSP w konsoli i bez `unsafe-inline`. Jeśli nonce dla stylów nie działa z Tailwind 4, wynik idzie do
+`decisions.md` D19 przed dalszą pracą. Potem kolejno wg `14-plan-implementacji.md` E0a: `pnpm-workspace.yaml`
+(przypięty pnpm/Node, `minimumReleaseAge`, lista pakietów z dozwolonymi skryptami, D21), `scripts/init-env.mjs`
+(D32), `docker-compose.yml` + `db/init` + `caddy/Caddyfile`, szkielet Nest, pełny schemat Prisma, szkielet Next,
+ESLint, harness e2e. Sprawdzenie końcowe: `docker compose up --build` → `http://localhost:8080/api/v1/health`
+zwraca `{"status":"ok"}`, `pnpm --filter backend test:e2e` przechodzi na `golabex_test`.
 
 ## Czeka na użytkownika
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Link do repozytorium GitHub | utworzyć repo (prywatne + dostęp prowadzącego albo publiczne); wtedy `git init`, pierwszy commit dokumentacji, ochrona gałęzi `main` | 2026-12-23 |
-| Podział prac w zespole | propozycja w `14-plan-implementacji.md` (A: auth/MFA, B: aukcje/licytacja/upload, C: RBAC/admin/płatności/logi/infra) albo inny; potrzebne też: kto commituje którą część (historia ma pokazywać wkład, PDF §8) | 2026-12-23 |
-| Klucz Stripe (test) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; potrzebny od E6 | 2026-12-23 |
-| Sekret webhooka Stripe | `STRIPE_WEBHOOK_SECRET=whsec_…` z logu kontenera `stripe` (pojawi się w E6) | 2026-12-23 |
-| Resend | `RESEND_API_KEY`, `MAIL_FROM` (`onboarding@resend.dev` bez własnej domeny), `SECURITY_ALERT_EMAIL` (adres właściciela konta Resend); potrzebne od E1 | 2026-12-23 |
-| Supabase | projekt, **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; potrzebne od E4 | 2026-12-23 |
+| Termin oddania projektu i obrony | data; od niej zależy, które poziomy zakresu z `14` (CEO-7) realizujemy | 2026-12-23 |
+| Podział prac w zespole | propozycja w `14-plan-implementacji.md` (A: auth/MFA, B: aukcje/licytacja/upload, C: RBAC/admin/płatności/logi/infra) albo inny; kto commituje którą część (PDF §8) | 2026-12-23 |
+| Repozytorium GitHub (opcjonalnie teraz, potrzebne w E0b) | utworzyć repo (prywatne + dostęp prowadzącego albo publiczne), podać URL; agent doda remote i zapyta o push | 2026-12-23 |
+| Supabase (od E4) | projekt, **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` w `.env` | 2026-12-23 |
+| Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
+| Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
+
+Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
 
 ## Znane problemy
 
 | Problem | Skutek | Od |
 |---|---|---|
-| Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji | 2026-12-23 |
+| Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji (E8) | 2026-12-23 |
 | `prisma` 8.0.1 i `@prisma/client` 7.10.1 w rejestrze npm mają różne linie wersji | przy scaffoldzie ustalić zgodną parę i sposób konfiguracji (adapter `pg`) | 2026-12-23 |
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
+| Lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera | limity per IP wspólne, każda oferta daje `SUSPICIOUS_BID` (reguła wspólnego IP); opisane w `scenariusz-obrony.md` | 2026-12-23 |
 
 ## Etapy
 
 | Etap | Status | Data |
 |---|---|---|
-| Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (wersja robocza, przed przeglądem) | 2026-12-23 |
-| E0 Szkielet | - | |
+| Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
+| E0a Szkielet | W TOKU | 2026-12-23 |
+| E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | - | |
 | E2 MFA | - | |
 | E3 RBAC i konto | - | |
@@ -85,19 +89,21 @@ Kodu jeszcze nie ma. Repozytorium GitHub jeszcze nie istnieje (folder nie jest r
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | `/autoplan` na planie: 94 zobowiązania przeglądu wprowadzone do `docs/`, nowe D31-D32, P41-P49, VE/VX, SD15-SD25, `scenariusz-obrony.md` |
+| 2026-12-23 | `git init` lokalnie, dokumentacja na gałęzi `docs/project-plan` |
 | 2026-12-23 | dokumentacja projektowa (`docs/01`-`14`, `design/`, `zrodla/`), `CLAUDE.md`, `README.md`, `.env.example`, `.env` z sekretami lokalnymi |
-| 2026-12-23 | decyzje użytkownika: MFA obowiązkowe dla admina i opcjonalne dla reszty (D6), UI po angielsku (D7), przebicie + anti-sniping (D8), prywatny bucket + signed URL (D11) |
+| 2026-12-23 | decyzje użytkownika: MFA obowiązkowe dla admina i opcjonalne dla reszty (D6), UI po angielsku (D7), przebicie + anti-sniping (D8), prywatny bucket + signed URL (D11), Caddy jako reverse proxy |
 
 ## Mapa repo
 
 | Ścieżka | Co tu jest |
 |---|---|
 | `CLAUDE.md` | zasady pracy agenta |
-| `README.md` | uruchomienie i konfiguracja |
+| `README.md` | uruchomienie i konfiguracja (ścieżka startowa powstaje w E0a) |
 | `.env.example` | lista zmiennych bez wartości |
-| `docs/` | dokumentacja projektowa, analiza bezpieczeństwa, raport roboczy |
+| `docs/` | dokumentacja projektowa, analiza bezpieczeństwa, raport roboczy, scenariusz obrony |
 | `docs/design/` | projekty funkcji: `auth`, `auctions`, `bidding`, `payments`, `uploads`, `notifications`, `admin`, `ui` |
 | `docs/diagrams/` | źródła PlantUML (`przypadki-uzycia.puml`) |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
 | `BAW_zadanie_projektowe.pdf`, `GołąbEx_opis_projektu.docx` | treść zadania i opis tematu |
-| `backend/`, `frontend/`, `db/`, `caddy/` | powstaną w E0 |
+| `backend/`, `frontend/`, `db/`, `caddy/`, `scripts/` | powstaną w E0a |

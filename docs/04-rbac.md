@@ -1,7 +1,7 @@
 # 04 - Model kontroli dostępu (RBAC)
 
 Wymaganie: PDF §3, „Model kontroli dostępu oparty na rolach (RBAC), w tym tabelę ról i uprawnień”.
-Decyzje: D3, D6, D13, D14, D27, D29.
+Decyzje: D3, D6, D13, D14, D27, D29, D31.
 
 ## 1. Role
 
@@ -23,17 +23,18 @@ Uprawnienia są nazwane, żeby tabela dała się porównać z kodem (`@Roles(...
 
 | Uprawnienie | Gość | BUYER | BREEDER | ADMIN | Dodatkowy warunek (ABAC) |
 |---|:-:|:-:|:-:|:-:|---|
-| `auction:browse` przeglądanie katalogu i aukcji | ✔ | ✔ | ✔ | ✔ | aukcje `BLOCKED`/`CANCELLED` widzi tylko właściciel i admin |
+| `auction:browse` przeglądanie katalogu i aukcji | ✔ | ✔ | ✔ | ✔ | `canViewAuction`: `DRAFT` widzi tylko właściciel (admin w `/admin/auctions`); `BLOCKED`/`CANCELLED` właściciel i admin; reszta publicznie |
 | `auth:register`, `auth:login`, `auth:reset` | ✔ | - | - | - | - |
-| `account:manage` profil, hasło, MFA, sesje | - | ✔ | ✔ | ✔ | tylko własne konto; admin nie wyłącza MFA |
-| `bid:create` złożenie oferty | - | ✔ | ✔ | ✘ | aukcja `ACTIVE`, `now() < ends_at`, `seller != user`, użytkownik nie jest liderem |
+| `account:manage` profil, hasło, MFA | - | ✔ | ✔ | ✔ | tylko własne konto; zmiany MFA wymagają `currentPassword`; admin nie wyłącza MFA |
+| `bid:create` złożenie oferty | - | ✔ | ✔ | ✘ | aukcja `ACTIVE`, `clock_timestamp() < ends_at` po blokadzie, `seller != user`, użytkownik nie jest liderem |
 | `bid:read-own` historia własnych ofert | - | ✔ | ✔ | - | `bidder_id = user` |
-| `payment:checkout` opłacenie wygranej | - | ✔ | ✔ | ✘ | `winner_id = user`, płatność `PENDING`, przed terminem |
+| `payment:checkout` opłacenie wygranej | - | ✔ | ✔ | ✘ | `winner_id = user`, płatność `PENDING`, ≥ 30 min przed terminem |
 | `report:create` zgłoszenie aukcji | - | ✔ | ✔ | ✘ | `seller != user`, brak otwartego zgłoszenia tego użytkownika |
 | `breeder-application:create` | - | ✔ | - | ✘ | brak otwartego wniosku |
-| `auction:create` | - | ✘ | ✔ | ✘ | - |
-| `auction:update` tytuł, opis, zdjęcia | - | ✘ | ✔ | ✘ | `seller = user`, `bid_count = 0`, status `ACTIVE` |
-| `auction:cancel` | - | ✘ | ✔ | ✘ | `seller = user`, `bid_count = 0` |
+| `auction:create` (szkic) | - | ✘ | ✔ | ✘ | - |
+| `auction:publish` | - | ✘ | ✔ | ✘ | `seller = user`, status `DRAFT` |
+| `auction:update` tytuł, opis, zdjęcia | - | ✘ | ✔ | ✘ | `seller = user`, status `DRAFT` albo `ACTIVE` z `bid_count = 0` |
+| `auction:cancel` | - | ✘ | ✔ | ✘ | `seller = user`, status `DRAFT` albo `ACTIVE` z `bid_count = 0` |
 | `auction:read-own` lista własnych aukcji | - | ✘ | ✔ | - | `seller_id = user` |
 | `admin:users` lista, blokowanie | - | ✘ | ✘ | ✔ | sesja z MFA; nie na sobie; nie na innym adminie |
 | `admin:breeders` decyzja o wniosku | - | ✘ | ✘ | ✔ | sesja z MFA |
@@ -47,12 +48,13 @@ Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
 ## 3. Realizacja w kodzie (plan)
 
 ```
-Żądanie → ThrottlerGuard → OriginGuard → JwtAuthGuard → RolesGuard → ValidationPipe → Controller → Service
-                                              │                │                                     │
-                                    @Public() pomija      @Roles(...) wymagane            warunek właściciela
-                                    sesja + użytkownik    na każdym chronionym            w zapytaniu Prismy
-                                    z bazy (rola, status)  endpoincie; ADMIN wymaga         (where: {id, sellerId})
-                                                           sesji z mfa = true
+Żądanie → IpThrottlerGuard → OriginGuard → JwtAuthGuard → RolesGuard → UserThrottlerGuard → ValidationPipe → Controller → Service
+                                               │                │              │                                       │
+                                     @Public() pomija      @Roles(...)     limity per user                 warunek właściciela
+                                     sesja + użytkownik    wymagane;       (oferty, upload,                w zapytaniu Prismy
+                                     z bazy (rola, status) MfaGuard dla    zgłoszenia)                     (where: {id, sellerId}),
+                                                           ADMIN czyta                                     canViewAuction
+                                                           sessions.mfa
 ```
 
 | Element | Gdzie (docelowo) | Zasada |
@@ -69,7 +71,8 @@ Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
    dla operacji na własnych zasobach.
 2. **404 zamiast 403 przy cudzym zasobie** (nie potwierdzamy istnienia). 403 zwracamy przy złej roli dla
    całego typu operacji.
-3. **Każda odmowa (401/403) na chronionym zasobie** trafia do dziennika (`ACCESS_DENIED`, poziom `WARN`), seria
-   odmów jednego użytkownika podnosi poziom.
+3. **Każde 403 i każdy JWT ze złym podpisem** trafia do dziennika (`ACCESS_DENIED`, poziom `WARN`); brakujący albo
+   wygasły token to zwykły ruch i nie jest logowany. Zdarzenia bez uwierzytelnienia o dużym wolumenie są agregowane
+   per typ i IP na minutę (D15, ENG-13).
 4. **Zmiana roli i statusu działa natychmiast** (rola z bazy, nie z tokenu, D3).
 5. **Testy:** dla każdego wiersza z ✘ jest test e2e, który sprawdza odmowę (`12-weryfikacja.md`).

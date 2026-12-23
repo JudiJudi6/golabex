@@ -76,6 +76,7 @@ Dokumentacja jest połową oceny (raport + obrona). Prowadzimy ją **w trakcie**
 | `docs/12-weryfikacja.md` | macierz: zabezpieczenie → test → wynik | gdy test powstaje |
 | `docs/13-dlug-bezpieczenstwa.md` | słabe strony, ograniczenia, security debt z priorytetami | gdy świadomie czegoś nie robimy |
 | `docs/raport.md` | robocza wersja raportu końcowego (potem `.docx`) | po każdym etapie |
+| `docs/scenariusz-obrony.md` | per osoba: zabezpieczenia do pokazania (test albo krok w UI, oczekiwane odrzucenie) + runbook dnia obrony | gdy zabezpieczenie powstaje (od E1) |
 
 Zasady `docs/state.md` są w samym pliku (sekcja „Jak prowadzić ten plik”). Najważniejsze: **stan, nie dziennik**;
 uzasadnienia idą do `decisions.md`.
@@ -144,8 +145,11 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
 3. **Współbieżność testujemy naprawdę**: równoległe oferty na prawdziwym Postgresie, nie na mocku.
 4. **Testy nie dotykają zewnętrznych API.** Stripe, Resend, Supabase są mockowane na granicy modułu; podpis
    webhooka testujemy prawdziwą funkcją Stripe z sekretem testowym.
-5. Każdy test bezpieczeństwa ma wiersz w `docs/12-weryfikacja.md`.
-6. Uruchamianie: `pnpm --filter backend test` (unit), `pnpm --filter backend test:e2e` (e2e z Postgresem z compose).
+5. Każdy test bezpieczeństwa ma wiersz w `docs/12-weryfikacja.md`, a jego nazwa zaczyna się od identyfikatora
+   wiersza (np. `VE01 rejects bid that acquired lock after ends_at`).
+6. Uruchamianie: `pnpm --filter backend test` (unit), `pnpm --filter backend test:e2e` (e2e na bazie
+   `golabex_test` z compose, `--runInBand`), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
+7. Testy nie wyłączają throttlera ani limitów: magazyn limitów resetowany między testami, osobne testy sprawdzają 429.
 
 ---
 
@@ -159,6 +163,8 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
 - [ ] `docs/12-weryfikacja.md`: nowe testy
 - [ ] `docs/state.md` odzwierciedla stan faktyczny
 - [ ] brak komentarzy, martwego kodu i sekretów w diffie
+- [ ] właściciel obszaru (podział w `docs/14-plan-implementacji.md`) przeszedł przez diff i umie go wyjaśnić
+- [ ] `docs/scenariusz-obrony.md`: nowe zabezpieczenie z poleceniem testu albo krokiem w UI
 
 **Commity:** jeden commit na ukończony krok planu, po angielsku, w trybie rozkazującym. Nie pytaj o zgodę na
 commit; pytaj o `git push`. Nigdy nie pushuj na `main`: gałąź robocza + pull request, scala użytkownik.
@@ -184,6 +190,7 @@ Historia ma odzwierciedlać wkład członków zespołu (wymaganie PDF sekcja 8):
 | Plik | Zawartość (wymaganie z PDF) |
 |---|---|
 | `docs/state.md` | **stan projektu**: czytaj pierwszy |
+| `README.md` | uruchomienie lokalne, zmienne per etap, rozwiązywanie problemów |
 | `docs/decisions.md` | decyzje projektowe i odrzucone opcje |
 | `docs/01-opis-funkcjonalnosci.md` | przeznaczenie i funkcjonalności (PDF §3) |
 | `docs/02-architektura.md` | architektura, przepływ danych, granice zaufania (PDF §2, §3) |
@@ -201,6 +208,7 @@ Historia ma odzwierciedlać wkład członków zespołu (wymaganie PDF sekcja 8):
 | `docs/14-plan-implementacji.md` | etapy budowy aplikacji i kolejność prac |
 | `docs/raport.md` | robocza wersja raportu końcowego (PDF §9) |
 | `docs/fragmenty-kodu.md` | ważne fragmenty kodu do raportu i obrony (PDF §9, §10) |
+| `docs/scenariusz-obrony.md` | scenariusz pokazu na obronie i runbook dnia obrony (PDF §10) |
 | `docs/design/` | projekty funkcjonalności (auth, licytacja, płatności, upload, powiadomienia, admin, UI) |
 | `docs/diagrams/` | źródła diagramów (PlantUML) |
 | `docs/zrodla/` | streszczenia materiałów źródłowych OWASP (PDF §12) |

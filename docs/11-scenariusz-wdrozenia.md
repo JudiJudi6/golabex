@@ -73,7 +73,10 @@ flowchart TB
 
 ## 5. Konfiguracja środowiska produkcyjnego
 
-- `NODE_ENV=production`: Swagger wyłączony (D20), brak `seed-dev` (D13).
+- Osobny plik `docker-compose.prod.yml` (tworzony w E8): bez `mailpit`, bez override bazy, bez profilu `stripe`;
+  publikuje tylko Caddy (D25). `MAIL_TRANSPORT=resend` (`mailpit` przy `production` zatrzymuje start, D22).
+- `NODE_ENV=production`: Swagger wyłączony (D20), `seed-dev` odmawia startu (D13), wszystkie klucze zewnętrzne
+  wymagane (D19).
 - Sekrety w pliku `/opt/golabex/.env` (właściciel root, `chmod 600`) albo Docker secrets; **inne niż lokalne**;
   klucze Stripe **live** tylko przy realnym uruchomieniu płatności (w projekcie: test).
 - Losowe, długie hasła ról bazy; superużytkownik `postgres` bez dostępu sieciowego.
@@ -107,7 +110,27 @@ flowchart TB
    zmianie składu zespołu i po incydencie; klucz MFA wymaga re-szyfrowania sekretów (skrypt migracyjny).
 5. **Dostęp administracyjny**: imienne konta na serwerze, sudo z logowaniem, przegląd uprawnień co kwartał.
 6. **Test odtwarzania backupu** raz w miesiącu na osobnej maszynie.
-7. **Retencja danych**: zdarzenia bezpieczeństwa 90 dni, sesje 30 dni po wygaśnięciu (zadanie cron).
+7. **Retencja danych** (D15 p.6, CEO-13, ENG-11): zdarzenia bezpieczeństwa 90 dni, sesje 30 dni po wygaśnięciu,
+   konta `PENDING_VERIFICATION` starsze niż 7 dni. Skrypt konserwacyjny `db/maintenance/retention.sql` uruchamiany
+   przez administratora systemu rolą superusera (trigger append-only wyłączany tylko w tej transakcji i włączany
+   z powrotem), nie przez aplikację; każde uruchomienie odnotowane w dzienniku administracyjnym serwera.
+8. **Odzyskiwanie konta administratora** (ENG-30, D13 p.6), jako superuser bazy na serwerze, w jednej transakcji.
+   Utracony TOTP (MFA wyczyszczone, admin skonfiguruje je przy następnym logowaniu):
+   ```sql
+   BEGIN;
+   UPDATE sessions SET revoked_at = now(), revoked_reason = 'admin_recovery'
+     WHERE user_id = :admin_id AND revoked_at IS NULL;
+   UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_pending_secret_enc = NULL, mfa_last_step = NULL
+     WHERE id = :admin_id AND role = 'ADMIN';
+   DELETE FROM mfa_recovery_codes WHERE user_id = :admin_id;
+   INSERT INTO security_events (type, severity, user_id, details)
+     VALUES ('ADMIN_RECOVERY', 'HIGH', :admin_id, '{"action":"mfa_reset"}');
+   COMMIT;
+   ```
+   Przejęte konto: to samo unieważnienie sesji, a zamiast czyszczenia MFA
+   `UPDATE users SET status = 'BLOCKED' WHERE id = :admin_id AND role = 'ADMIN'` i zdarzenie z `"action":"blocked"`.
+   Polecenia przetestowane ręcznie na lokalnej bazie przed oddaniem projektu; brak samoobsługowego odzyskiwania to
+   SD20 w `13`.
 
 ## 8. Postępowanie w przypadku awarii lub incydentu
 
@@ -116,11 +139,12 @@ Plan wg NIST SP 800-61 (przygotowanie → wykrycie → ograniczenie → usunięc
 | Scenariusz | Wykrycie | Natychmiastowe działania |
 |---|---|---|
 | przejęcie konta użytkownika | zgłoszenie, alert `REFRESH_TOKEN_REUSE`, nietypowe logowania | blokada konta (unieważnia sesje), reset hasła przez właściciela, przegląd ofert z tego konta |
-| przejęcie konta administratora | alert e-mail `HIGH` (akcje admina, nieudane MFA) | blokada konta CLI, rotacja `JWT_ACCESS_SECRET` (wylogowuje wszystkich), przegląd dziennika akcji admina |
+| przejęcie konta administratora | alert e-mail `HIGH` (akcje admina, nieudane MFA) | blokada konta poleceniem SQL z §7 p.8, rotacja `JWT_ACCESS_SECRET` (wylogowuje wszystkich), przegląd dziennika akcji admina |
 | wyciek bazy danych | anomalie, zgłoszenie zewnętrzne | ocena zakresu (hasła: Argon2id, tokeny: hashe, sekret MFA: szyfrowany kluczem spoza bazy), wymuszenie resetu haseł, rotacja klucza MFA, **zgłoszenie do PUODO w 72 h** (art. 33 RODO), powiadomienie użytkowników (art. 34) |
 | wyciek klucza Stripe/Resend/Supabase | gitleaks, alert dostawcy | natychmiastowa rotacja w panelu dostawcy, przegląd logów dostawcy |
 | sfałszowane webhooki | zdarzenia `WEBHOOK_SIGNATURE_INVALID` | rotacja `STRIPE_WEBHOOK_SECRET`, porównanie płatności z panelem Stripe |
-| awaria Stripe | błędy checkout | aukcje zostają w `AWAITING_PAYMENT`, termin 72 h można przedłużyć skryptem administracyjnym |
+| awaria Stripe | błędy checkout (503 `PAYMENT_PROVIDER_UNAVAILABLE`) | aukcje zostają w `AWAITING_PAYMENT`, termin 72 h można przedłużyć skryptem administracyjnym |
+| zapłata po terminie | zdarzenie `PAID_AFTER_EXPIRY` (HIGH) | ręczny zwrot w panelu Stripe, notatka w dzienniku incydentów (SD17) |
 | awaria VM / dysku | uptime monitor | nowa VM z tego samego compose + odtworzenie backupu; RPO 24 h (lub minuty z WAL), RTO ok. 2-4 h |
 | krytyczny CVE w zależności | Dependabot, biuletyny | ocena dotkliwości, poprawka w trybie przyspieszonym, w razie potrzeby wyłączenie funkcji |
 
