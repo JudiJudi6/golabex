@@ -34,7 +34,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
-    const requestId = String(request.id);
+    const requestId = typeof request.id === 'string' ? request.id : 'unknown';
     const { code, fields, details } = this.classify(exception, response);
     if (ErrorCode[code].status === 500) {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');

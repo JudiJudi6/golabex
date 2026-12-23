@@ -2,6 +2,8 @@ import { Body, Controller, Get, type INestApplication, Post, type Type } from '@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { IsString, MaxLength } from 'class-validator';
+import type { Response } from 'supertest';
+import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { Public } from '../src/common/auth/public.decorator.js';
@@ -70,4 +72,20 @@ export async function createApp(
   configureApp(app, config);
   await app.init();
   return app;
+}
+
+export type ErrorPayload = {
+  code: string;
+  message: string;
+  requestId: string;
+  fields?: { field: string; code: string }[];
+  details?: Record<string, unknown>;
+};
+
+export function httpServer(app: INestApplication): App {
+  return app.getHttpServer() as App;
+}
+
+export function errorOf(response: Response): ErrorPayload {
+  return (response.body as { error: ErrorPayload }).error;
 }

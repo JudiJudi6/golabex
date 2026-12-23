@@ -4,7 +4,8 @@
   "scripts": {
     "build": "next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint ."
   },
   "dependencies": {
     "next": "^16.5.3",

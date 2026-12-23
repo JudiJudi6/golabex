@@ -7,7 +7,8 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.config.cjs --runInBand",
-    "prisma:generate": "prisma generate"
+    "prisma:generate": "prisma generate",
+    "lint": "eslint src test prisma.config.ts jest.config.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.3",
