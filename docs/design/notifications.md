@@ -1,6 +1,7 @@
 # Design: powiadomienia e-mail
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E1). Decyzje: D7, D15, D19, D22.
+Status: moduł `mail` i szablony 1-5 z tabeli §2 ZROBIONE w E1 (2026-12-23); pozostałe szablony PROJEKT (E5-E7).
+Decyzje: D7, D15, D19, D22.
 
 ## 1. Moduł `mail`
 
@@ -10,15 +11,17 @@ Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E1). Decyzje: D7, D1
   - `mailpit`: `POST http://mailpit:8025/api/v1/send` zwykłym `fetch`, dozwolony tylko przy `NODE_ENV` ∈
     {`development`, `test`} (CEO-1).
   Oba: timeout 10 s, jedno ponowienie po 2 s.
-- Wywoływana wyłącznie przez `runAfterCommit` (P39, ENG-22), nigdy przed odpowiedzią HTTP (ENG-10).
+- Wywoływana wyłącznie przez `AfterCommit.run` (`backend/src/common/after-commit.ts`, F27; P39, ENG-22), nigdy przed
+  odpowiedzią HTTP (ENG-10).
 - Błąd → zdarzenie `EMAIL_FAILED` (`WARN`, typ szablonu, bez treści, tokenów i linków), operacja biznesowa się nie
   zmienia.
 - **Limity** (ENG-14), licznik w pamięci procesu: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt`
-  1/h, `password-reset` 3/h, `verify-email` 3/h, `outbid` 10/h) i dzienny budżet całkowity `MAIL_DAILY_BUDGET`
-  z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
+  1/h, `password-reset` 3/h, `verify-email` 3/h, `password-changed` 3/h; od E5 `outbid` 10/h) i dzienny budżet
+  całkowity `MAIL_DAILY_BUDGET` z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
 - Szablony: funkcje TypeScript zwracające `{ subject, text, html }`; wartości wstawiane do HTML przechodzą przez
   funkcję escapującą; linki tylko z `APP_ORIGIN` (P24); tokeny we fragmencie URL (`#token=`, ENG-20).
-- Nadawca `MAIL_FROM` z konfiguracji.
+- Nadawca `MAIL_FROM` z konfiguracji (wymagany przy `resend`); Mailpit dostaje stały `no-reply@golabex.local`.
+- Kod: `backend/src/mail/mail.service.ts`, `mail.templates.ts`, `mail.constants.ts` (limity), F28.
 
 ## 2. Szablony
 
@@ -49,4 +52,12 @@ outboxa: SD04 w `13-dlug-bezpieczenstwa.md`. Liczniki limitów w pamięci jednej
 Konfiguracja: `mailpit` + `production` → błąd startu; `mailpit` bez `NODE_ENV` → błąd; `resend` bez klucza → błąd;
 `mailpit` + `development` bez klucza Resend → start. Druga blokada konta w godzinie nie wysyła maila i zapisuje
 `EMAIL_SUPPRESSED`. Odrzucenie mocka maila po commicie nie kończy procesu i zapisuje `EMAIL_FAILED`. Testy e2e mockują
-transport na granicy modułu; dostarczenie do Mailpit sprawdzane ręcznie w /qa E1.
+transport na granicy modułu; dostarczenie do Mailpit sprawdzone w /qa E1 (2026-12-23): weryfikacja, reset i zmiana
+hasła doszły, linki z `APP_ORIGIN` i `#token=`.
+
+Testy w kodzie: `backend/src/mail/mail.service.spec.ts` (V19, VE19, VE14, escapowanie HTML),
+`backend/src/config/app-config.spec.ts` (warunki startu), `backend/test/auth.e2e-spec.ts` (A3: brak maila po
+wycofanej transakcji, V10: mail po resecie).
+
+Uwaga do /qa: pole `Snippet` w API Mailpit ucina treść do ok. 200 znaków, więc token z niego jest niepełny; token
+czytamy z pełnego `Text` (`/api/v1/message/<ID>`).

@@ -11,18 +11,18 @@ Szybki indeks:
 
 | ID | Pułapka | OWASP | Status |
 |---|---|---|---|
-| P01 | JWT w `localStorage` | A07, A05 | PLAN |
-| P02 | JWT bez przypiętego algorytmu, `iss`, `aud` | A04, A07 | PLAN |
-| P03 | rola z tokenu zamiast z bazy | A01 | PLAN |
+| P01 | JWT w `localStorage` | A07, A05 | ZROBIONE |
+| P02 | JWT bez przypiętego algorytmu, `iss`, `aud` | A04, A07 | ZROBIONE |
+| P03 | rola z tokenu zamiast z bazy | A01 | ZROBIONE |
 | P04 | IDOR: wyszukanie po samym `id` | A01 | PLAN |
-| P05 | endpoint bez guarda (allow by default) | A01 | PLAN |
+| P05 | endpoint bez guarda (allow by default) | A01 | ZROBIONE |
 | P06 | mass assignment: `data: body` | A08, A01 | PLAN |
 | P07 | zwracanie encji z bazy | A01 | PLAN |
 | P08 | SQL injection przez `$queryRawUnsafe` / `orderBy` od klienta | A05 | PLAN |
 | P09 | XSS przez `dangerouslySetInnerHTML` | A05 | PLAN |
 | P10 | CSP z `unsafe-inline` | A05, A02 | ZROBIONE |
-| P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | PLAN |
-| P12 | CORS `origin: true` + `credentials` | A01, A02 | PLAN |
+| P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | ZROBIONE |
+| P12 | CORS `origin: true` + `credentials` | A01, A02 | ZROBIONE |
 | P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | PLAN |
 | P14 | czas z klienta albo z zegara procesu | A06 | PLAN |
 | P15 | kwota płatności z klienta | A06 | PLAN |
@@ -31,20 +31,20 @@ Szybki indeks:
 | P18 | status płatności ze strony powrotu | A06 | PLAN |
 | P19 | upload: typ z rozszerzenia / `Content-Type` | A06 | PLAN |
 | P20 | upload: nazwa pliku od klienta | A01 | PLAN |
-| P21 | enumeracja kont w komunikatach | A07 | PLAN |
-| P22 | enumeracja kont przez czas odpowiedzi | A07 | PLAN |
-| P23 | słabe lub jawnie przechowywane tokeny | A04 | PLAN |
-| P24 | link resetu zbudowany z nagłówka `Host` | A07 | PLAN |
-| P25 | sesje żyją po zmianie hasła / blokadzie | A07 | PLAN |
+| P21 | enumeracja kont w komunikatach | A07 | ZROBIONE |
+| P22 | enumeracja kont przez czas odpowiedzi | A07 | ZROBIONE |
+| P23 | słabe lub jawnie przechowywane tokeny | A04 | ZROBIONE |
+| P24 | link resetu zbudowany z nagłówka `Host` | A07 | ZROBIONE |
+| P25 | sesje żyją po zmianie hasła / blokadzie | A07 | ZROBIONE |
 | P26 | porównanie sekretów operatorem `===` | A04 | PLAN |
 | P27 | stack trace w odpowiedzi | A02, A10 | ZROBIONE |
-| P28 | logowanie sekretów i całych obiektów | A09 | PLAN |
+| P28 | logowanie sekretów i całych obiektów | A09 | ZROBIONE |
 | P29 | log injection | A09 | ZROBIONE |
-| P30 | `trust proxy: true` i sfałszowany `X-Forwarded-For` | A02, A07 | PLAN |
+| P30 | `trust proxy: true` i sfałszowany `X-Forwarded-For` | A02, A07 | ZROBIONE |
 | P31 | konto domyślne / seed w produkcji | A07 | PLAN |
 | P32 | wartość awaryjna sekretu | A02, A04 | ZROBIONE |
-| P33 | fail open w `catch` | A10 | PLAN |
-| P34 | open redirect | A01 | PLAN |
+| P33 | fail open w `catch` | A10 | ZROBIONE |
+| P34 | open redirect | A01 | ZROBIONE |
 | P35 | Swagger i trasy debugowe w produkcji | A02 | ZROBIONE |
 | P36 | brak limitów rozmiaru, ReDoS, bomba dekompresyjna | A10 | PLAN |
 | P37 | autoryzacja tylko w middleware Next.js | A01, A03 | PLAN |
@@ -60,7 +60,7 @@ frontu) odczyta token i wyśle go atakującemu.
 **Dobrze:** backend ustawia `__Host-gx_access` z `httpOnly: true, secure: true, sameSite: 'strict', path: '/'`;
 frontend w ogóle nie widzi tokenu (D3).
 **Test:** e2e: odpowiedź `/auth/login` nie zawiera tokenu w ciele; nagłówek `Set-Cookie` ma `HttpOnly; Secure; SameSite=Strict`.
-**Kod:** -
+**Kod:** `backend/src/auth/auth.cookies.ts` (`httpOnly`, `secure`, `sameSite: strict`, prefiksy `__Host-`/`__Secure-`); `backend/test/auth.e2e-spec.ts` V06
 
 ### P02 - JWT bez przypiętego algorytmu, `iss`, `aud`
 **Źle:** `jwt.verify(token, secret)` bez opcji; sekret `"secret"`; brak sprawdzenia, do czego token służy
@@ -68,13 +68,13 @@ frontend w ogóle nie widzi tokenu (D3).
 **Dobrze:** `jwtService.verifyAsync(token, { algorithms: ['HS256'], issuer: 'golabex', audience: 'golabex-api' })`;
 token wyzwania MFA ma `audience: 'golabex-mfa'` i nie przejdzie jako sesja; sekret ≥ 32 bajty walidowany przy starcie.
 **Test:** token z `alg: none`, z innym `aud`, przeterminowany, podpisany innym sekretem → 401.
-**Kod:** -
+**Kod:** `backend/src/auth/auth.module.ts` (`verifyOptions`), `backend/src/common/auth/jwt-auth.guard.ts` (`verify`), `backend/src/config/app-config.ts` (`MIN_JWT_SECRET_BYTES`); `backend/test/auth.e2e-spec.ts` V07. Token wyzwania MFA z `aud: golabex-mfa` powstaje w E2
 
 ### P03 - Rola z tokenu zamiast z bazy
 **Źle:** `if (payload.role === 'ADMIN')`: po odebraniu roli lub blokadzie konta token działa do wygaśnięcia.
 **Dobrze:** guard pobiera użytkownika i sesję z bazy; `request.user = { id, role, status, sessionId, mfa }` z bazy (D3).
 **Test:** zablokuj użytkownika → jego następne żądanie z ważnym tokenem → 401.
-**Kod:** -
+**Kod:** `backend/src/common/auth/jwt-auth.guard.ts` (sesja i użytkownik z bazy, `status === ACTIVE`, sesja nieodwołana); `backend/test/auth.e2e-spec.ts` V08
 
 ### P04 - IDOR: wyszukanie po samym `id`
 **Źle:**
@@ -97,7 +97,7 @@ Warunek właściciela i reguły biznesowej jest częścią zapytania, więc nie 
 **Źle:** guard dodawany ręcznie na kontroler; nowy kontroler bez `@UseGuards` jest publiczny.
 **Dobrze:** guardy globalne (`APP_GUARD`), wyjątek jawny `@Public()`; `RolesGuard` odrzuca chroniony endpoint bez `@Roles` (D14).
 **Test:** test przechodzi po wszystkich trasach z `DiscoveryService` i sprawdza 401 bez sesji dla każdej bez `@Public()`.
-**Kod:** `backend/src/common/auth/jwt-auth.guard.ts`, `backend/src/app.module.ts` (E0a: odmowa wszystkiego bez `@Public()`, `backend/test/http-baseline.e2e-spec.ts` D14); test po wszystkich trasach w E1
+**Kod:** `backend/src/common/auth/jwt-auth.guard.ts`, `backend/src/app.module.ts` (odmowa wszystkiego bez `@Public()`); `backend/test/http-baseline.e2e-spec.ts` D14, `backend/test/route-inventory.e2e-spec.ts` (każda trasa jest w `06-rest-api.md`, każda niepubliczna odpowiada 401 bez sesji)
 
 ### P06 - Mass assignment
 **Źle:** `prisma.user.update({ where: { id }, data: body })`: klient dopisze `role: 'ADMIN'`.
@@ -138,13 +138,13 @@ prisma.$queryRawUnsafe(`SELECT * FROM auctions WHERE title ILIKE '%${q}%' ORDER 
 **Źle:** ciasteczko sesji `SameSite=None` albo bez `SameSite` w starszych przeglądarkach + brak sprawdzenia Origin.
 **Dobrze:** `SameSite=Strict` + `OriginGuard` + tylko JSON (D4).
 **Test:** `POST /auctions/:id/bids` z `Origin: https://evil.example` → 403 `ORIGIN_REJECTED` + zdarzenie w dzienniku; bez `Origin` → 403.
-**Kod:** -
+**Kod:** `backend/src/auth/auth.cookies.ts` (`SameSite=Strict`), `backend/src/common/auth/origin.guard.ts`, `backend/src/common/http/json-only.middleware.ts`; `backend/test/http-baseline.e2e-spec.ts` D4, VE17. Test na trasie ofert dochodzi w E3
 
 ### P12 - CORS `origin: true` + `credentials`
 **Źle:** `app.enableCors({ origin: true, credentials: true })`: każda strona może czytać odpowiedzi z sesją ofiary.
 **Dobrze:** CORS wyłączony, jeden origin przez Caddy (D2).
 **Test:** żądanie z `Origin: https://evil.example` nie dostaje `Access-Control-Allow-Origin`.
-**Kod:** -
+**Kod:** brak `enableCors` w `backend/src/main.ts` i `backend/src/app.setup.ts`; `backend/test/auth.e2e-spec.ts` V12
 
 ### P13 - Wyścig ofert
 **Źle:**
@@ -207,33 +207,33 @@ co się nie zdekoduje jako obraz, odpada (D11).
 **Źle:** „Email already registered”, „No account with this email”, „Wrong password”.
 **Dobrze:** rejestracja i reset zawsze `202` z tym samym tekstem; logowanie zawsze `Invalid email or password` (D30).
 **Test:** odpowiedzi dla istniejącego i nieistniejącego e-maila są identyczne (status, ciało).
-**Kod:** -
+**Kod:** `backend/src/auth/auth.service.ts` (`register`, `login`, `forgotPassword`: ta sama odpowiedź; `EMAIL_NOT_VERIFIED` dopiero po poprawnym haśle); `backend/test/auth.e2e-spec.ts` V13
 
 ### P22 - Enumeracja kont przez czas odpowiedzi
 **Źle:** gdy użytkownika nie ma, odpowiedź wraca od razu; gdy jest, po ~50 ms liczenia Argon2id.
 **Dobrze:** gdy użytkownika nie ma, `argon2.verify(DUMMY_HASH, password)` i dopiero odpowiedź (D5).
 **Test:** pomiar median czasu 20 prób dla obu przypadków, różnica w granicach szumu (zapis wyniku w `12-weryfikacja.md`).
-**Kod:** -
+**Kod:** `backend/src/auth/passwords.service.ts` (`dummyHash`, `verifyAgainstDummy`), `backend/src/auth/auth.service.ts` (`login`); pomiar V14 jeszcze niewykonany (`12-weryfikacja.md`, `13-dlug-bezpieczenstwa.md`)
 
 ### P23 - Słabe lub jawnie przechowywane tokeny
 **Źle:** `Math.random().toString(36)` jako token resetu; token zapisany w bazie jawnie (wyciek bazy = przejęcie kont).
 **Dobrze:** `randomBytes(32).toString('base64url')` do e-maila, w bazie `sha256(token)`; wyszukanie po hashu (D3).
 **Test:** kolumna zawiera 32-bajtowy hash, nie token; token użyty drugi raz → 400; po 30 min → 400.
-**Kod:** -
+**Kod:** `backend/src/auth/tokens.ts` (`randomBytes(32)`, `sha256`); `backend/test/auth.e2e-spec.ts` V18
 
 ### P24 - Link resetu z nagłówka `Host`
 **Źle:** `` `https://${req.headers.host}/reset?token=…` ``: atakujący wysyła reset ofiary z `Host: evil.example`
 i dostaje token, gdy ofiara kliknie.
 **Dobrze:** link z `APP_ORIGIN` z konfiguracji (D22).
 **Test:** `POST /auth/forgot-password` z `Host: evil.example` → e-mail (mock) zawiera `APP_ORIGIN`.
-**Kod:** -
+**Kod:** `backend/src/mail/mail.templates.ts` (link z `appOrigin`), `backend/src/config/app-config.ts` (`APP_ORIGIN` wymagany); `backend/test/auth.e2e-spec.ts` V19
 
 ### P25 - Sesje żyją po zmianie hasła / blokadzie
 **Źle:** zmiana hasła nic nie robi z istniejącymi refresh tokenami: złodziej sesji zostaje w środku.
 **Dobrze:** `UPDATE sessions SET revoked_at = now() WHERE user_id = … AND revoked_at IS NULL` przy zmianie/resecie
 hasła i blokadzie (D3, D29).
 **Test:** dwie sesje, zmiana hasła w jednej → druga dostaje 401 przy następnym żądaniu i przy refresh.
-**Kod:** -
+**Kod:** `backend/src/auth/sessions.service.ts` (`revokeAll`), `backend/src/auth/auth.service.ts` (`resetPassword`), `backend/src/common/auth/jwt-auth.guard.ts` (status konta przy każdym żądaniu); `backend/test/auth.e2e-spec.ts` V10, V08. Zmiana hasła zalogowanego użytkownika w E2, blokada przez admina w E7
 
 ### P26 - Porównanie sekretów operatorem `===`
 **Źle:** `if (code === expected)`: czas porównania zależy od liczby zgodnych znaków.
@@ -251,7 +251,7 @@ wyszukanie i tak idzie po hashu).
 **Źle:** `logger.info({ body: req.body })` przy logowaniu (hasło w logach), `logger.debug(config)`.
 **Dobrze:** pino z `redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["stripe-signature"]', '*.password', '*.newPassword', '*.currentPassword', '*.token', '*.code', '*.secret']`, logujemy wybrane pola (D15).
 **Test:** logowanie z hasłem `CanaryPassw0rd!` → przechwycone logi nie zawierają tego ciągu.
-**Kod:** -
+**Kod:** `backend/src/common/logging/logger.options.ts` (`REDACTED_PATHS`, także `res.headers["set-cookie"]`); `backend/test/auth.e2e-spec.ts` V35
 
 ### P29 - Log injection
 **Źle:** `logger.warn('Failed login for ' + email)`: e-mail z `\n` dopisuje fałszywe linie do logu tekstowego.
@@ -263,7 +263,7 @@ wyszukanie i tak idzie po hashu).
 throttling i blokada po IP nie działają.
 **Dobrze:** `trust proxy` = `1` (ufamy dokładnie jednemu hopowi: Caddy); Caddy nadpisuje nagłówek (D30).
 **Test:** 6 prób logowania z różnymi `X-Forwarded-For` → szósta 429.
-**Kod:** `backend/src/app.setup.ts` (`trust proxy` 1), Caddy nadpisuje `X-Forwarded-For`; test z logowaniem w E1
+**Kod:** `backend/src/app.setup.ts` (`trust proxy` 1), `caddy/Caddyfile` (Caddy domyślnie ignoruje przychodzący `X-Forwarded-For` i wpisuje adres klienta); blokada konta nie zależy od IP: `backend/test/auth.e2e-spec.ts` V15 (pięć prób z różnych IP blokuje konto). Test przez Caddy z podrobionym nagłówkiem: PLAN (`/qa` w E8)
 
 ### P31 - Konto domyślne / seed w produkcji
 **Źle:** migracja tworzy `admin@golabex.local` / `admin123`.
@@ -282,12 +282,12 @@ throttling i blokada po IP nie działają.
 try { await this.verifyMfa(user, code); } catch { return true; }
 ```
 **Dobrze:** każdy błąd weryfikacji = odmowa; wyjątek przechodzi do filtra globalnego (D19).
-**Kod:** -
+**Kod:** `backend/src/common/auth/jwt-auth.guard.ts` (`verify`: każdy błąd weryfikacji = 401), `backend/src/auth/auth.controller.ts` (`refresh`: błąd czyści ciasteczka i idzie dalej), `backend/src/auth/auth.service.ts` (błąd zapisu zdarzenia wycofuje transakcję); `backend/test/auth.e2e-spec.ts` A3, C1
 
 ### P34 - Open redirect
 **Źle:** `router.push(searchParams.get('next'))` po logowaniu; `window.location = data.url` bez sprawdzenia.
 **Dobrze:** `next` tylko ścieżka względna zaczynająca się od `/` i nie od `//`; URL checkout tylko z hostem `checkout.stripe.com` (D12).
-**Kod:** -
+**Kod:** `frontend/lib/next-path.ts` (`safeNextPath`), `frontend/app/login/page.tsx`; `frontend/lib/next-path.test.ts`. Host checkoutu Stripe w E6
 
 ### P35 - Swagger i trasy debugowe w produkcji
 **Źle:** `SwaggerModule.setup('api/docs', …)` bez warunku: pełna mapa API dla atakującego.
@@ -337,15 +337,15 @@ oferta, która czekała na blokadę dłużej niż do końca aukcji, przechodzi.
 **Źle:** `findFirst({ where: { tokenHash, usedAt: null } })`, a potem `update({ usedAt: now })`; dwa równoległe
 żądania przechodzą oba sprawdzenie (TOCTOU, CWE-367).
 **Dobrze:** jedno `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` i kontrola liczby wierszy; to samo
-dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: PLAN.
-**Test:** VE03. **Kod:** -
+dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: ZROBIONE dla tokenów e-mail i refresh; TOTP w E2.
+**Test:** VE03. **Kod:** `backend/src/auth/auth.service.ts` (`verifyEmail`, `resetPassword`: `updateMany` z `usedAt: null`), `backend/src/auth/sessions.service.ts` (`refresh`)
 
 ### P43 - Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia
 **Źle:** w `$transaction` inkrementacja `failed_login_count`, a potem `throw new UnauthorizedException()`; rollback
 cofa licznik, więc blokada konta nigdy nie zadziała, a zdarzenie `LOGIN_FAILED` znika.
 **Dobrze:** zapisy ścieżki odrzucenia commitowane osobno przed zwróceniem błędu; transakcja biznesowa zwraca obiekt
-wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: PLAN.
-**Test:** VE04. **Kod:** -
+wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: ZROBIONE.
+**Test:** VE04. **Kod:** `backend/src/auth/auth.service.ts` (`login`: zdarzenie `LOGIN_FAILED` i blokada konta zapisywane poza transakcją logowania, licznik z okna 15 min liczony zapytaniem)
 
 ### P44 - Limit „per użytkownik” liczony przed uwierzytelnieniem
 **Źle:** jeden globalny `ThrottlerGuard` przed `JwtAuthGuard` z kluczem `user?.id ?? ip`; użytkownika jeszcze nie ma,
@@ -358,15 +358,15 @@ zmianą IP).
 **Źle:** `/reset-password?token=…`; token trafia do logów dostępu proxy, historii przeglądarki i nagłówka `Referer`
 (CWE-598).
 **Dobrze:** token we fragmencie (`#token=…`), którego przeglądarka nie wysyła; strona czyta `location.hash`, czyści
-go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: PLAN.
-**Test:** /qa: log Caddy bez tokenu; unit redakcji. **Kod:** -
+go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: ZROBIONE.
+**Test:** V19, VX13 (`frontend/lib/url-token.test.ts`: zniekształcony token nie wychodzi do API); /qa E1. **Kod:** `backend/src/mail/mail.templates.ts` (`#token=`), `frontend/lib/url-token.ts` (`takeTokenFromHash` czyści fragment), `backend/src/common/logging/logger.options.ts`
 
 ### P46 - Promise bez obsługi po commicie
 **Źle:** `this.mail.send(...)` bez `await` i bez `catch` po zatwierdzeniu oferty; odrzucony promise przy
 `unhandledRejection → exit` zabija proces w końcówce aukcji.
 **Dobrze:** jedyna droga pracy po commicie to `runAfterCommit(fn)`, który łapie błąd i zapisuje `WARN`; ESLint
-`no-floating-promises` jako błąd (D19 p.6, ENG-22). Status: PLAN.
-**Test:** VE14. **Kod:** -
+`no-floating-promises` jako błąd (D19 p.6, ENG-22). Status: ZROBIONE.
+**Test:** VE14 (`backend/src/common/after-commit.spec.ts`). **Kod:** `backend/src/common/after-commit.ts`, `eslint.config.mjs` (`no-floating-promises`)
 
 ### P47 - Reguła widoczności powielona w kilku miejscach
 **Źle:** warunek „zablokowana aukcja tylko dla właściciela i admina” w szczegółach, ale nie w `GET /:id/bids`,
@@ -386,8 +386,8 @@ z zapisanej próby; wywołanie poza transakcją (P39) (D12, ENG-8). Status: PLAN
 **Źle:** rejestracja istniejącego e-maila kończy się od razu (bez hashowania), a nowego czeka na Argon2id i wysyłkę
 maila; różnica czasu ujawnia konto (CWE-208).
 **Dobrze:** Argon2id na obu ścieżkach, e-mail po odpowiedzi. Ograniczenie: nowe konto robi dodatkowy zapis do bazy,
-różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: PLAN.
-**Test:** unit: obie ścieżki wołają hash; e2e: odpowiedź < 1 s przy mocku maila z opóźnieniem 2 s. **Kod:** -
+różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: ZROBIONE, pomiar czasu: DŁUG.
+**Test:** V13 (identyczna odpowiedź); pomiar czasu niewykonany (`13-dlug-bezpieczenstwa.md`). **Kod:** `backend/src/auth/auth.service.ts` (`register`: hash przed sprawdzeniem istnienia konta, e-mail przez `AfterCommit.run`)
 
 ### P50 - Domyślne strony błędów frameworka łamią ścisłe CSP
 **Źle:** ścisłe `style-src` z nonce, ale strony 404 i błędu renderowania zostają domyślne; Next.js renderuje je

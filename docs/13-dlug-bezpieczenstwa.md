@@ -36,6 +36,12 @@ Ryzyko wg skali z `07-model-zagrozen.md` (P × S, 1-9). Priorytet: **P1** przed 
 | SD23 | ciasteczko wyzwania MFA można użyć kilka razy w ciągu 5 min (ENG-29) | 1 | próby i tak liczy licznik blokady | jednorazowy identyfikator wyzwania w bazie | P3 |
 | SD24 | przekazanie gołębia po płatności poza systemem (DES-8) | - | poza zakresem projektu; wymiana danych stron to nowe PII | moduł wysyłki/odbioru z ujawnieniem danych dopiero po płatności | P3 |
 | SD25 | agregacja zdarzeń bez uwierzytelnienia ogranicza wzrost dziennika, ale nie eliminuje go (ENG-13) | 2 | jeden wiersz na typ i IP na minutę | limit dzienny per IP + rotacja do archiwum | P3 |
+| SD26 | lista popularnych haseł (SecLists 10k) ma tylko 10 wpisów o długości ≥ 12 znaków, więc przy minimum 12 znaków odsiewa niewiele (V16, E1) | 2 | długość 12+ sama w sobie wyklucza większość słownika; większa lista to większy obraz i nowy plik do analizy | lista 100k-1M przefiltrowana do ≥ 12 znaków albo HIBP (SD05) | P2 |
+| SD27 | brak pomiaru różnicy czasu logowania dla istniejącego i nieistniejącego konta (V14) ani rejestracji (P49) | 2 | mechanizm (atrapa Argon2id, e-mail po odpowiedzi) jest w kodzie i ma test identycznej odpowiedzi | skrypt 20+20 prób z medianą i rozrzutem, wynik w `12-weryfikacja.md` (E8) | P2 |
+| SD28 | alert e-mail do admina przy zdarzeniu `HIGH` (np. `REFRESH_TOKEN_REUSE`) jeszcze nie istnieje (E1) | 2 | zdarzenie jest w dzienniku; alerty to zakres E7 | `alerts` w E7 (`design/admin.md`) | P1 |
+| SD29 | build frontendu pobiera fonty z Google Fonts (`next/font/google`); bez dostępu do sieci obraz się nie zbuduje (E1, awaria DNS przy `/qa`) | 1 | fonty są wkompilowane w obraz i serwowane z naszej domeny, więc runtime i CSP ich nie dotyczą | fonty lokalne (`next/font/local`) z plikami w repo | P3 |
+| SD30 | strona gościa wypisuje w konsoli dwa błędy 401 (`/auth/me`, `/auth/refresh`) przy każdym wejściu (ISSUE-003 z `/qa` E1) | 1 | tak działa sprawdzanie sesji przez `fetch`; nie ujawnia danych | sygnał „zalogowany” bez sekretu (np. ciasteczko bez `HttpOnly` z samą flagą) albo `204` zamiast `401` dla `/auth/me` gościa (zmiana kontraktu w `06`) | P3 |
+| SD31 | 9 ostrzeżeń `pnpm audit` w zależnościach narzędzi (CLI Prismy: mysql2, deepmerge-ts, effect; jest: glob, minimatch), żadna w kodzie uruchomieniowym backendu (`10-komponenty-i-cve.md` §4) | 2 | pakiety nie trafiają do ścieżki żądania, Prisma przypięta dla provenance | aktualizacja Prismy i jest w E8, ponowny audyt | P2 |
 
 ## 2. Słabe strony i ograniczenia zabezpieczeń (do raportu)
 
@@ -52,5 +58,12 @@ przypadków, trafia tu z opisem. Przykłady planowane do opisania:
   zapis do bazy; różnica czasu jest mała, lecz mierzalna przy wielu próbach (ENG-10, `09`).
 - Throttling per IP lokalnie widzi jeden IP bramy Dockera dla wszystkich przeglądarek; reguła `SUSPICIOUS_BID` (wspólny
   IP) lokalnie oznacza każdą ofertę (ENG-32, README).
+- Okna agregacji zdarzeń (`ORIGIN_REJECTED`, `ACCESS_DENIED`, `LOGIN_FAILED` dla nieznanego e-maila) żyją w pamięci
+  procesu: zwykłe zamknięcie zapisuje podsumowania, twarde zabicie (`SIGKILL`, OOM) je traci. Pierwsze zdarzenie
+  z każdego IP jest zapisane od razu, więc sygnał ataku zostaje, ginie tylko licznik (F26, R2 w `design/auth.md`).
+- Blokada konta po 5 złych hasłach odpowiada tym samym `401 Invalid email or password`; właściciel konta dowiaduje się
+  o niej z e-maila, a nie z komunikatu przy logowaniu. To cena braku enumeracji (P21), drugą stroną jest T31.
+- Sesja trwa bezwzględnie 7 dni od logowania; aktywny użytkownik i tak musi zalogować się ponownie po tygodniu
+  (rotacja refresh tokenu nie przedłuża sesji, `design/auth.md` §9).
 - `X-Forwarded-For` jest wiarygodny tylko dlatego, że backend nie jest osiągalny poza Caddy (D2, ENG-33); publikacja
   portu backendu złamałaby throttling i dziennik IP.

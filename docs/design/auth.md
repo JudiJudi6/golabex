@@ -1,6 +1,6 @@
 # Design: uwierzytelnianie, sesje, MFA
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E1/E2). Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
+Status: E1 ZROBIONE na gałęzi `feat/e1-auth` (stan faktyczny i różnice wobec projektu: §9); E2 (MFA) PROJEKT. Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
 D30. Zagrożenia: T01-T07, T31, T33, T35.
 
 ## 1. Stałe (`backend/src/auth/auth.constants.ts`)
@@ -8,7 +8,7 @@ D30. Zagrożenia: T01-T07, T31, T33, T35.
 | Stała | Wartość |
 |---|---|
 | `ACCESS_TOKEN_TTL` | 15 min |
-| `REFRESH_TOKEN_TTL` | 7 dni |
+| `SESSION_TTL` | 7 dni od zalogowania, bezwzględnie (rotacja refresh nie wydłuża sesji) |
 | `MFA_CHALLENGE_TTL` | 5 min |
 | `EMAIL_VERIFICATION_TTL` | 24 h |
 | `PASSWORD_RESET_TTL` | 30 min |
@@ -29,7 +29,7 @@ D30. Zagrożenia: T01-T07, T31, T33, T35.
 | Nazwa | Zawartość | Atrybuty |
 |---|---|---|
 | `__Host-gx_access` | JWT sesji | `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=900` |
-| `__Secure-gx_refresh` | losowy token 32 B (base64url) | `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800` |
+| `__Secure-gx_refresh` | losowy token 32 B (base64url) | `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age` = czas do końca sesji (≤ 604800) |
 | `__Host-gx_mfa` | JWT wyzwania MFA (`aud=golabex-mfa`, `sub`) | `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=300` |
 
 ## 3. Reguły przekrojowe (przegląd Eng)
@@ -163,7 +163,8 @@ celów bezpośrednio.
 `REGISTER`, `EMAIL_VERIFIED`, `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `ACCOUNT_LOCKED`, `LOGOUT`,
 `REFRESH_TOKEN_REUSE` (HIGH), `REFRESH_TOKEN_REUSE_UNCONFIRMED` (WARN), `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET`,
 `PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`, `MFA_FAILED`, `MFA_RECOVERY_CODE_USED`, `ORIGIN_REJECTED`
-(agregowane), `ACCESS_DENIED` (403 i zły podpis JWT, nie brak/wygaśnięcie tokenu).
+(agregowane), `ACCESS_DENIED` (403 i zły podpis JWT, nie brak/wygaśnięcie tokenu; zły podpis agregowany per IP
+jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz), `LOGIN_FAILED` (agregowane per IP).
 
 ## 6. Frontend
 
@@ -196,6 +197,34 @@ e2e przesyłający ciasteczka `Secure` jawnie w nagłówku `Cookie` (agent super
 - **E3**: `POST /account/password` (druga połowa V10), blokada przez admina (endpoint do V08).
 - W E1 V08 sprawdzamy, ustawiając `status = 'BLOCKED'` bezpośrednio w bazie testowej (guard 4.6 czyta status przy
   każdym żądaniu); V10 w E1 obejmuje tylko reset hasła.
+
+## 9. Stan faktyczny po E1 (2026-12-23)
+
+Kod: `backend/src/auth/`, `backend/src/common/auth/`, `backend/src/security-events/`, `backend/src/common/after-commit.ts`,
+`backend/src/mail/`, `frontend/lib/`, `frontend/app/{login,register,verify-email,forgot-password,reset-password}`.
+Doprecyzowania wobec projektu, wszystkie w obrębie decyzji D3, D15, D19, D22, D30:
+
+1. **Bezwzględny czas sesji**: `sessions.expires_at` = logowanie + 7 dni; refresh wydaje nowy token, ale nie przesuwa
+   `expires_at`, a `Max-Age` ciasteczka refresh to czas pozostały do końca sesji. Skradziony refresh token nie
+   przedłuży sesji w nieskończoność.
+2. **`ACCESS_DENIED` dla złego podpisu JWT i `LOGIN_FAILED` agregowane per IP** (mechanizm R2): pierwszy wiersz od
+   razu, podsumowanie z licznikiem po oknie 60 s albo przy zamknięciu procesu.
+3. **Limit maila „password changed”: 3/h na odbiorcę** (`MAIL_LIMITS_PER_HOUR`), jak pozostałe maile resetu.
+4. **Kolejność zamykania**: zdarzenia zagregowane i zadania po commicie spłukiwane w `beforeApplicationShutdown`,
+   rozłączenie Prismy w `onApplicationShutdown` (Nest wywołuje haki modułów globalnych w kolejności, która
+   rozłączyłaby bazę przed flushem).
+5. **Baza testowa** czyszczona w `backend/test/global-setup.ts` (`TRUNCATE … CASCADE` rolą migratora) po
+   `migrate deploy`; testy nie wyłączają limitów, tylko używają unikalnych IP w `X-Forwarded-For`.
+6. **Lista 10k** (SecLists `10k-most-common.txt`, MIT, sha256 w `10-komponenty-i-cve.md`) ma tylko 10 haseł
+   o długości ≥ 12, więc przy minimum 12 znaków chroni głównie przed popularnymi frazami w różnej wielkości liter.
+   Uczciwe ograniczenie, opisane w `13-dlug-bezpieczenstwa.md`.
+7. **Bez pomiaru V14**: atrapa hasha i semafor są w kodzie, pomiar median czasu logowania jeszcze niewykonany.
+8. **Alert e-mail o zdarzeniu `HIGH` (D15 p.5) nie powstał w E1**: `REFRESH_TOKEN_REUSE` jest zapisywany w dzienniku,
+   powiadomienie administratora przychodzi razem z panelem admina (E7).
+9. **Frontend (poprawki po /qa)**: formularze są niekontrolowane, wartości czytane z `FormData` w chwili wysłania
+   (`frontend/lib/use-submit.ts`). Pola są renderowane na serwerze, więc tekst wpisany albo autouzupełniony przed
+   hydratacją zostawał w DOM, a do żądania szedł pusty stan Reacta. Token z fragmentu URL jest sprawdzany
+   (`parseHashToken`, 43 znaki base64url); zły format od razu pokazuje „Link not valid” (VX13).
 
 ## Przegląd /plan-eng-review E1 (2026-12-23)
 

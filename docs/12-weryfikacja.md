@@ -19,29 +19,29 @@ prac programistycznych i uruchomieniowych”. Testy penetracyjne nie są wymagan
 
 ## 2. Macierz weryfikacji
 
-Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
+Status: `PLAN` / `W TOKU` (część zrobiona, reszta w etapie podanym w opisie) / `ZROBIONE` (z plikiem testu; nazwa testu zaczyna się od ID wiersza) / `CZERWONY` (z opisem).
 
 | ID | Zabezpieczenie | Test / sposób | Pułapka | Zagrożenie | Status |
 |---|---|---|---|---|---|
-| V01 | deny by default | e2e: każda trasa bez `@Public()` → 401 bez sesji | P05 | T32 | PLAN |
+| V01 | deny by default | e2e: każda trasa bez `@Public()` → 401 bez sesji | P05 | T32 | ZROBIONE dla tras E1 (`backend/test/route-inventory.e2e-spec.ts` „D14 answers 401…”: każda trasa spoza `@Public()` w `06` → 401 bez sesji); nowe trasy wchodzą automatycznie |
 | V02 | macierz RBAC | e2e: każdy ✘ z `04-rbac.md` → 403/404 | P05 | T32 | PLAN |
 | V03 | IDOR | e2e: użytkownik B na zasobach A (aukcja, oferty, płatność, wniosek) → 404 | P04 | T20 | PLAN |
 | V04 | mass assignment | e2e: pola `role`, `status`, `sellerId`, `currentPrice` w ciele → 400 | P06 | T11 | PLAN |
 | V05 | brak wycieku pól | e2e: klucze odpowiedzi `/auth/me`, `/auctions/:id`, listy | P07 | T21 | PLAN |
-| V06 | ciasteczka | e2e: `Set-Cookie` z `HttpOnly; Secure; SameSite=Strict`, prefiksy, ścieżka refresh | P01 | T02 | PLAN |
-| V07 | JWT | unit/e2e: `alg: none`, zły `aud`, wygasły, obcy sekret → 401 | P02 | T04 | PLAN |
-| V08 | rola i status z bazy | e2e: blokada konta → następne żądanie 401 | P03 | T32 | PLAN |
-| V09 | refresh rotation + reuse | e2e: stary refresh po rotacji → 401 + cała rodzina unieważniona + zdarzenie `HIGH` | - | T03 | PLAN |
-| V10 | unieważnianie sesji | e2e: zmiana/reset hasła → inne sesje 401 | P25 | T03 | PLAN |
+| V06 | ciasteczka | e2e: `Set-Cookie` z `HttpOnly; Secure; SameSite=Strict`, prefiksy, ścieżka refresh | P01 | T02 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V06) |
+| V07 | JWT | unit/e2e: `alg: none`, zły `aud`, wygasły, obcy sekret → 401 | P02 | T04 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V07 ×3: obcy sekret, `alg: none`, zły `aud`, wygasły; sesja innego użytkownika; `ACCESS_DENIED` tylko dla złego podpisu) |
+| V08 | rola i status z bazy | e2e: blokada konta → następne żądanie 401 | P03 | T32 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V08) |
+| V09 | refresh rotation + reuse | e2e: stary refresh po rotacji → 401 + cała rodzina unieważniona + zdarzenie `HIGH` | - | T03 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V09; poziom zdarzenia VE20) |
+| V10 | unieważnianie sesji | e2e: zmiana/reset hasła → inne sesje 401 | P25 | T03 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V10: reset unieważnia wszystkie sesje; zmiana hasła zalogowanego w E2) |
 | V11 | CSRF | e2e: zły/brak `Origin` → 403; `text/plain` → 415 | P11 | T14 | PLAN |
-| V12 | brak CORS | e2e: brak `Access-Control-Allow-Origin` dla obcego origin | P12 | T14 | PLAN |
-| V13 | enumeracja | e2e: identyczne odpowiedzi rejestracji/resetu/logowania dla istniejącego i nieistniejącego konta | P21 | T07 | PLAN |
-| V14 | czas stały logowania | pomiar median czasu (wynik w tym pliku) | P22 | T07 | PLAN |
-| V15 | throttling + blokada | e2e: 6. logowanie w minucie → 429; 5 złych haseł → blokada 15 min mimo zmiany `X-Forwarded-For` | P30 | T01 | PLAN |
-| V16 | polityka haseł | unit: < 12 znaków, z listy 10k, zawiera e-mail → odrzucone | - | T01 | PLAN |
-| V17 | Argon2id | unit: hash zaczyna się od `$argon2id$v=19$m=19456,t=2,p=1` | - | T01 | PLAN |
-| V18 | tokeny e-mail | e2e: token jednorazowy, wygasa, w bazie tylko hash | P23 | T06 | PLAN |
-| V19 | link resetu | e2e: `Host: evil.example` → link z `APP_ORIGIN` | P24 | T06 | PLAN |
+| V12 | brak CORS | e2e: brak `Access-Control-Allow-Origin` dla obcego origin | P12 | T14 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V12) |
+| V13 | enumeracja | e2e: identyczne odpowiedzi rejestracji/resetu/logowania dla istniejącego i nieistniejącego konta | P21 | T07 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V13 ×4: rejestracja, logowanie, `EMAIL_NOT_VERIFIED` dopiero po poprawnym haśle, forgot-password); /qa 2026-12-23: ten sam komunikat w UI dla złego hasła i nieznanego adresu |
+| V14 | czas stały logowania | pomiar median czasu (wynik w tym pliku) | P22 | T07 | PLAN (atrapa hasha i semafor są w kodzie, pomiar median jeszcze niewykonany) |
+| V15 | throttling + blokada | e2e: 6. logowanie w minucie → 429; 5 złych haseł → blokada 15 min mimo zmiany `X-Forwarded-For` | P30 | T01 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V15 ×2: 429 przy 6. próbie, blokada mimo zmiany `X-Forwarded-For`) |
+| V16 | polityka haseł | unit: < 12 znaków, z listy 10k, zawiera e-mail → odrzucone | - | T01 | ZROBIONE (`backend/src/auth/password-policy.spec.ts` V16 ×6; e2e V16 ×2: odrzucenie przed zapisem i bez zużycia tokenu resetu) |
+| V17 | Argon2id | unit: hash zaczyna się od `$argon2id$v=19$m=19456,t=2,p=1` | - | T01 | ZROBIONE (`backend/src/auth/passwords.service.spec.ts` V17 ×2: prefiks parametrów, `needsRehash`) |
+| V18 | tokeny e-mail | e2e: token jednorazowy, wygasa, w bazie tylko hash | P23 | T06 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V18 ×2: w bazie tylko hash, jednorazowy, wygasły odrzucony) |
+| V19 | link resetu | e2e: `Host: evil.example` → link z `APP_ORIGIN` | P24 | T06 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V19: `Host: evil.example`; `backend/src/mail/mail.service.spec.ts` V19: link z `APP_ORIGIN`, token we fragmencie) |
 | V20 | MFA | e2e: bez kodu brak sesji; powtórzony kod → 401; admin bez MFA → 403 `MFA_REQUIRED` na `/admin/*` | P40 | T33, T35 | PLAN |
 | V21 | szyfrowanie sekretu MFA | unit: szyfrogram ≠ sekret, zmiana bajtu → błąd odszyfrowania (tag GCM) | - | T23 | PLAN |
 | V22 | reguły licytacji | unit + e2e: za niska, własna aukcja, już lider, po czasie, admin → 409/403 | P14 | T08 | PLAN |
@@ -57,12 +57,12 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V32 | XSS | e2e/qa: opis z `<script>`/`onerror` wyświetlany jako tekst; CSP w nagłówku | P09, P10 | T13 | PLAN |
 | V33 | SQLi | e2e: `q` z ładunkami SQL nie zmienia wyniku; `sort` spoza enum → 400; test grep `Unsafe(` | P08 | T12 | PLAN |
 | V34 | błędy | e2e: wymuszony wyjątek → 500 bez stosu, z `requestId` | P27 | T22 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
-| V35 | logi bez sekretów | e2e: hasło-kanarek nie występuje w przechwyconych logach | P28 | T23 | PLAN |
+| V35 | logi bez sekretów | e2e: hasło-kanarek nie występuje w przechwyconych logach | P28 | T23 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V35: przechwycone `fs.write`/`fs.writeSync` pino bez hasła-kanarka) |
 | V36 | dziennik append-only | e2e (SQL jako `golabex_app`): `UPDATE`/`DELETE security_events` → błąd | - | T17 | ZROBIONE (`backend/test/database-roles.e2e-spec.ts`: brak uprawnień `golabex_app` i trigger także dla właściciela) |
-| V37 | zdarzenia logowane | e2e: każdy typ z D15 p. 3 powstaje w odpowiedniej sytuacji | - | T19 | PLAN |
+| V37 | zdarzenia logowane | e2e: każdy typ z D15 p. 3 powstaje w odpowiedniej sytuacji | - | T19 | W TOKU (E1: REGISTER, EMAIL_VERIFIED, LOGIN_SUCCESS/FAILED, ACCOUNT_LOCKED, REFRESH_TOKEN_REUSE(_UNCONFIRMED), PASSWORD_RESET(_REQUESTED), ORIGIN_REJECTED, ACCESS_DENIED, EMAIL_FAILED/SUPPRESSED, AFTER_COMMIT_FAILED sprawdzane w testach V07, V09, V10, V15, VE14, VE18, VE19, VE20, A3, C1; typy MFA, ofert, płatności i admina w kolejnych etapach) |
 | V38 | konfiguracja fail closed | e2e: start bez `JWT_ACCESS_SECRET` → proces kończy się błędem | P32 | T04 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | V39 | Swagger w produkcji | e2e: `NODE_ENV=production` → `/api/docs` 404 | P35 | - | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
-| V40 | inwentarz tras | e2e: lista tras = `06-rest-api.md` | - | API9 | PLAN |
+| V40 | inwentarz tras | e2e: lista tras = `06-rest-api.md` | - | API9 | ZROBIONE (`backend/test/route-inventory.e2e-spec.ts` „D14 documents every API route…”: trasy Express ↔ `06-rest-api.md` w obie strony) |
 | V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | ZROBIONE dla API (`http-baseline.e2e-spec.ts`); nagłówki Caddy i CSP frontendu sprawdzone curl i /browse w E0a, test automatyczny w E8 |
 | V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | PLAN |
 | V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
@@ -79,25 +79,25 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 |---|---|---|---|---|---|
 | VE01 | czas oferty po blokadzie (D9, ENG-1) | e2e: transakcja A trzyma blokadę przez `ends_at`, oferta B rozpoczęta wcześniej → 409 `AUCTION_ENDED` | - | T08, T09 | PLAN |
 | VE02 | zamknięcie nie nadpisuje przedłużenia (D28, ENG-2) | e2e: oferta przedłużająca między wyborem kandydatów a zamknięciem → aukcja `ACTIVE`; unit: reentrancja harmonogramu | - | T09 | PLAN |
-| VE03 | jednorazowe sekrety (ENG-3) | e2e: równoległe refresh, kod zapasowy, kod TOTP, token resetu i weryfikacji → dokładnie jeden sukces | - | T03, T06, T35 | PLAN |
-| VE04 | blokada konta przetrwa 401 (ENG-4, ENG-25) | e2e: 5 równoległych złych haseł → `locked_until` w bazie; 4 złe + 16 min + 1 → brak blokady; MFA przy blokadzie → 401 | - | T01 | PLAN |
+| VE03 | jednorazowe sekrety (ENG-3) | e2e: równoległe refresh, kod zapasowy, kod TOTP, token resetu i weryfikacji → dokładnie jeden sukces | - | T03, T06, T35 | W TOKU (`backend/test/auth.e2e-spec.ts` VE03 ×3: refresh, token weryfikacji, token resetu; kody MFA w E2) |
+| VE04 | blokada konta przetrwa 401 (ENG-4, ENG-25) | e2e: 5 równoległych złych haseł → `locked_until` w bazie; 4 złe + 16 min + 1 → brak blokady; MFA przy blokadzie → 401 | - | T01 | W TOKU (`backend/test/auth.e2e-spec.ts` VE04 ×2: 5 równoległych złych haseł → blokada; porażki starsze niż 15 min nie liczą się; MFA przy blokadzie w E2) |
 | VE05 | granice kwot Stripe (D8, ENG-5) | unit + e2e: 99 999 999 przyjęte, 100 000 000 → 400; cena 199 → 400, 200 → 201 | - | T16 | PLAN |
 | VE06 | zapłata po terminie (D12, ENG-6) | e2e: `completed` dla `EXPIRED` → `PAID_AFTER_EXPIRY` HIGH, stan bez zmian; checkout 20 min przed terminem → 409 | - | T05, T16 | PLAN |
 | VE07 | PAID tylko po zapłacie (ENG-7) | e2e: `completed` z `payment_status = 'unpaid'` → bez zmiany, WARN | - | T05 | PLAN |
 | VE08 | wiele sesji jednej płatności (ENG-8) | e2e: `completed` starszej sesji → PAID; `expired` starej nie dotyka bieżącej; dwa równoległe checkouty → ten sam URL | - | T05 | PLAN |
 | VE09 | idempotencja checkoutu (ENG-8, DX-10) | e2e: timeout mocka → 503; ponowienie z identycznym kluczem i parametrami | - | T29 | PLAN |
 | VE10 | limit per użytkownik (ENG-9) | e2e: dwóch użytkowników za jednym IP ma osobne limity ofert | - | T27 | PLAN |
-| VE11 | odzyskanie zajętego adresu (ENG-11) | e2e: konto PENDING z hasłem atakującego → reset przez właściciela → loguje hasło właściciela, atakującego nie | - | T06 | PLAN |
+| VE11 | odzyskanie zajętego adresu (ENG-11) | e2e: konto PENDING z hasłem atakującego → reset przez właściciela → loguje hasło właściciela, atakującego nie | - | T06 | ZROBIONE (`backend/test/auth.e2e-spec.ts` VE11) |
 | VE12 | step-up przy MFA (ENG-12) | e2e: setup bez hasła → 400, złe hasło → 401, przy włączonym → 409; nieudane `enable` nie zmienia sekretu | - | T33 | PLAN |
 | VE13 | jedna reguła widoczności (ENG-19) | unit tabelaryczny `canViewAuction`; e2e: `GET /:id/bids` i WS `join` dla DRAFT/BLOCKED/CANCELLED → 404 / `NOT_FOUND` | P03 | T20 | PLAN |
-| VE14 | praca po commicie nie zabija procesu (ENG-22) | e2e: odrzucony mock maila po commicie → proces działa, `EMAIL_FAILED` | - | T29 | PLAN |
+| VE14 | praca po commicie nie zabija procesu (ENG-22) | e2e: odrzucony mock maila po commicie → proces działa, `EMAIL_FAILED` | - | T29 | ZROBIONE jako unit (`backend/src/common/after-commit.spec.ts` VE14 ×2, `backend/src/mail/mail.service.spec.ts` VE14: ponowienie, `EMAIL_FAILED` bez tokenu) |
 | VE15 | błędy blokad bez 500 (ENG-15) | e2e: wymuszony lock timeout → 503 + `Retry-After` | - | T27 | PLAN |
 | VE16 | kolejność blokad (ENG-15) | e2e: równolegle blokada admina + webhook + wygaszanie → brak 500, stan spójny | - | T09 | PLAN |
 | VE17 | tylko JSON (D4, ENG-34) | e2e: `text/plain` → 415; `application/json; charset=utf-8` przyjęty; webhook z `charset` przyjęty | - | T14 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
-| VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | PLAN |
-| VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | PLAN |
-| VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | PLAN |
-| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | PLAN |
+| VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | W TOKU (`backend/test/security-events.e2e-spec.ts` VE18 ×2: pierwszy zły Origin od razu, podsumowanie po oknie, brak podsumowania dla jednego zdarzenia; `backend/test/auth.e2e-spec.ts` V07: wygasły token bez `ACCESS_DENIED`; 403 z RBAC w E3) |
+| VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | ZROBIONE (`backend/src/mail/mail.service.spec.ts` VE19 ×2: drugi mail o blokadzie w godzinie wstrzymany, dzienny budżet) |
+| VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | ZROBIONE (`backend/test/auth.e2e-spec.ts` VE20) |
+| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | W TOKU (/qa 2026-12-23 część auth: rejestracja → Mailpit → weryfikacja → logowanie → wylogowanie → reset → logowanie nowym hasłem, 375 i 1280 px; raport `.gstack/qa-reports/run-20261223T171916Z/`; MFA, oferta i płatność w kolejnych etapach) |
 | VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | PLAN |
 | VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | PLAN |
 | VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | PLAN |
@@ -106,14 +106,27 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VX03 | seed-dev (D13, D32) | unit/e2e: odmowa przy `production` i bez `NODE_ENV`; bez admina błąd; słabe `SEED_DEMO_PASSWORD` błąd; idempotencja | - | T32 | PLAN |
 | VX04 | create-admin (D13, DX-7) | e2e CLI: `--password-stdin` tworzy admina; bez TTY i flagi exit 2 w < 2 s; istniejący e-mail → exit 1, rola bez zmian | - | T32 | PLAN |
 | VX05 | frontend bez logiki serwerowej (D2, CEO-3, ENG-40, DES-12) | CI: błąd przy `route.ts`, `pages/api`, `next/headers`, `'use server'`, `cookies` w `proxy.ts`, `next/image` (test celowo złym plikiem) | - | T23 | PLAN (E0a: ESLint odrzuca `next/headers`, `next/image`, `'use server'`, sprawdzone celowo złym plikiem; kontrola plików `route.ts`/`pages/api` w CI w E0b) |
-| VX06 | CSP bez wyjątków (D18, ENG-21) | CI: reguła lint propsa `style`; /qa: brak naruszeń CSP w konsoli na każdej trasie buildu produkcyjnego | P31 | T13 | PLAN (E0a: reguła lint propsa `style` i `dangerouslySetInnerHTML` sprawdzona złym plikiem; /qa bez naruszeń CSP na `/` i 404; pozostałe trasy w miarę powstawania) |
+| VX06 | CSP bez wyjątków (D18, ENG-21) | CI: reguła lint propsa `style`; /qa: brak naruszeń CSP w konsoli na każdej trasie buildu produkcyjnego | P31 | T13 | PLAN (E0a: reguła lint propsa `style` i `dangerouslySetInnerHTML` sprawdzona złym plikiem; /qa bez naruszeń CSP na `/` i 404; E1 /qa 2026-12-23: brak naruszeń CSP na `/register`, `/login`, `/verify-email`, `/forgot-password`, `/reset-password`; pozostałe trasy w miarę powstawania) |
 | VX07 | szkic niewidoczny (D31) | e2e: obcy → 404 na `GET` i `POST /bids` dla DRAFT; szkic nie w katalogu; `publish` obcego → 404, z ACTIVE → 409 | P03 | T20 | PLAN |
 | VX08 | dane tylko dla właściwego widza (DES-6, DES-7, DES-14) | e2e: `myAlias` i `myPayment` nie wracają gościowi, innemu użytkownikowi ani sprzedawcy; publiczny `UNPAID` bez stanu płatności | - | T21 | PLAN |
-| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN (E0a: `ErrorCode` ↔ `06` w `error-codes.spec.ts`, 429 z `Retry-After` w e2e; `codeToMessage` i `minNextBid` później) |
+| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | ZROBIONE dla rejestru (`error-codes.spec.ts` `ErrorCode` ↔ `06`; `frontend/lib/error-messages.test.ts` `codeToMessage` ↔ `06`; 429 z `Retry-After` w e2e); `details.minNextBid` w E5 |
 | VX10 | limity WebSocket (D10, ENG-24, DX-10) | unit/e2e: 21. połączenie z IP odrzucone; 11. pokój → `ROOM_LIMIT`; 31. `join` w minucie → `ROOM_LIMIT` | - | T30 | PLAN |
 | VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | ZROBIONE (`backend/test/database-roles.e2e-spec.ts`) |
 | VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `postgres:5432` i `frontend:3000` nieosiągalne; z frontendu brak wyjścia do internetu i do `backend:4000`; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | ZROBIONE ręcznie 2026-12-23: z mailpit `postgres` i `frontend` nieosiągalne, `backend:4000` tylko API; z frontendu brak `backend` i internetu; bez override brak portu 5432; restart zachowuje dane |
+| VX13 | token z linku e-mail (D22, D30, /qa 2026-12-23) | unit: `parseHashToken` przyjmuje tylko 43 znaki base64url; ucięty, za długi, ze złym znakiem → `null` (strona pokazuje „Link not valid” zamiast cichego 400) | - | T06 | ZROBIONE (`frontend/lib/url-token.test.ts`) |
 
 ## 3. Wyniki pomiarów
 
 (uzupełniane w trakcie: V14 czas logowania, V24 wynik testu współbieżności, wyniki skanerów)
+
+### 3.1. /qa E1 (2026-12-23)
+
+Przeglądarka bez głowy (gstack `$B`, Chromium 151), stos Docker na `http://localhost:8080`, Mailpit. Wszystkie
+10 kart testowych przeszło (rejestracja, mail, weryfikacja, logowanie, nagłówek, wylogowanie, forgot/reset, stare
+hasło odrzucone, nowe przyjęte, 375 i 1280 px bez przewijania w poziomie, brak naruszeń CSP). Dwa błędy UI
+znalezione i poprawione w tym samym etapie:
+
+| Błąd | Przyczyna | Poprawka | Test |
+|---|---|---|---|
+| e-mail wpisany przed hydratacją (autouzupełnianie menedżera haseł) nie trafia do żądania logowania | formularze kontrolowane: SSR renderuje pola, wartość wpisana przed hydratacją zostaje w DOM, ale nie w stanie Reacta | formularze niekontrolowane, wartości z `FormData` w chwili wysłania (`frontend/lib/use-submit.ts`) | powtórzenie scenariusza /qa po poprawce |
+| zły token resetu → 400 bez komunikatu | błąd walidacji pola `token`, które nie ma pola w formularzu, więc nic się nie wyświetla | walidacja formatu tokenu w `parseHashToken` + błąd pola `token` traktowany jak nieważny link | VX13 |
