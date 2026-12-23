@@ -1,0 +1,35 @@
+import { argon2id } from 'argon2';
+
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_INPUT_MAX_LENGTH = 1024;
+export const PASSWORD_EMAIL_LOCAL_PART_MIN = 4;
+export const MAX_FAILED_LOGINS = 5;
+export const FAILED_LOGIN_WINDOW_MINUTES = 15;
+export const LOCKOUT_DURATION_MINUTES = 15;
+export const ARGON2_OPTIONS = { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
+export const ARGON2_MAX_CONCURRENCY = 2;
+export const ARGON2_MAX_QUEUE = 50;
+export const TOKEN_BYTES = 32;
+export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const JWT_ISSUER = 'golabex';
+export const JWT_AUDIENCE = 'golabex-api';
+export const ACCESS_COOKIE = '__Host-gx_access';
+export const REFRESH_COOKIE = '__Secure-gx_refresh';
+export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+export const AUTH_THROTTLE_TTL_MS = 60_000;
+export const AUTH_THROTTLE_LIMITS = {
+  register: 3,
+  verifyEmail: 10,
+  resendVerification: 3,
+  login: 5,
+  refresh: 30,
+  forgotPassword: 3,
+  resetPassword: 5,
+} as const;
+export const REGISTER_ACCEPTED_MESSAGE = 'If the address can be registered, we sent a confirmation email.';
+export const EMAIL_ACCEPTED_MESSAGE = 'If an account needs it, we sent an email with the next step.';

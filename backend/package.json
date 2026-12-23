@@ -2,7 +2,7 @@
   "name": "backend",
   "private": true,
   "scripts": {
-    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('src/auth/common-passwords.txt', 'dist/auth/common-passwords.txt')\"",
     "start": "node dist/main.js",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs",
