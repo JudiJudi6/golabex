@@ -1,0 +1,14 @@
+{
+  "name": "golabex",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "init-env": "node scripts/init-env.mjs",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}

@@ -64,7 +64,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Problem | Skutek | Od |
 |---|---|---|
 | Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji (E8) | 2026-12-23 |
-| `prisma` 8.0.1 i `@prisma/client` 7.10.1 w rejestrze npm mają różne linie wersji | przy scaffoldzie ustalić zgodną parę i sposób konfiguracji (adapter `pg`) | 2026-12-23 |
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
 | Lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera | limity per IP wspólne, każda oferta daje `SUSPICIOUS_BID` (reguła wspólnego IP); opisane w `scenariusz-obrony.md` | 2026-12-23 |
 

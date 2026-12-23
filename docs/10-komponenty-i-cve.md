@@ -46,7 +46,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
 | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.x / 4.8.x | aktualizacje na żywo |
-| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.x/8.x (do ujednolicenia przy scaffoldzie) | ORM i migracje |
+| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.10.x (jedna linia dla trzech pakietów) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
 | `otplib` | 13.x | TOTP |
@@ -68,7 +68,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | `react`, `react-dom` | 19.3.x | UI |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3.x | style |
 | `socket.io-client` | 4.8.x | odbiór aktualizacji |
-| `typescript` | 7.x | typy (oba pakiety) |
+| `typescript` | 6.0.x | typy (oba pakiety); 7.x odrzucone przy scaffoldzie: `ts-jest` wymaga `<7`, `@nestjs/cli` `~6.0` (2026-12-23) |
 | `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
 
 ## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)

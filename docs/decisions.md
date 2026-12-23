@@ -437,7 +437,12 @@ Fonty przez `next/font` (pliki serwowane z własnej domeny, bez CDN).
 3. Compose zawsze uruchamia produkcyjny build Next (`next build` + `next start`) ze ścisłym CSP; w repo nie ma
    trybu dev z osłabionym CSP (`'unsafe-eval'`). Logikę `frontend/lib` testujemy jednostkowo na hoście.
 4. Zdjęcia przez zwykły `<img>`, nie `next/image` (D11); kontrola w CI razem z zakazem z D2.
-5. Wynik spike'a E0a (czy Next 16 z nonce działa bez naruszeń w konsoli na każdej trasie) dopisujemy tutaj.
+5. Wynik spike'a E0a (2026-12-23, Next 16.5.3, Tailwind 4.3.5, build produkcyjny): nonce trafia do każdego
+   `<script>` i `<link rel="stylesheet">`, fonty `next/font` serwowane z własnej domeny, strona główna bez naruszeń
+   CSP w konsoli. **Domyślne strony błędów Next (404, błąd renderowania) używają inline `style` i łamią
+   `style-src`** (3 naruszenia na 404). Dlatego aplikacja ma własne `not-found.tsx`, `error.tsx` i
+   `global-error.tsx` ostylowane klasami; po zmianie 404 też bez naruszeń. `'unsafe-inline'` niepotrzebne,
+   decyzja bez zmian.
 
 **Odrzucone.** Bogaty edytor/markdown w opisach (wymagałby sanitizacji HTML i nowej zależności); CSP z
 `'unsafe-inline'`.

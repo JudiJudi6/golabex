@@ -388,3 +388,12 @@ maila; różnica czasu ujawnia konto (CWE-208).
 **Dobrze:** Argon2id na obu ścieżkach, e-mail po odpowiedzi. Ograniczenie: nowe konto robi dodatkowy zapis do bazy,
 różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: PLAN.
 **Test:** unit: obie ścieżki wołają hash; e2e: odpowiedź < 1 s przy mocku maila z opóźnieniem 2 s. **Kod:** -
+
+### P50 - Domyślne strony błędów frameworka łamią ścisłe CSP
+**Źle:** ścisłe `style-src` z nonce, ale strony 404 i błędu renderowania zostają domyślne; Next.js renderuje je
+z inline `style`, przeglądarka blokuje style i wypisuje naruszenia CSP. Kusi wtedy dopisanie `'unsafe-inline'`,
+co otwiera drogę wstrzyknięciu stylów (exfiltracja przez selektory CSS, CWE-79).
+**Dobrze:** własne `not-found.tsx`, `error.tsx`, `global-error.tsx` ostylowane klasami; CSP bez zmian (D18 p.5).
+Wykryte spike'iem E0a. Status: ZROBIONE.
+**Test:** `/qa`: wejście na nieistniejącą trasę, konsola bez naruszeń CSP (wynik w `12-weryfikacja.md`).
+**Kod:** `frontend/app/not-found.tsx`, `frontend/app/error.tsx`, `frontend/app/global-error.tsx`, `frontend/proxy.ts`
