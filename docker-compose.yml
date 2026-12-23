@@ -1,0 +1,121 @@
+name: golabex
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    <<: *hardening
+    user: "65534:65534"
+    ports:
+      - "127.0.0.1:${APP_PORT:?run pnpm env:init}:8080"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs:
+      - /data
+      - /config
+    networks: [edge, web]
+    mem_limit: 128m
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    <<: *hardening
+    tmpfs:
+      - /tmp
+      - /app/frontend/.next/cache:uid=1000,gid=1000
+    networks: [web]
+    mem_limit: 256m
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    environment:
+      NODE_ENV: ${NODE_ENV:?run pnpm env:init}
+      APP_ORIGIN: ${APP_ORIGIN:?run pnpm env:init}
+      DATABASE_URL: postgresql://golabex_app:${DB_APP_PASSWORD:?run pnpm env:init}@postgres:5432/golabex
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?run pnpm env:init}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?run pnpm env:init}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:?run pnpm env:init}
+      MAIL_DAILY_BUDGET: ${MAIL_DAILY_BUDGET:?run pnpm env:init}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SECURITY_ALERT_EMAIL: ${SECURITY_ALERT_EMAIL:-}
+    networks: [edge, data, mail]
+    mem_limit: 512m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    <<: *hardening
+    user: postgres
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run pnpm env:init}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?run pnpm env:init}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?run pnpm env:init}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    networks: [data]
+    mem_limit: 512m
+    shm_size: 128m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    <<: *hardening
+    user: "65534:65534"
+    ports:
+      - "127.0.0.1:8025:8025"
+    tmpfs:
+      - /tmp
+    networks: [mail]
+    mem_limit: 128m
+
+  stripe:
+    image: stripe/stripe-cli:latest@sha256:06cd14c5758daa6f7b5155b911a8d7b6c0499d069fdad5f3a05a6e4d11779585
+    profiles: [stripe]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+      - /root/.config
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command: ["listen", "--forward-to", "http://caddy:8080/api/v1/stripe/webhook"]
+    networks: [edge]
+
+networks:
+  edge: {}
+  web:
+    internal: true
+  data:
+    internal: true
+  mail: {}
+
+volumes:
+  pgdata: {}

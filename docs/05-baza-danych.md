@@ -259,7 +259,7 @@ CREATE ROLE golabex_app LOGIN PASSWORD :'app_password';
 CREATE DATABASE golabex OWNER golabex_migrator;
 CREATE DATABASE golabex_test OWNER golabex_migrator;
 CREATE DATABASE golabex_shadow OWNER golabex_migrator;
-REVOKE ALL ON DATABASE golabex, golabex_test, golabex_shadow FROM PUBLIC;
+REVOKE ALL ON DATABASE postgres, template1, golabex, golabex_test, golabex_shadow FROM PUBLIC;
 GRANT CONNECT ON DATABASE golabex, golabex_test TO golabex_app;
 ```
 

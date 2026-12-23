@@ -40,7 +40,6 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | Pakiet | Wersja planowana | Rola |
 |---|---|---|
 | `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express` | 12.7.x | framework HTTP |
-| `@nestjs/config` | 12.1.x | konfiguracja i jej walidacja |
 | `@nestjs/jwt` | 12.0.x | podpis i weryfikacja JWT |
 | `@nestjs/throttler` | 6.8.x | limity żądań |
 | `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |

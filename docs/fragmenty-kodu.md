@@ -26,13 +26,13 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 
 | ID | Fragment | Plik (docelowo) | Etap |
 |---|---|---|---|
-| F01 | walidacja konfiguracji przy starcie | `backend/src/config/env.validation.ts` | E0 |
+| F01 | walidacja konfiguracji przy starcie | `backend/src/config/app-config.ts`, `backend/src/main.ts` | E0 |
 | F02 | globalne guardy i `@Public()` | `backend/src/app.module.ts`, `backend/src/common/auth/*` | E0/E1 |
 | F03 | globalny filtr wyjątków z `requestId` | `backend/src/common/errors/all-exceptions.filter.ts` | E0 |
 | F04 | redakcja logów pino | `backend/src/common/logging/logger.config.ts` | E0 |
 | F05 | CSP z nonce | `frontend/proxy.ts` | E0 |
 | F06 | role bazy i trigger append-only | `db/init/01-roles.sh`, migracja `grants` | E0 |
-| F07 | utwardzenie kontenerów | `docker-compose.yml`, `backend/Dockerfile` | E0 |
+| F07 | utwardzenie kontenerów i segmentacja sieci | `docker-compose.yml`, `backend/Dockerfile`, `caddy/Caddyfile` | E0 |
 | F08 | Argon2id i weryfikacja w czasie stałym | `backend/src/auth/password.service.ts` | E1 |
 | F09 | ciasteczka sesji | `backend/src/auth/session-cookies.ts` | E1 |
 | F10 | JwtAuthGuard z sesją z bazy | `backend/src/common/auth/jwt-auth.guard.ts` | E1 |

@@ -53,6 +53,15 @@ całkowity): brak plików `route.{ts,tsx,js,jsx,mjs}`, katalogu `pages/api`, imp
 i sekretów (granica zaufania TB2 jest tylko jedna). Podatności React Server Components (CVE-2025-55182 i pokrewne)
 łagodzi wersja react/next, nie ten zakaz (`10-komponenty-i-cve.md`).
 
+**Uzupełnienie (E0a, 2026-12-23).** Nagłówki Caddy: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
+`Permissions-Policy` wyłączające kamerę, mikrofon, geolokalizację, płatności i USB, usunięte `Server` i `Via`; panel
+administracyjny Caddy wyłączony (`admin off`). `same-origin` zamiast `no-referrer`: przy `no-referrer` przeglądarka
+wysyła `Origin: null` w żądaniach POST trybu innego niż `cors` (Fetch, „serializing a request origin”), co
+utrudniłoby OriginGuard (D4); `same-origin` nie wysyła adresu do Stripe ani Supabase, a własny origin zostaje.
+Caddy bez `trusted_proxies` zastępuje `X-Forwarded-For` z żądania adresem klienta, więc backend ufa jednemu hopowi
+(`trust proxy` = 1, P30). Backend dostaje w compose wyłącznie potrzebne zmienne (bez `POSTGRES_PASSWORD`
+i `DB_MIGRATOR_PASSWORD`), a `.env` jest w `.dockerignore`, więc nie trafia do obrazu.
+
 **Odrzucone.** CORS z listą dozwolonych originów (działa, ale to dodatkowa konfiguracja do zepsucia i do opisania
 jako ryzyko); rewrites w Next.js (nie obsługują stabilnie WebSocketów i robią z serwera Next pośrednika
 z dostępem do ciasteczek); nginx (Caddy: krótsza konfiguracja, automatyczne TLS).
@@ -454,7 +463,10 @@ Fonty przez `next/font` (pliki serwowane z własnej domeny, bez CDN).
 ## D19 - Obsługa błędów i konfiguracji: fail closed, requestId, walidacja `.env` przy starcie -> PRZYJĘTE (2026-12-23)
 
 **Decyzja.**
-1. Konfiguracja czytana przez `@nestjs/config` i walidowana schematem przy starcie: brakujący albo za krótki
+1. Konfiguracja czytana funkcją `parseConfig` (`backend/src/config/app-config.ts`) w `main.ts` przed utworzeniem
+   aplikacji i udostępniana jako globalny provider `AppConfig` (uściślenie przy E0a: `@nestjs/config` waliduje przy
+   imporcie modułu i kończy się stosem wyjątku zamiast czytelnych wierszy, a niczego więcej nie dawał; o jedną
+   zależność mniej). Walidacja przy starcie: brakujący albo za krótki
    sekret, zły URL, zły tryb = proces kończy się błędem z nazwą zmiennej (bez jej wartości). Walidacja zbiera
    wszystkie błędy w jednym przebiegu i wypisuje po jednym wierszu `CONFIG_INVALID <ZMIENNA>: <reguła>. Fix:
    <wskazówka>`, potem exit 1 (DX-2). `STRIPE_SECRET_KEY` musi zaczynać się od `sk_test_` albo `rk_test_`
@@ -574,9 +586,11 @@ limity pamięci, healthchecki. Budżet pamięci backendu uwzględnia Argon2id (1
 hashe przez semafor w procesie, kolejka do 50, przepełnienie → 503 `SERVICE_BUSY`, jawne `UV_THREADPOOL_SIZE`;
 ENG-16) i `sharp` (jeden obraz naraz, ENG-17).
 Sieci (ENG-33):
-- `edge`: caddy, frontend, backend; frontend nie ma dostępu wychodzącego poza tę sieć,
+- `edge`: caddy (publikuje port) i backend (wychodzi do Stripe, Resend, Supabase),
+- `web` (`internal: true`): caddy i frontend; frontend nie ma dostępu wychodzącego ani do backendu i bazy
+  (uściślenie przy E0a: sieć z publikowanym portem nie może być `internal`, więc frontend nie może dzielić `edge`),
 - `data` (`internal: true`): backend, postgres, migrate,
-- `mail` (tylko lokalnie): backend i mailpit; z kontenera mailpit backend jest nieosiągalny po innych portach,
+- `mail` (tylko lokalnie): backend i mailpit; zwykła sieć, bo Docker nie publikuje portu UI z sieci `internal`,
 - `devdb` (tylko z override, ENG-39): postgres i port hosta.
 Wolumen Postgresa 18 montowany pod `/var/lib/postgresql` (nowy `PGDATA` obrazu: `/var/lib/postgresql/18/docker`).
 Kolejność startu: `migrate` czeka na `postgres: service_healthy`, backend na `postgres: service_healthy`

@@ -9,6 +9,7 @@
     "env:init": "node scripts/init-env.mjs",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "stripe:secret": "docker compose run --rm --no-deps stripe listen --print-secret"
   }
 }
