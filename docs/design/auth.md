@@ -128,6 +128,9 @@ access JWT `{ sub, sid, mfa }` → ciasteczka → zdarzenie `LOGIN_SUCCESS`.
 4. Inaczej w transakcji: nowy token, nowy access JWT.
 Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request('gx-refresh', …)`),
 bez nowej zależności (CEO-11); wykrywanie reuse bez zmian.
+Klient po 401 odświeża i powtarza żądanie dla każdej ścieżki poza `/auth/login` i `/auth/refresh`; także
+`/auth/logout`, bo wylogowanie wymaga ważnego access tokenu, a bez ponowienia po wygaśnięciu access tokenu sesja
+zostawała żywa (VX14, P51, /review 2026-12-23).
 
 ### 4.6. Guard na każdym żądaniu
 JWT (alg, iss, aud, exp) → `sessions` po `sid` (nieunieważniona, niewygasła, `user_id = sub`) → `users`

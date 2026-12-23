@@ -22,14 +22,15 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P50, macierz V/VE/VX). Lokalne repozytorium bez remote:
+Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
 `feat/e1-auth` (od `feat/e0a-skeleton`).
 E1 na `feat/e1-auth`: kod T1-T9 gotowy (backend: rejestracja, weryfikacja e-maila, logowanie z blokadą, rotacja
 refresh, wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail`; frontend: klient API, `AuthProvider`,
-ekrany auth). Testy: backend unit + 64 e2e zielone, frontend 25 zielonych, lint i typecheck czyste. `/qa` w
+ekrany auth). Testy: backend unit + 64 e2e zielone, frontend 26 zielonych, lint i typecheck czyste. `/qa` w
 przeglądarce przeszedł; dwa znalezione błędy naprawione (commit `5ef8871`). Dokumentacja E1 zaktualizowana.
-Brakuje przeglądu `/review` + `/cso` i `/document-release`.
+`/review` zrobiony: jeden błąd krytyczny (wylogowanie po wygaśnięciu access tokenu nie kończyło sesji) poprawiony
+z testem VX14 (P51). Brakuje `/cso` i `/document-release`.
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste. W bazie dev zostaje konto testowe `/qa`
 `qa-1@example.test` (dane syntetyczne).
 
@@ -37,11 +38,11 @@ Brakuje przeglądu `/review` + `/cso` i `/document-release`.
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E1 Uwierzytelnianie | `feat/e1-auth` | kod, testy, `/qa` i dokumentacja zrobione | `/review` + `/cso` na diffie względem `feat/e0a-skeleton`, potem `/document-release` |
+| E1 Uwierzytelnianie | `feat/e1-auth` | kod, testy, `/qa`, dokumentacja i `/review` zrobione | `/cso` na diffie względem `feat/e0a-skeleton`, potem `/document-release` |
 
 ## Następny krok
 
-**Przegląd E1:** na gałęzi `feat/e1-auth` uruchom `/review`, a potem `/cso --diff --base feat/e0a-skeleton`
+**Przegląd E1:** na gałęzi `feat/e1-auth` (`/review` już zrobiony) uruchom `/cso --diff --base feat/e0a-skeleton`
 (zmiany w auth, sesjach, ciasteczkach i dzienniku zdarzeń; CLAUDE.md §2). Zastrzeżenia zamknij poprawką z testem
 albo decyzją w `decisions.md`/`design/auth.md`. Po poprawkach w backendzie powtórz testy:
 `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres` (port 5433 na hoście,
@@ -97,6 +98,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | E1 `/review`: wylogowanie po wygaśnięciu access tokenu kończy sesję (klient odświeża i powtarza logout, VX14, P51); SD27 uzupełniony o kanał czasowy forgot/resend |
 | 2026-12-23 | E1 dokumentacja: statusy w `08`, `09`, `12`, `10` §2.4 i §4 (`pnpm audit`), F08-F13 i F25-F29, pokaz osoby A, SD26-SD31, `design/auth.md` §9 |
 | 2026-12-23 | E1 `/qa` w przeglądarce (10 scenariuszy): naprawione gubienie e-maila wpisanego przed hydratacją (formularze niekontrolowane) i surowy błąd przy zniekształconym tokenie (VX13) |
 | 2026-12-23 | E1 kod: `security-events` z agregacją, `AfterCommit`, `mail` przez `fetch`, `auth` (T1-T9), frontend auth; 64 e2e zielone |

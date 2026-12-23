@@ -25,7 +25,7 @@ export type ApiClientDeps = { fetch: typeof fetch; locks?: LockManagerLike };
 
 const API_PREFIX = '/api/v1';
 const REFRESH_PATH = '/auth/refresh';
-const NO_RETRY_PATHS = new Set(['/auth/login', REFRESH_PATH, '/auth/logout']);
+const NO_RETRY_PATHS = new Set(['/auth/login', REFRESH_PATH]);
 
 export function createApiClient(deps: ApiClientDeps) {
   let refreshing: Promise<boolean> | null = null;

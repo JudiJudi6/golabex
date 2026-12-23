@@ -397,3 +397,12 @@ co otwiera drogę wstrzyknięciu stylów (exfiltracja przez selektory CSS, CWE-7
 Wykryte spike'iem E0a. Status: ZROBIONE.
 **Test:** `/qa`: wejście na nieistniejącą trasę, konsola bez naruszeń CSP (wynik w `12-weryfikacja.md`).
 **Kod:** `frontend/app/not-found.tsx`, `frontend/app/error.tsx`, `frontend/app/global-error.tsx`, `frontend/proxy.ts`
+
+### P51 - Wylogowanie, które po wygaśnięciu access tokenu nic nie robi
+**Źle:** klient nie odświeża tokenu przed `POST /auth/logout`, endpoint wymaga ważnego access tokenu, a błąd 401
+jest połykany i UI pokazuje stan „wylogowany”. Po 15 min bezczynności sesja w bazie i ciasteczko refresh zostają;
+następne wejście na stronę loguje użytkownika ponownie (na wspólnym komputerze przejmuje go kolejna osoba, CWE-613).
+**Dobrze:** wylogowanie przechodzi tę samą ścieżkę co inne żądania: 401 → wspólny refresh → powtórzenie logout,
+który unieważnia sesję po stronie serwera. Bez nowego publicznego endpointu (D3). Wykryte w `/review` E1. Status: ZROBIONE.
+**Test:** VX14 (`frontend/lib/api-client.test.ts`); powtórka curl: logout bez access 401, refresh 204, logout 204, refresh po wylogowaniu 401.
+**Kod:** `frontend/lib/api-client.ts` (`NO_RETRY_PATHS` bez `/auth/logout`), `backend/src/auth/auth.controller.ts` (`logout`)

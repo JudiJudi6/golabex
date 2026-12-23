@@ -114,6 +114,7 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | ZROBIONE (`backend/test/database-roles.e2e-spec.ts`) |
 | VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `postgres:5432` i `frontend:3000` nieosiągalne; z frontendu brak wyjścia do internetu i do `backend:4000`; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | ZROBIONE ręcznie 2026-12-23: z mailpit `postgres` i `frontend` nieosiągalne, `backend:4000` tylko API; z frontendu brak `backend` i internetu; bez override brak portu 5432; restart zachowuje dane |
 | VX13 | token z linku e-mail (D22, D30, /qa 2026-12-23) | unit: `parseHashToken` przyjmuje tylko 43 znaki base64url; ucięty, za długi, ze złym znakiem → `null` (strona pokazuje „Link not valid” zamiast cichego 400) | - | T06 | ZROBIONE (`frontend/lib/url-token.test.ts`) |
+| VX14 | wylogowanie po wygaśnięciu access tokenu (D3, /review 2026-12-23) | unit: `POST /auth/logout` z odpowiedzią 401 → klient robi refresh i powtarza logout; e2e ręcznie (curl): logout bez access 401, refresh 204, logout 204, refresh po wylogowaniu 401 | - | T06 | ZROBIONE (`frontend/lib/api-client.test.ts`; powtórka curl 2026-12-23) |
 
 ## 3. Wyniki pomiarów
 
@@ -130,3 +131,12 @@ znalezione i poprawione w tym samym etapie:
 |---|---|---|---|
 | e-mail wpisany przed hydratacją (autouzupełnianie menedżera haseł) nie trafia do żądania logowania | formularze kontrolowane: SSR renderuje pola, wartość wpisana przed hydratacją zostaje w DOM, ale nie w stanie Reacta | formularze niekontrolowane, wartości z `FormData` w chwili wysłania (`frontend/lib/use-submit.ts`) | powtórzenie scenariusza /qa po poprawce |
 | zły token resetu → 400 bez komunikatu | błąd walidacji pola `token`, które nie ma pola w formularzu, więc nic się nie wyświetla | walidacja formatu tokenu w `parseHashToken` + błąd pola `token` traktowany jak nieważny link | VX13 |
+
+### 3.2. /review E1 (2026-12-23)
+
+Przegląd diffu E1 (`feat/e1-auth` względem `feat/e0a-skeleton`) z funkcjonalnym smoke testem API. Jeden błąd
+krytyczny, odtworzony dwukrotnie i poprawiony:
+
+| Błąd | Przyczyna | Poprawka | Test |
+|---|---|---|---|
+| „Log out” po 15 min bezczynności nie kończy sesji: sesja w bazie i ciasteczko refresh zostają, następne wejście loguje ponownie | `/auth/logout` był na liście ścieżek bez ponowienia w kliencie, a endpoint wymaga ważnego access tokenu; 401 połknięte w `logout()` | usunięcie `/auth/logout` z `NO_RETRY_PATHS` w `frontend/lib/api-client.ts`: klient odświeża i powtarza wylogowanie | VX14 |

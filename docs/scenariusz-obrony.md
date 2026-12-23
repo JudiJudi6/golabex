@@ -24,6 +24,7 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | reset hasła odwołuje wszystkie sesje | `pnpm --filter backend test:e2e -t "V10"`; na żywo: dwa okna zalogowane, reset w trzecim | oba okna po odświeżeniu → gość; e-mail „Your GolabEx password was changed” | V10 |
 | link z `APP_ORIGIN`, token we fragmencie | `pnpm --filter backend test:e2e -t "V19"`; na żywo: link z Mailpit, pasek adresu po wejściu | podrobiony `Host` nie zmienia linku; `#token=` znika z paska adresu od razu po wejściu | V19, VX13 |
 | hasło nie trafia do logów | `pnpm --filter backend test:e2e -t "V35"`; na żywo: `docker compose logs backend \| grep -c <hasło>` | 0 trafień; ciasteczka i `set-cookie` jako `[REDACTED]` | V35 |
+| wylogowanie kończy sesję także po wygaśnięciu access tokenu | `pnpm --filter frontend test -t "VX14"`; na żywo: w DevTools usuń ciasteczko `__Host-gx_access`, kliknij „Log out”, odśwież stronę | w Network: `logout` 401 → `refresh` 204 → `logout` 204; po odświeżeniu stan gościa, nie zalogowany | VX14 |
 | e-mail po commicie, błąd nie zabija procesu | `pnpm --filter backend test -t "VE14"` | zadanie, które rzuca, zapisuje `AFTER_COMMIT_FAILED`, proces działa dalej | VE14 |
 
 ### Osoba B: aukcje, licytacja, współbieżność, WebSocket, upload (A05, A06, A10)
