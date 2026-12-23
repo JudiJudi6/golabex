@@ -1,0 +1,16 @@
+import type { MailTemplateName } from './mail.templates.js';
+
+export const MAIL_TIMEOUT_MS = 10_000;
+export const MAIL_RETRY_DELAY_MS = 2_000;
+export const MAIL_RATE_WINDOW_MS = 3_600_000;
+export const MAILPIT_SEND_URL = 'http://mailpit:8025/api/v1/send';
+export const MAILPIT_SENDER = 'no-reply@golabex.local';
+export const RESEND_SEND_URL = 'https://api.resend.com/emails';
+
+export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = {
+  'verify-email': 3,
+  'registration-attempt': 1,
+  'password-reset': 3,
+  'password-changed': 3,
+  'account-locked': 1,
+};
