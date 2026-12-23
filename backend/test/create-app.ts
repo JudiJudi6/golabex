@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { Public } from '../src/common/auth/public.decorator.js';
 import { type AppConfig, parseConfig } from '../src/config/app-config.js';
+import { testDatabaseUrls } from './database.js';
 
 export const TEST_ORIGIN = 'http://localhost:8080';
 
@@ -15,7 +16,7 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   const result = parseConfig({
     NODE_ENV: 'test',
     APP_ORIGIN: TEST_ORIGIN,
-    DATABASE_URL: 'postgresql://golabex_app:unused@localhost:5432/golabex_test',
+    DATABASE_URL: testDatabaseUrls().appUrl,
     JWT_ACCESS_SECRET: 'e2e-'.repeat(16),
     MFA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
     MAIL_TRANSPORT: 'mailpit',

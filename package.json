@@ -9,7 +9,7 @@
     "env:init": "node scripts/init-env.mjs",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "test": "node --test \"scripts/*.test.mjs\" && pnpm -r test",
     "stripe:secret": "docker compose run --rm --no-deps stripe listen --print-secret"
   },
   "devDependencies": {
