@@ -66,7 +66,7 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | ZROBIONE dla API (`http-baseline.e2e-spec.ts`); nagłówki Caddy i CSP frontendu sprawdzone curl i /browse w E0a, test automatyczny w E8 |
 | V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | PLAN |
 | V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
-| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | ZROBIONE ręcznie 2026-12-23: wszystkie usługi nie-root, `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges`, limit pamięci; automatycznie w E8 |
+| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | ZROBIONE ręcznie 2026-12-23: wszystkie usługi profilu domyślnego nie-root (`stripe` z profilu `stripe`, tylko lokalnie, działa jako root obrazu CLI; do sprawdzenia w E6), `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges`, limit pamięci; automatycznie w E8 |
 | V45 | zależności | `pnpm audit`, OSV, Trivy bez nierozpatrzonych `high`/`critical` | - | T18 | PLAN |
 
 ### 2.1. Wiersze z przeglądu /autoplan 2026-12-23

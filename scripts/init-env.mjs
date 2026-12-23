@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -63,7 +63,8 @@ function main(args) {
     }
     return line;
   });
-  writeFileSync(envPath, lines.join(newline), { mode: 0o600 });
+  writeFileSync(envPath, lines.join(newline));
+  chmodSync(envPath, 0o600);
   for (const name of filled) {
     console.log(`Filled ${name}`);
   }

@@ -21,11 +21,11 @@ export const loggerOptions: Params = {
     redact: { paths: REDACTED_PATHS, censor: '[REDACTED]' },
     autoLogging: { ignore: (request) => request.url === HEALTH_PATH },
     serializers: {
-      req: (request: { id: string; method: string; url: string; remoteAddress?: string }) => ({
+      req: (request: { id: string; method: string; url: string; raw: { ip?: string } }) => ({
         id: request.id,
         method: request.method,
         path: request.url.split('?')[0],
-        remoteAddress: request.remoteAddress,
+        clientIp: request.raw.ip,
       }),
       res: (response: { statusCode: number }) => ({ statusCode: response.statusCode }),
     },

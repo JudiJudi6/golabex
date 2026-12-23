@@ -7,7 +7,7 @@
   },
   "scripts": {
     "env:init": "node scripts/init-env.mjs",
-    "lint": "eslint .",
+    "lint": "eslint backend frontend scripts eslint.config.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "node --test \"scripts/*.test.mjs\" && pnpm -r test",
     "stripe:secret": "docker compose run --rm --no-deps stripe listen --print-secret"

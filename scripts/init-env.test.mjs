@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -59,6 +59,13 @@ test('VX02 keeps an existing value', () => {
   const env = readEnv();
   assert.equal(env.DB_APP_PASSWORD, 'kept-by-user');
   assert.ok(env.JWT_ACCESS_SECRET.length > 0);
+});
+
+test('VX02 leaves .env readable only by its owner', { skip: process.platform === 'win32' }, () => {
+  const path = join(workdir, '.env');
+  chmodSync(path, 0o644);
+  runInitEnv();
+  assert.equal(statSync(path).mode & 0o777, 0o600);
 });
 
 test('VX02 rejects unexpected arguments with exit code 2', () => {
