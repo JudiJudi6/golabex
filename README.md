@@ -61,7 +61,8 @@ pnpm --filter backend test:e2e
 - `pnpm test`: testy skryptu `env:init` (`node --test`) i testy jednostkowe backendu, bez Dockera.
 - `pnpm --filter backend test:e2e`: e2e na bazie `golabex_test`. Wymaga Postgresa dostępnego z hosta:
   `cp docker-compose.override.example.yml docker-compose.override.yml`, potem `docker compose up -d postgres`.
-  Override publikuje port wyłącznie na `127.0.0.1:5432`. Harness sam migruje `golabex_test` i łączy się jako
+  Override publikuje port wyłącznie na `127.0.0.1:5432`; gdy port jest zajęty (np. lokalny Postgres), ustaw w `.env`
+  `DEV_DB_PORT=5433`. Harness sam migruje `golabex_test` i łączy się jako
   `golabex_app`; adresy budowane są z `.env`, więc testy nie trafią w inną bazę.
 
 ## Rozwiązywanie problemów
@@ -75,3 +76,4 @@ pnpm --filter backend test:e2e
 | `High-risk trust downgrade` przy `pnpm install` | wersja pakietu opublikowana z niższym poziomem zaufania niż poprzednie; wybierz wersję z provenance (D21), nie wyłączaj polityki |
 | logowanie nie działa w Safari na `http://localhost` | ciasteczka `__Host-`/`Secure` (D3): użyj Chrome, Firefox albo Edge |
 | e2e: `ECONNREFUSED 127.0.0.1:5432` | brak `docker-compose.override.yml` albo Postgres nie działa |
+| `Ports are not available: … 127.0.0.1:5432` | port zajęty przez lokalnego Postgresa: `DEV_DB_PORT=5433` w `.env` |

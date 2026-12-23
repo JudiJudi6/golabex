@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { testDatabaseUrls } from './database.js';
+import { testDatabaseUrls } from './database';
 
 export default function globalSetup(): void {
   const backendRoot = join(__dirname, '..');
