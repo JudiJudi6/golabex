@@ -7,55 +7,71 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etap projektowy. Kod aplikacji powstaje od etapu E0 (`docs/14-plan-implementacji.md`).
-> Instrukcja poniżej opisuje docelowe uruchomienie.
+> Status: etap E0a (szkielet). Działa pusta aplikacja za Caddy, API `/api/v1/health`, baza z rolami i migracjami.
+> Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania
 
-- Docker Desktop (Docker Engine 27+, Compose 2.32+)
-- Node.js 24 LTS i pnpm 12 (tylko do pracy nad kodem poza kontenerami)
-- Konta testowe: Stripe (tryb testowy), Resend, Supabase
+- Docker Desktop (Docker Engine 27+, Compose 2.32+), uruchomiony
+- Node.js 24 (`.nvmrc`) i corepack (`corepack enable`), który sam pobierze pnpm 12 z pola `packageManager`
 
-## Konfiguracja
-
-1. `cp .env.example .env`
-2. Uzupełnij zmienne:
-
-| Zmienna | Opis | Skąd |
-|---|---|---|
-| `NODE_ENV` | `development` lokalnie | - |
-| `APP_ORIGIN` | publiczny adres aplikacji | lokalnie `http://localhost:8080` |
-| `APP_PORT` | port Caddy na `127.0.0.1` | `8080` |
-| `POSTGRES_PASSWORD` | hasło superużytkownika (tylko inicjalizacja) | losowe, np. `openssl rand -base64 24` |
-| `DB_MIGRATOR_PASSWORD` | hasło roli migracji | losowe |
-| `DB_APP_PASSWORD` | hasło roli aplikacji | losowe |
-| `JWT_ACCESS_SECRET` | sekret podpisu JWT, min. 32 bajty | `openssl rand -base64 48` |
-| `MFA_ENCRYPTION_KEY` | klucz AES-256 sekretów TOTP, 32 bajty base64 | `openssl rand -base64 32` |
-| `STRIPE_SECRET_KEY` | klucz testowy `sk_test_…` | Stripe Dashboard → Developers → API keys (tryb testowy) |
-| `STRIPE_WEBHOOK_SECRET` | `whsec_…` | log kontenera `stripe` przy `docker compose --profile stripe up` |
-| `RESEND_API_KEY` | `re_…` | Resend → API Keys |
-| `MAIL_FROM` | nadawca | `onboarding@resend.dev` albo adres zweryfikowanej domeny |
-| `SECURITY_ALERT_EMAIL` | adres alertów bezpieczeństwa | adres właściciela konta Resend (tryb testowy) |
-| `SUPABASE_URL` | `https://<projekt>.supabase.co` | Supabase → Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | klucz `service_role` (tylko backend) | Supabase → Project Settings → API |
-| `SUPABASE_BUCKET` | nazwa prywatnego bucketu | `pigeon-photos` |
-
-`.env` nigdy nie trafia do repozytorium.
-
-## Uruchomienie
+## Pierwsze uruchomienie
 
 ```bash
-docker compose up --build
-docker compose --profile stripe up
-docker compose run --rm backend node dist/cli/create-admin.js --email admin@example.com
+pnpm env:init
+docker compose up -d --build
+curl http://localhost:8080/api/v1/health
 ```
 
-Aplikacja: http://localhost:8080, dokumentacja API (tylko development): http://localhost:8080/api/docs.
+`pnpm env:init` tworzy `.env` z `.env.example` i generuje lokalne sekrety (hasła ról bazy, sekret JWT, klucz MFA,
+hasło kont demo). Nie nadpisuje istniejących wartości i nie wypisuje sekretów, tylko nazwy zmiennych, które nadal
+musisz uzupełnić sam. `.env` nigdy nie trafia do repozytorium ani do obrazów Dockera.
+
+| Adres | Co |
+|---|---|
+| http://localhost:8080 | aplikacja (frontend i API przez Caddy) |
+| http://localhost:8080/api/docs | dokumentacja API (tylko poza produkcją) |
+| http://127.0.0.1:8025 | Mailpit: e-maile wysłane lokalnie |
+
+Kolejność startu: `postgres` (zdrowy) → `migrate` (`prisma migrate deploy` jako `golabex_migrator`) → `backend`
+i `frontend` (zdrowe) → `caddy`.
+
+## Klucze usług zewnętrznych (per etap)
+
+| Zmienna | Od etapu | Skąd |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | E4 (zdjęcia) | Supabase → Project Settings → API; bucket **prywatny** `pigeon-photos`, limit 5 MB, typ `image/webp` |
+| `STRIPE_SECRET_KEY` | E6 (płatności) | Stripe Dashboard → Developers → API keys, **tylko** `sk_test_…` |
+| `STRIPE_WEBHOOK_SECRET` | E6 | `pnpm stripe:secret` (wypisuje `whsec_…`), potem `docker compose --profile stripe up -d` |
+| `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | tylko przy `MAIL_TRANSPORT=resend` (produkcja) | Resend → API Keys; lokalnie e-maile idą do Mailpit |
+
+Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue. Brak klucza
+wymaganego na danym etapie zatrzymuje start backendu z komunikatem `CONFIG_INVALID <ZMIENNA>` (D19).
 
 ## Testy
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter backend test
+pnpm lint
+pnpm typecheck
+pnpm test
 pnpm --filter backend test:e2e
 ```
+
+- `pnpm test`: testy skryptu `env:init` (`node --test`) i testy jednostkowe backendu, bez Dockera.
+- `pnpm --filter backend test:e2e`: e2e na bazie `golabex_test`. Wymaga Postgresa dostępnego z hosta:
+  `cp docker-compose.override.example.yml docker-compose.override.yml`, potem `docker compose up -d postgres`.
+  Override publikuje port wyłącznie na `127.0.0.1:5432`. Harness sam migruje `golabex_test` i łączy się jako
+  `golabex_app`; adresy budowane są z `.env`, więc testy nie trafią w inną bazę.
+
+## Rozwiązywanie problemów
+
+| Objaw | Przyczyna i naprawa |
+|---|---|
+| `required variable … is missing a value: run pnpm env:init` przy `docker compose` | brak `.env` albo pustej wartości: `pnpm env:init` |
+| backend kończy się `CONFIG_INVALID <ZMIENNA>: …` | wiersz mówi, czego brakuje i jak to naprawić; wartość nigdy nie jest wypisywana |
+| `migrate` kończy się `password authentication failed` po zmianie haseł w `.env` | skrypt ról działa tylko przy pierwszej inicjalizacji wolumenu: `docker compose down -v` (usuwa lokalne dane) |
+| `ERR_PNPM_IGNORED_BUILDS` przy `pnpm install` | nowa zależność ze skryptem instalacyjnym: decyzja w `docs/decisions.md` D21 i wpis w `allowBuilds` |
+| `High-risk trust downgrade` przy `pnpm install` | wersja pakietu opublikowana z niższym poziomem zaufania niż poprzednie; wybierz wersję z provenance (D21), nie wyłączaj polityki |
+| logowanie nie działa w Safari na `http://localhost` | ciasteczka `__Host-`/`Secure` (D3): użyj Chrome, Firefox albo Edge |
+| e2e: `ECONNREFUSED 127.0.0.1:5432` | brak `docker-compose.override.yml` albo Postgres nie działa |

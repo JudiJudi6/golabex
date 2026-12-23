@@ -33,20 +33,19 @@ Kodu jeszcze nie ma. `.env` ma wygenerowane lokalnie sekrety; klucze usług zewn
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0a Szkielet | gałąź `feat/e0a-skeleton` | zrobione: spike CSP + szkielet Next, `env:init`, compose (caddy, frontend, backend, postgres, mailpit, profil stripe), `db/init`, Caddyfile, backend z `parseConfig` i `/health` | baza bezpieczeństwa Nest, Prisma, ESLint, e2e, README |
+| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod gotowy: frontend z CSP, `env:init`, compose, `db/init`, Caddy, baza bezpieczeństwa Nest, schemat Prisma + migracje, ESLint, harness e2e, README; **niezweryfikowane w Dockerze**: usługa `migrate`, migracje na Postgresie, `database-roles.e2e-spec.ts` (Docker Desktop przestał działać w trakcie) | weryfikacja w Dockerze, `/review` + `/cso`, `/document-release` |
 
 ## Następny krok
 
-**E0a krok 4: baza bezpieczeństwa backendu** wg `14-plan-implementacji.md` E0a i D14/D17/D19: pino z redakcją,
-helmet (CSP API `default-src 'none'`), globalny filtr wyjątków z `requestId` i rejestrem `ErrorCode`
-(`backend/src/common/errors/error-codes.ts` = tabela `06` §1.1), middleware 415 (tylko JSON), `ValidationPipe`
-(`whitelist`, `forbidNonWhitelisted`, `forbidUnknownValues`), szkielety globalnych guardów w kolejności D14 z `@Public()`,
-throttler, `runAfterCommit`, moduł `mail` (transport `mailpit`/`resend`), Swagger tylko poza produkcją, Jest + testy
-jednostkowe `parseConfig`. Potem krok 5: pełny schemat Prisma 7.10 z `05` + migracje (rozszerzenia, granty, trigger)
-+ usługa `migrate` w compose; krok 6: ESLint z regułami bezpieczeństwa (oba pakiety); krok 7: harness e2e na
-`golabex_test`; krok 8: README ścieżka startowa (pomiar TTHW), `/review` + `/cso` na całym E0a, `/document-release`.
-Sprawdzenie stosu: `pnpm env:init && docker compose up -d --build` → `curl http://localhost:8080/api/v1/health`
-zwraca `{"status":"ok"}`.
+**Zamknięcie E0a**: przy działającym Docker Desktop:
+1. `docker compose up -d --build` → wszystkie usługi zdrowe, `migrate` kończy się kodem 0,
+   `curl http://localhost:8080/api/v1/health` → `{"status":"ok"}`.
+2. `cp docker-compose.override.example.yml docker-compose.override.yml && docker compose up -d postgres`, potem
+   `pnpm --filter backend test:e2e` (w tym `database-roles.e2e-spec.ts`: VX11, V36).
+3. V44 (`docker inspect`: użytkownik, `ReadonlyRootfs`, `CapDrop`) i VX12 (sieci) ręcznie, wynik do `12-weryfikacja.md`.
+4. Pomiar TTHW na czystym klonie (`pnpm env:init && docker compose up -d --build`), wynik do README.
+5. `/review` + `/cso` na diffie `docs/project-plan..feat/e0a-skeleton`, poprawki, potem `/document-release`
+   (wpisy F01, F05, F06, F07 w `fragmenty-kodu.md`, statusy w `08`/`09`, `scenariusz-obrony.md` wiersze dla osoby C).
 
 ## Czeka na użytkownika
 
@@ -74,7 +73,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Etap | Status | Data |
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
-| E0a Szkielet | W TOKU | 2026-12-23 |
+| E0a Szkielet | W TOKU (kod gotowy, weryfikacja w Dockerze i przegląd) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | - | |
 | E2 MFA | - | |
@@ -90,6 +89,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | E0a kod: spike CSP (D18 p.5, P50), compose z segmentacją sieci, Prisma 7.9.1 (provenance), baza bezpieczeństwa API, ESLint, testy (9 unit, 13 e2e HTTP, 4 `env:init`) |
 | 2026-12-23 | `/autoplan` na planie: 94 zobowiązania przeglądu wprowadzone do `docs/`, nowe D31-D32, P41-P49, VE/VX, SD15-SD25, `scenariusz-obrony.md` |
 | 2026-12-23 | `git init` lokalnie, dokumentacja na gałęzi `docs/project-plan` |
 | 2026-12-23 | dokumentacja projektowa (`docs/01`-`14`, `design/`, `zrodla/`), `CLAUDE.md`, `README.md`, `.env.example`, `.env` z sekretami lokalnymi |
@@ -107,4 +107,10 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `docs/diagrams/` | źródła PlantUML (`przypadki-uzycia.puml`) |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
 | `BAW_zadanie_projektowe.pdf`, `GołąbEx_opis_projektu.docx` | treść zadania i opis tematu |
-| `backend/`, `frontend/`, `db/`, `caddy/`, `scripts/` | powstaną w E0a |
+| `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy, błędy, nagłówki, logi), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e) |
+| `frontend/` | Next.js: `app/` (layout, strony błędów), `proxy.ts` (CSP z nonce) |
+| `db/init/01-roles.sh` | role `golabex_migrator`/`golabex_app`, bazy test/shadow |
+| `caddy/Caddyfile` | routing, limity ciała, nagłówki |
+| `scripts/init-env.mjs` | generowanie lokalnych sekretów (`pnpm env:init`) |
+| `docker-compose.yml`, `docker-compose.override.example.yml` | stos lokalny, opcjonalny port Postgresa |
+| `eslint.config.mjs` | reguły bezpieczeństwa i zakaz komentarzy dla obu pakietów |
