@@ -65,7 +65,7 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   więc skan sekretów i zależności przechodzi do CI (E0b).
 - **Ograniczenie:** brak limitu ciała w Caddy dla `/socket.io/*` i stron frontu, do decyzji w E5.
 
-### E1 Uwierzytelnianie (2026-12-23, przed `/review` i `/cso`)
+### E1 Uwierzytelnianie (2026-12-23)
 
 - **Zadziałało:** sesja to para krótki JWT + rekord w bazie. Guard sprawdza sesję i status konta przy każdym
   żądaniu, więc wylogowanie, reset hasła i blokada działają natychmiast, a rola nigdy nie pochodzi z tokenu.
@@ -79,5 +79,12 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   hydratacją Reacta, a zniekształcony token resetu dawał niezrozumiały błąd walidacji. Oba błędy naprawione
   (formularze niekontrolowane, sprawdzanie kształtu tokenu, VX13). Wniosek: przepływ auth trzeba przejść
   w prawdziwej przeglądarce, testy API tego nie wyłapią.
+- **Przegląd `/review`:** jeden błąd krytyczny. Po 15 min bezczynności „Log out” nie kończył sesji: wylogowanie
+  wymaga ważnego access tokenu, a klient nie odświeżał go dla tej ścieżki i połykał 401, więc sesja i ciasteczko
+  refresh przeżywały. Klient odświeża teraz i powtarza wylogowanie (VX14, P51). Testy jednostkowe nie łapały tego,
+  bo sprawdzały tylko pojedyncze żądanie, a nie stan po wygaśnięciu tokenu.
+- **Audyt `/cso`** (diff względem E0a): statyczny, bez potwierdzonych podatności. Model aplikacji i powierzchnia
+  ataku ocenione; sekrety, zależności i OWASP częściowo (skanery wymagają hosta Linux, przegląd sekwencyjny bez
+  niezależnego agenta). Kanały czasowe opisane jako dług (SD27).
 - **Ograniczenia:** pomiar czasu odpowiedzi (V14, P49) nie wykonany; alert e-mail o zdarzeniu `HIGH` dopiero
   w E7; build frontendu zależy od Google Fonts (SD27-SD29).
