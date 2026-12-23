@@ -24,13 +24,11 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
-`feat/e1-auth` (od `feat/e0a-skeleton`).
-E1 na `feat/e1-auth`: kod T1-T9 gotowy (backend: rejestracja, weryfikacja e-maila, logowanie z blokadą, rotacja
-refresh, wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail`; frontend: klient API, `AuthProvider`,
-ekrany auth). Testy: backend unit + 64 e2e zielone, frontend 26 zielonych, lint i typecheck czyste. `/qa` w
-przeglądarce przeszedł; dwa znalezione błędy naprawione (commit `5ef8871`). Dokumentacja E1 zaktualizowana.
-`/review` zrobiony: jeden błąd krytyczny (wylogowanie po wygaśnięciu access tokenu nie kończyło sesji) poprawiony
-z testem VX14 (P51). `/cso` (diff, statyczny, partial): brak potwierdzonych podatności. Brakuje `/document-release`.
+`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty).
+E1 działa: rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja refresh z wykrywaniem reuse,
+wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail` (Mailpit lokalnie); frontend: klient API,
+`AuthProvider`, ekrany auth. Testy 2026-12-23: backend unit 29, e2e 64, frontend 26, lint i typecheck czyste.
+Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partial, bez podatności) i `/document-release`.
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste. W bazie dev zostaje konto testowe `/qa`
 `qa-1@example.test` (dane syntetyczne).
 
@@ -38,18 +36,16 @@ z testem VX14 (P51). `/cso` (diff, statyczny, partial): brak potwierdzonych poda
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E1 Uwierzytelnianie | `feat/e1-auth` | kod, testy, `/qa`, dokumentacja, `/review` i `/cso` zrobione | `/document-release`, potem E1 ZROBIONE |
+| - | | | |
 
 ## Następny krok
 
-**Zamknięcie E1:** na gałęzi `feat/e1-auth` uruchom `/document-release` (diff względem `feat/e0a-skeleton`):
-`docs/` ma opisywać kod, który istnieje; sprawdź zwłaszcza `README.md` (zmienne E1, Mailpit), `06-rest-api.md`
-(endpointy `/auth/*`), `08-owasp-top10.md`. Przed zamknięciem powtórz testy:
-`docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres` (port 5433 na hoście,
-`DEV_DB_PORT` w `.env`; zwykłe `docker compose up` odtwarza postgresa bez tego portu),
-`pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, `pnpm lint`.
-Potem `docs/state.md` → E1 ZROBIONE, commit i pytanie użytkownika o `git push` (remote jeszcze nie ma).
-Następny etap: E2 MFA (`design/auth.md`, `/plan-eng-review` przed kodem).
+**E2 MFA (plan):** utwórz gałąź `feat/e2-mfa` od `feat/e1-auth` i uruchom `/plan-eng-review` na
+`docs/design/auth.md` (część MFA: TOTP, kody zapasowe, wyzwanie po haśle, `MfaGuard`, `create-admin`), razem z
+wierszem E2 w `14-plan-implementacji.md` i decyzjami D6, D3, D29. Wynik: poprawki planu w `docs/` po polsku,
+macierz testów, bez kodu. Do testów e2e: `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`
+(port 5433 na hoście, `DEV_DB_PORT` w `.env`; zwykłe `docker compose up` odtwarza postgresa bez tego portu).
+Przed E2 zapytaj użytkownika o `git push` (remote jeszcze nie ma, sekcja niżej).
 
 ## Czeka na użytkownika
 
@@ -84,7 +80,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
-| E1 Uwierzytelnianie | W TOKU (kod, testy, `/qa`, dokumentacja; brak `/review` + `/cso`) | 2026-12-23 |
+| E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | - | |
 | E3 RBAC i konto | - | |
 | E4 Aukcje i zdjęcia | - | |
@@ -98,6 +94,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | E1 zamknięty: `/document-release` (README: pierwsze konto i Mailpit, `06` stan tras auth, `08` VX14, `02` moduł `mail`); wszystkie testy zielone |
 | 2026-12-23 | E1 `/cso --diff` (statyczny, partial): brak potwierdzonych podatności; skanery nadal tylko w CI (E0b) |
 | 2026-12-23 | E1 `/review`: wylogowanie po wygaśnięciu access tokenu kończy sesję (klient odświeża i powtarza logout, VX14, P51); SD27 uzupełniony o kanał czasowy forgot/resend |
 | 2026-12-23 | E1 dokumentacja: statusy w `08`, `09`, `12`, `10` §2.4 i §4 (`pnpm audit`), F08-F13 i F25-F29, pokaz osoby A, SD26-SD31, `design/auth.md` §9 |
