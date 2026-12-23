@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { SiteHeader } from '@/components/site-header';
+import { AuthProvider } from '@/lib/auth-context';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +31,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a href="#main" className="sr-only focus:not-sr-only">
           Skip to content
         </a>
-        <header className="border-b border-border bg-surface">
-          <nav className="mx-auto flex max-w-6xl items-center px-4 py-3">
-            <span className="text-xl font-semibold text-primary">GołąbEx</span>
-          </nav>
-        </header>
-        <main id="main" className="mx-auto max-w-6xl px-4 py-8">
-          {children}
-        </main>
+        <AuthProvider>
+          <SiteHeader />
+          <main id="main" className="mx-auto max-w-6xl px-4 py-8">
+            {children}
+          </main>
+        </AuthProvider>
       </body>
     </html>
   );
