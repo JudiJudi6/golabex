@@ -1,0 +1,96 @@
+@startuml przypadki-uzycia
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #2E6F73
+}
+
+actor "Gość" as Guest
+actor "Kupujący" as Buyer
+actor "Hodowca" as Breeder
+actor "Administrator" as Admin
+actor "Stripe" as Stripe <<system>>
+actor "Harmonogram" as Clock <<system>>
+
+Buyer -|> Guest
+Breeder -|> Buyer
+
+rectangle "GołąbEx" {
+  usecase "Przeglądanie i wyszukiwanie aukcji" as UC1
+  usecase "Podgląd aukcji z ofertami na żywo" as UC2
+  usecase "Rejestracja konta" as UC3
+  usecase "Potwierdzenie e-maila" as UC3a
+  usecase "Logowanie" as UC4
+  usecase "Weryfikacja kodu MFA" as UC4a
+  usecase "Reset hasła" as UC5
+
+  usecase "Zarządzanie kontem\n(profil, hasło)" as UC6
+  usecase "Konfiguracja MFA TOTP" as UC7
+  usecase "Złożenie oferty" as UC8
+  usecase "Historia własnych ofert" as UC9
+  usecase "Opłacenie wygranej aukcji" as UC10
+  usecase "Zgłoszenie aukcji" as UC11
+  usecase "Wniosek o status hodowcy" as UC12
+
+  usecase "Wystawienie aukcji" as UC13
+  usecase "Dodanie zdjęć" as UC13a
+  usecase "Edycja / anulowanie\nwłasnej aukcji" as UC14
+  usecase "Lista własnych aukcji" as UC15
+
+  usecase "Zarządzanie użytkownikami\n(blokowanie)" as UC16
+  usecase "Weryfikacja hodowców" as UC17
+  usecase "Blokowanie aukcji" as UC18
+  usecase "Rozpatrywanie zgłoszeń" as UC19
+  usecase "Przegląd dziennika\nzdarzeń bezpieczeństwa" as UC20
+
+  usecase "Potwierdzenie płatności\n(webhook)" as UC21
+  usecase "Zakończenie aukcji" as UC22
+}
+
+Guest --> UC1
+Guest --> UC2
+Guest --> UC3
+Guest --> UC4
+Guest --> UC5
+UC3 ..> UC3a : <<include>>
+UC4a .> UC4 : <<extend>>
+
+Buyer --> UC6
+Buyer --> UC7
+Buyer --> UC8
+Buyer --> UC9
+Buyer --> UC10
+Buyer --> UC11
+Buyer --> UC12
+
+Breeder --> UC13
+Breeder --> UC14
+Breeder --> UC15
+UC13 ..> UC13a : <<include>>
+
+Admin --> UC4
+Admin --> UC7
+Admin --> UC16
+Admin --> UC17
+Admin --> UC18
+Admin --> UC19
+Admin --> UC20
+UC16 ..> UC4a : <<include>>
+
+Stripe --> UC21
+UC10 ..> UC21 : <<include>>
+Clock --> UC22
+
+note right of UC8
+  Hodowca nie licytuje
+  własnych aukcji.
+  Administrator nie licytuje.
+end note
+
+note bottom of Admin
+  Każda operacja administratora
+  wymaga sesji po MFA.
+end note
+@enduml
