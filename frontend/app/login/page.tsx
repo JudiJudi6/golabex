@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import { ResendVerification } from '@/components/resend-verification';
 import { AuthCard, Button, FailureNotice, TextField } from '@/components/ui';
 import { api } from '@/lib/api-client';
@@ -14,10 +14,8 @@ function LoginForm() {
   const router = useRouter();
   const next = safeNextPath(useSearchParams().get('next'));
   const { reload } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const { pending, failure, errors, submit } = useSubmit(
-    () => api.post<{ mfaRequired: boolean }>('/auth/login', { email, password }),
+  const { pending, failure, values, errors, submit } = useSubmit(
+    ({ email, password }) => api.post<{ mfaRequired: boolean }>('/auth/login', { email, password }),
     () => {
       void reload().then(() => router.replace(next));
     },
@@ -32,8 +30,6 @@ function LoginForm() {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
           error={errors['email']}
         />
         <TextField
@@ -42,8 +38,6 @@ function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
           error={errors['password']}
         />
         <FailureNotice failure={failure} />
@@ -51,7 +45,7 @@ function LoginForm() {
           {pending ? 'Signing in…' : 'Log in'}
         </Button>
       </form>
-      {failure?.code === 'EMAIL_NOT_VERIFIED' ? <ResendVerification initialEmail={email} /> : null}
+      {failure?.code === 'EMAIL_NOT_VERIFIED' ? <ResendVerification initialEmail={values['email']} /> : null}
       <p className="text-sm text-muted">
         <Link href="/forgot-password" className="text-primary hover:text-primary-hover">
           Forgot your password?

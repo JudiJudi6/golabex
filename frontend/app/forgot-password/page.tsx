@@ -6,17 +6,16 @@ import { api } from '@/lib/api-client';
 import { useSubmit } from '@/lib/use-submit';
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const { pending, failure, errors, submit } = useSubmit(
-    () => api.post('/auth/forgot-password', { email }),
+  const { pending, failure, values, errors, submit } = useSubmit(
+    ({ email }) => api.post('/auth/forgot-password', { email }),
     () => setSent(true),
   );
 
   if (sent) {
     return (
       <AuthCard title="Check your inbox">
-        <Notice tone="info">If an account uses {email}, we sent a reset link. It is valid for 30 minutes.</Notice>
+        <Notice tone="info">If an account uses {values['email']}, we sent a reset link. It is valid for 30 minutes.</Notice>
       </AuthCard>
     );
   }
@@ -29,8 +28,6 @@ export default function ForgotPasswordPage() {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
           error={errors['email']}
         />
         <FailureNotice failure={failure} />

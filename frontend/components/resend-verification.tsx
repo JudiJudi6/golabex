@@ -6,10 +6,9 @@ import { useSubmit } from '@/lib/use-submit';
 import { Button, FailureNotice, Notice, TextField } from './ui';
 
 export function ResendVerification({ initialEmail = '' }: { initialEmail?: string }) {
-  const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
   const { pending, failure, errors, submit } = useSubmit(
-    () => api.post('/auth/resend-verification', { email }),
+    ({ email }) => api.post('/auth/resend-verification', { email }),
     () => setSent(true),
   );
 
@@ -24,8 +23,7 @@ export function ResendVerification({ initialEmail = '' }: { initialEmail?: strin
         type="email"
         autoComplete="email"
         required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        defaultValue={initialEmail}
         error={errors['email']}
       />
       <FailureNotice failure={failure} />

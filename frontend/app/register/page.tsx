@@ -8,12 +8,9 @@ import { api } from '@/lib/api-client';
 import { useSubmit } from '@/lib/use-submit';
 
 export default function RegisterPage() {
-  const [email, setEmail] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const { pending, failure, errors, submit } = useSubmit(
-    () => api.post('/auth/register', { email, displayName, password }),
+  const { pending, failure, values, errors, submit } = useSubmit(
+    ({ email, displayName, password }) => api.post('/auth/register', { email, displayName, password }),
     () => setSubmitted(true),
   );
 
@@ -21,9 +18,9 @@ export default function RegisterPage() {
     return (
       <AuthCard title="Check your inbox">
         <Notice tone="info">
-          If the address can be registered, we sent a confirmation link to {email}. The link is valid for 24 hours.
+          If the address can be registered, we sent a confirmation link to {values['email']}. The link is valid for 24 hours.
         </Notice>
-        <ResendVerification initialEmail={email} />
+        <ResendVerification initialEmail={values['email']} />
       </AuthCard>
     );
   }
@@ -37,8 +34,6 @@ export default function RegisterPage() {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
           error={errors['email']}
         />
         <TextField
@@ -47,8 +42,6 @@ export default function RegisterPage() {
           autoComplete="nickname"
           required
           hint="3-40 characters. Other bidders never see it; auctions show an alias."
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
           error={errors['displayName']}
         />
         <TextField
@@ -58,8 +51,6 @@ export default function RegisterPage() {
           autoComplete="new-password"
           required
           hint="12-128 characters. A few unrelated words work well."
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
           error={errors['password']}
         />
         <FailureNotice failure={failure} />

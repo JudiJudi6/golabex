@@ -9,10 +9,9 @@ import { useSubmit } from '@/lib/use-submit';
 
 export default function ResetPasswordPage() {
   const [token, setToken] = useState<string | null | undefined>(undefined);
-  const [newPassword, setNewPassword] = useState('');
   const [done, setDone] = useState(false);
   const { pending, failure, errors, submit } = useSubmit(
-    () => api.post('/auth/reset-password', { token, newPassword }),
+    ({ newPassword }) => api.post('/auth/reset-password', { token, newPassword }),
     () => setDone(true),
   );
 
@@ -30,7 +29,7 @@ export default function ResetPasswordPage() {
       </AuthCard>
     );
   }
-  if (token === null || failure?.code === 'INVALID_TOKEN') {
+  if (token === null || failure?.code === 'INVALID_TOKEN' || errors['token'] !== undefined) {
     return (
       <AuthCard title="Link not valid">
         <Notice tone="error">This link is invalid, expired or already used.</Notice>
@@ -50,8 +49,6 @@ export default function ResetPasswordPage() {
           autoComplete="new-password"
           required
           hint="12-128 characters. A few unrelated words work well."
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
           error={errors['newPassword']}
         />
         <FailureNotice failure={failure} />
