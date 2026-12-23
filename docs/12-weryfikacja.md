@@ -58,7 +58,7 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V33 | SQLi | e2e: `q` z ładunkami SQL nie zmienia wyniku; `sort` spoza enum → 400; test grep `Unsafe(` | P08 | T12 | PLAN |
 | V34 | błędy | e2e: wymuszony wyjątek → 500 bez stosu, z `requestId` | P27 | T22 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | V35 | logi bez sekretów | e2e: hasło-kanarek nie występuje w przechwyconych logach | P28 | T23 | PLAN |
-| V36 | dziennik append-only | e2e (SQL jako `golabex_app`): `UPDATE`/`DELETE security_events` → błąd | - | T17 | PLAN |
+| V36 | dziennik append-only | e2e (SQL jako `golabex_app`): `UPDATE`/`DELETE security_events` → błąd | - | T17 | ZROBIONE (`backend/test/database-roles.e2e-spec.ts`: brak uprawnień `golabex_app` i trigger także dla właściciela) |
 | V37 | zdarzenia logowane | e2e: każdy typ z D15 p. 3 powstaje w odpowiedniej sytuacji | - | T19 | PLAN |
 | V38 | konfiguracja fail closed | e2e: start bez `JWT_ACCESS_SECRET` → proces kończy się błędem | P32 | T04 | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
 | V39 | Swagger w produkcji | e2e: `NODE_ENV=production` → `/api/docs` 404 | P35 | - | ZROBIONE (`backend/test/http-baseline.e2e-spec.ts`, `backend/src/config/app-config.spec.ts`) |
@@ -66,7 +66,7 @@ Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
 | V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | ZROBIONE dla API (`http-baseline.e2e-spec.ts`); nagłówki Caddy i CSP frontendu sprawdzone curl i /browse w E0a, test automatyczny w E8 |
 | V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | PLAN |
 | V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
-| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | PLAN |
+| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | ZROBIONE ręcznie 2026-12-23: wszystkie usługi nie-root, `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges`, limit pamięci; automatycznie w E8 |
 | V45 | zależności | `pnpm audit`, OSV, Trivy bez nierozpatrzonych `high`/`critical` | - | T18 | PLAN |
 
 ### 2.1. Wiersze z przeglądu /autoplan 2026-12-23
@@ -111,8 +111,8 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VX08 | dane tylko dla właściwego widza (DES-6, DES-7, DES-14) | e2e: `myAlias` i `myPayment` nie wracają gościowi, innemu użytkownikowi ani sprzedawcy; publiczny `UNPAID` bez stanu płatności | - | T21 | PLAN |
 | VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN (E0a: `ErrorCode` ↔ `06` w `error-codes.spec.ts`, 429 z `Retry-After` w e2e; `codeToMessage` i `minNextBid` później) |
 | VX10 | limity WebSocket (D10, ENG-24, DX-10) | unit/e2e: 21. połączenie z IP odrzucone; 11. pokój → `ROOM_LIMIT`; 31. `join` w minucie → `ROOM_LIMIT` | - | T30 | PLAN |
-| VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | PLAN |
-| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `postgres:5432` i `frontend:3000` nieosiągalne; z frontendu brak wyjścia do internetu i do `backend:4000`; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | PLAN |
+| VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | ZROBIONE (`backend/test/database-roles.e2e-spec.ts`) |
+| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `postgres:5432` i `frontend:3000` nieosiągalne; z frontendu brak wyjścia do internetu i do `backend:4000`; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | ZROBIONE ręcznie 2026-12-23: z mailpit `postgres` i `frontend` nieosiągalne, `backend:4000` tylko API; z frontendu brak `backend` i internetu; bez override brak portu 5432; restart zachowuje dane |
 
 ## 3. Wyniki pomiarów
 

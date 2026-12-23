@@ -23,6 +23,9 @@ docker compose up -d --build
 curl http://localhost:8080/api/v1/health
 ```
 
+Czas do pierwszego działania (TTHW, pomiar 2026-12-23 na czystym klonie, build bez cache, obrazy bazowe już pobrane):
+ok. 3 min. Pierwsze pobranie obrazów bazowych dokłada kilka minut zależnie od łącza.
+
 `pnpm env:init` tworzy `.env` z `.env.example` i generuje lokalne sekrety (hasła ról bazy, sekret JWT, klucz MFA,
 hasło kont demo). Nie nadpisuje istniejących wartości i nie wypisuje sekretów, tylko nazwy zmiennych, które nadal
 musisz uzupełnić sam. `.env` nigdy nie trafia do repozytorium ani do obrazów Dockera.

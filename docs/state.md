@@ -33,19 +33,17 @@ Kodu jeszcze nie ma. `.env` ma wygenerowane lokalnie sekrety; klucze usług zewn
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod gotowy: frontend z CSP, `env:init`, compose, `db/init`, Caddy, baza bezpieczeństwa Nest, schemat Prisma + migracje, ESLint, harness e2e, README; **niezweryfikowane w Dockerze**: usługa `migrate`, migracje na Postgresie, `database-roles.e2e-spec.ts` (Docker Desktop przestał działać w trakcie) | weryfikacja w Dockerze, `/review` + `/cso`, `/document-release` |
+| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod gotowy i zweryfikowany w Dockerze (migracje, 25 testów e2e, V44, VX12, TTHW ok. 3 min) | `/review` + `/cso`, `/document-release` |
 
 ## Następny krok
 
-**Zamknięcie E0a**: przy działającym Docker Desktop:
-1. `docker compose up -d --build` → wszystkie usługi zdrowe, `migrate` kończy się kodem 0,
-   `curl http://localhost:8080/api/v1/health` → `{"status":"ok"}`.
-2. `cp docker-compose.override.example.yml docker-compose.override.yml && docker compose up -d postgres`, potem
-   `pnpm --filter backend test:e2e` (w tym `database-roles.e2e-spec.ts`: VX11, V36).
-3. V44 (`docker inspect`: użytkownik, `ReadonlyRootfs`, `CapDrop`) i VX12 (sieci) ręcznie, wynik do `12-weryfikacja.md`.
-4. Pomiar TTHW na czystym klonie (`pnpm env:init && docker compose up -d --build`), wynik do README.
-5. `/review` + `/cso` na diffie `docs/project-plan..feat/e0a-skeleton`, poprawki, potem `/document-release`
-   (wpisy F01, F05, F06, F07 w `fragmenty-kodu.md`, statusy w `08`/`09`, `scenariusz-obrony.md` wiersze dla osoby C).
+**Zamknięcie E0a**: `/review` i `/cso` na diffie `docs/project-plan..feat/e0a-skeleton`; zastrzeżenia zamknąć poprawką
+albo decyzją; potem `/document-release`: wpisy F01, F03, F04, F05, F06, F07 w `fragmenty-kodu.md` (pliki i wiersze),
+statusy w `08-owasp-top10.md` i `09-katalog-podatnosci.md`, wiersze osoby C w `scenariusz-obrony.md`. Potem E1
+według `14-plan-implementacji.md` (zacznij od `docs/design/auth.md`, `/plan-eng-review` na nim).
+Uruchomienie testów e2e: `cp docker-compose.override.example.yml docker-compose.override.yml`, w `.env`
+`DEV_DB_PORT=5433` (na tej maszynie 5432 zajmuje lokalny Postgres), `docker compose up -d postgres`,
+`pnpm --filter backend test:e2e`.
 
 ## Czeka na użytkownika
 
@@ -66,6 +64,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 |---|---|---|
 | Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji (E8) | 2026-12-23 |
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
+| Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera | limity per IP wspólne, każda oferta daje `SUSPICIOUS_BID` (reguła wspólnego IP); opisane w `scenariusz-obrony.md` | 2026-12-23 |
 
 ## Etapy
@@ -73,7 +72,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Etap | Status | Data |
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
-| E0a Szkielet | W TOKU (kod gotowy, weryfikacja w Dockerze i przegląd) | 2026-12-23 |
+| E0a Szkielet | W TOKU (zweryfikowany, przed przeglądem `/review` + `/cso`) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | - | |
 | E2 MFA | - | |
