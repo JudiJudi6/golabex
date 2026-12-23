@@ -6,7 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "init-env": "node scripts/init-env.mjs",
+    "env:init": "node scripts/init-env.mjs",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"
