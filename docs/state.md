@@ -27,18 +27,18 @@ przez użytkownika w całości (rekomendacje domyślne). Wynik: 32 decyzje (D1-D
 zamknięty rejestr kodów błędów (`06` §1.1), etap E0 podzielony na E0a/E0b, macierz weryfikacji z wierszami
 V/VE/VX, pułapki P1-P49, szkielet `scenariusz-obrony.md`.
 Lokalne repozytorium gita: gałąź `main` (pusty commit startowy) i `docs/project-plan` z dokumentacją. Bez remote.
-Kodu jeszcze nie ma. `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste.
+Gałąź `feat/e0a-skeleton` (od `docs/project-plan`): szkielet E0a działa w Dockerze, przeszedł `/review` i `/cso`.
+`.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste.
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod gotowy i zweryfikowany w Dockerze (migracje, 25 testów e2e, V44, VX12, TTHW ok. 3 min) | `/review` + `/cso`, `/document-release` |
+| E0a Szkielet | gałąź `feat/e0a-skeleton` | kod zweryfikowany w Dockerze (migracje, 25 e2e, V44, VX12, TTHW ok. 3 min); `/review` czysty po 5 poprawkach; `/cso` partial, 0 podatności | `/document-release` |
 
 ## Następny krok
 
-**Zamknięcie E0a**: `/review` i `/cso` na diffie `docs/project-plan..feat/e0a-skeleton`; zastrzeżenia zamknąć poprawką
-albo decyzją; potem `/document-release`: wpisy F01, F03, F04, F05, F06, F07 w `fragmenty-kodu.md` (pliki i wiersze),
+**Zamknięcie E0a**: `/document-release`: wpisy F01, F03, F04, F05, F06, F07 w `fragmenty-kodu.md` (pliki i wiersze),
 statusy w `08-owasp-top10.md` i `09-katalog-podatnosci.md`, wiersze osoby C w `scenariusz-obrony.md`. Potem E1
 według `14-plan-implementacji.md` (zacznij od `docs/design/auth.md`, `/plan-eng-review` na nim).
 Uruchomienie testów e2e: `cp docker-compose.override.example.yml docker-compose.override.yml`, w `.env`
@@ -65,6 +65,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji (E8) | 2026-12-23 |
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
+| Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
+| Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
 | Lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera | limity per IP wspólne, każda oferta daje `SUSPICIOUS_BID` (reguła wspólnego IP); opisane w `scenariusz-obrony.md` | 2026-12-23 |
 
 ## Etapy
@@ -72,7 +74,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Etap | Status | Data |
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
-| E0a Szkielet | W TOKU (zweryfikowany, przed przeglądem `/review` + `/cso`) | 2026-12-23 |
+| E0a Szkielet | W TOKU (po `/review` i `/cso`, przed `/document-release`) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | - | |
 | E2 MFA | - | |
@@ -88,6 +90,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-23 | E0a `/review`: IP klienta w logach zamiast IP Caddy, `.env` z prawami 0600 (test VX02 na Linuksie), log awarii bazy w health, lint tylko kodu projektu, doprecyzowany V44; `/cso` statyczny bez podatności |
 | 2026-12-23 | E0a kod: spike CSP (D18 p.5, P50), compose z segmentacją sieci, Prisma 7.9.1 (provenance), baza bezpieczeństwa API, ESLint, testy (9 unit, 13 e2e HTTP, 4 `env:init`) |
 | 2026-12-23 | `/autoplan` na planie: 94 zobowiązania przeglądu wprowadzone do `docs/`, nowe D31-D32, P41-P49, VE/VX, SD15-SD25, `scenariusz-obrony.md` |
 | 2026-12-23 | `git init` lokalnie, dokumentacja na gałęzi `docs/project-plan` |
