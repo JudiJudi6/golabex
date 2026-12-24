@@ -273,7 +273,7 @@ function SecurityContent() {
           <ChangePassword />
         </>
       )}
-      <h2 className="text-xl font-semibold">Two-factor authentication</h2>
+      <h2 className={`text-xl font-semibold ${mfaPending ? '' : 'mt-4'}`}>Two-factor authentication</h2>
       {notice === null ? null : <Notice tone="success">{notice}</Notice>}
       {me.mfaEnabled ? (
         <MfaOn
