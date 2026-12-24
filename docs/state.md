@@ -44,13 +44,13 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1 zrobione: `RolesGuard` z `@Roles`/`@AllowWithoutMfa`, VX16, VE31 na trasach testowych | T2 (`step-up.service.ts`) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1 i T2 zrobione: `RolesGuard` z `@Roles`/`@AllowWithoutMfa`, VX16, VE31 na trasach testowych; `StepUpService` | T3 (`pagination.ts`), T4, T5 |
 
 ## Następny krok
 
-**E3 implementacja na gałęzi `feat/e3-rbac`, zadanie T2** z `docs/design/admin.md` §7 (przeniesienie `stepUp` i
-`settle` z `mfa.service.ts` do `step-up.service.ts` bez zmiany zachowania), potem T3-T12 w kolejności z §7 (pasy w
-§10). T1 gotowe; przy T4 i T8 dopisać do `backend/test/roles.e2e-spec.ts` asercje VE31 na prawdziwych trasach
+**E3 implementacja na gałęzi `feat/e3-rbac`, zadania T3-T5** z `docs/design/admin.md` §7 (`pagination.ts`,
+`PATCH /account/profile`, `POST /account/password` przez `StepUpService.confirmPassword`), potem T6-T12 w kolejności
+z §7 (pasy w §10). T1 i T2 gotowe; przy T4 i T8 dopisać do `backend/test/roles.e2e-spec.ts` asercje VE31 na prawdziwych trasach
 `PATCH /account/profile` i `/admin/users` (dziś reguła sprawdzona na kontrolerze testowym i `mfa/disable`). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
 `backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
 każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
@@ -93,7 +93,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (T1 zrobione, dalej T2) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (T1-T2 zrobione, dalej T3) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |

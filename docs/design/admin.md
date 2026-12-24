@@ -104,7 +104,7 @@ T10 → T11 → T12.
   każde 403 → `ACCESS_DENIED` (`WARN`, `user_id`, `details: { route, reason }`). `@Roles(...ALL_ROLES)` na
   `/auth/me`, `/auth/logout`, `/account/mfa/*`; `@AllowWithoutMfa()` na czterech trasach z D34 p.2. Test VX16
   (metadane: sekcja `06` z „(wszystkie: **A**)” daje rolę domyślną) i VE31. Weryfikacja: istniejące e2e E1/E2 zielone.
-- [ ] **T2 (P2)** `backend/src/auth/step-up.service.ts`: przeniesienie `stepUp` i `settle` z `mfa.service.ts`
+- [x] **T2 (P2)** `backend/src/auth/step-up.service.ts`: przeniesienie `stepUp` i `settle` z `mfa.service.ts`
   (L197-L227) bez zmiany zachowania; `MfaService` korzysta z nowego serwisu. Weryfikacja: `mfa.e2e-spec.ts` bez zmian.
 - [ ] **T3 (P2)** `backend/src/common/http/pagination.ts`: DTO `page` (≥ 1, domyślnie 1), stały `pageSize` 20 i
   kształt `{ items, page, pageSize, total }` dla list admina (dwa wywołania w E3, kolejne w E4/E7).

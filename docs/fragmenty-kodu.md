@@ -724,7 +724,7 @@ VE30 (20 równoległych złych kodów → ocenione dokładnie 5; pusty kod → 4
 
 ### F34 - Atomowa blokada konta wspólna dla hasła, kodu i step-upu (D33)
 
-**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L27-L91`, `backend/src/auth/mfa.service.ts:L197-L227`
+**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L27-L91`, `backend/src/auth/step-up.service.ts:L28-L58`
 
 ```ts
 const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcome<T>> => {
@@ -746,7 +746,7 @@ const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcom
 użytkownika, sprawdza `locked_until`, wywołuje przekazaną weryfikację i przy porażce od razu liczy ją w oknie 15 minut
 (`UPDATE … RETURNING`); przy piątej ustawia `locked_until` i zapisuje `ACCOUNT_LOCKED`, e-mail idzie po commicie.
 Korzystają z niego logowanie, `mfa/verify`, step-up (`setup`, `enable`, `disable`) i kod TOTP przy `enable`/`disable`.
-Argon2id hasła liczy się przed transakcją, a do `attempt()` trafia gotowy wynik. W `mfa.service.ts` `settle()` przy
+Argon2id hasła liczy się przed transakcją, a do `attempt()` trafia gotowy wynik. `StepUpService.settle()` (E3 T2) przy
 nowej blokadzie ze step-upu unieważnia **wszystkie** sesje konta; blokada z `/auth/login` i `mfa/verify` sesji nie
 rusza. Reset hasła konta z MFA nie zdejmuje blokady (`auth.service.ts`, `resetPassword`).
 

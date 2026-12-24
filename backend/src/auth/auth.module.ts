@@ -11,6 +11,7 @@ import { MfaController } from './mfa.controller.js';
 import { MfaService } from './mfa.service.js';
 import { PasswordsService } from './passwords.service.js';
 import { SessionsService } from './sessions.service.js';
+import { StepUpService } from './step-up.service.js';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { SessionsService } from './sessions.service.js';
     }),
   ],
   controllers: [AuthController, MfaController],
-  providers: [AdminAccountsService, AuthService, LockoutService, MfaService, PasswordsService, SessionsService],
+  providers: [AdminAccountsService, AuthService, LockoutService, MfaService, PasswordsService, SessionsService, StepUpService],
   exports: [AdminAccountsService],
 })
 export class AuthModule {}

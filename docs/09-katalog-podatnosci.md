@@ -419,7 +419,7 @@ blokada z trasy step-up unieważnia wszystkie sesje. D6 p.9, wykryte w /plan-eng
 **Test:** `backend/test/mfa.e2e-spec.ts` VE25 ×4 (5 złych haseł w `setup` → blokada i 0 aktywnych sesji, złe kody
 w `enable` i `disable` liczone tak samo, 6. żądanie w minucie → 429), VE04 (poprawne hasło przy blokadzie → 401, sesja
 zostaje). Blokada z `/auth/login` sesji nie rusza: `backend/test/auth.e2e-spec.ts` VE04.
-**Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: wspólny licznik dla hasła i kodu, informacja, że blokada właśnie powstała), `backend/src/auth/mfa.service.ts` (`stepUp`; przy nowej blokadzie `revokeAll(…, 'lockout')`)
+**Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: wspólny licznik dla hasła i kodu, informacja, że blokada właśnie powstała), `backend/src/auth/step-up.service.ts` (`confirmPassword`, `settle`; przy nowej blokadzie `revokeAll(…, 'lockout')`)
 
 ### P53 - Licznik prób zerowany przez pierwszy składnik
 **Źle:** poprawne hasło zeruje licznik nieudanych prób, zanim użytkownik poda kod MFA. Napastnik znający hasło co 15
@@ -512,7 +512,7 @@ przez hashowanie. Reset hasła konta z MFA nie zeruje licznika ani blokady. D33.
 `LOGIN_FAILED`, 15 `LOGIN_LOCKED`); `backend/test/mfa.e2e-spec.ts` VE30 (to samo dla 20 kodów `mfa/verify` i 20 haseł
 step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez liczenia).
 **Kod:** `backend/src/auth/lockout.service.ts` (`attempt`, `registerFailure`), `backend/src/auth/auth.service.ts`
-(`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`stepUp`, `enable`, `disable`, `settle`)
+(`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`enable`, `disable`), `backend/src/auth/step-up.service.ts` (`confirmPassword`, `settle`)
 
 ### P60 - Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras
 **Źle:** reguła „trasa z `ADMIN` w `@Roles` wymaga sesji z MFA” bez wyjątków (admin bez MFA nie dojdzie do
