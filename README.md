@@ -7,8 +7,9 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etapy E0a (szkielet) i E1 (uwierzytelnianie) zamknięte, następny E2 (MFA). Działa rejestracja z potwierdzeniem
-> e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie i reset hasła; e-maile lokalnie trafiają do Mailpit.
+> Status: etapy E0a (szkielet), E1 (uwierzytelnianie) i E2 (MFA) zamknięte, następny E3 (RBAC i konto). Działa
+> rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset hasła, MFA (TOTP
+> i kody zapasowe) z logowaniem dwuetapowym oraz konto admina z CLI; e-maile lokalnie trafiają do Mailpit.
 > Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania
@@ -46,27 +47,34 @@ i `frontend` (zdrowe) → `caddy`.
 2. http://127.0.0.1:8025 (Mailpit): otwórz „Confirm your GolabEx email address” i kliknij link.
 3. http://localhost:8080/login. Po 5 nieudanych próbach w 15 min konto jest zablokowane na 15 min (`docs/design/auth.md`).
 
+MFA włączasz w http://localhost:8080/account/security: hasło, kod QR do aplikacji uwierzytelniającej (np. Aegis albo
+Google Authenticator), 6-cyfrowy kod, potem 10 kodów zapasowych pokazanych jeden raz (Copy albo Download .txt). Przy
+kolejnym logowaniu po haśle pojawia się `/login/mfa`: kod z aplikacji albo jeden kod zapasowy (każdy działa raz).
+Złe kody MFA liczą się do tej samej blokady konta co złe hasła (D33). Wyłączenie MFA wymaga hasła i kodu.
+
 „Forgot password?” działa tak samo: link resetu przychodzi do Mailpit i jest ważny 30 min. Na jeden adres idą
 najwyżej 3 e-maile weryfikacyjne i 3 resetu na godzinę (D22).
 
 ## Konto administratora
 
 Admina nie da się zarejestrować przez stronę. Tworzy go polecenie w kontenerze backendu, hasło wpisujesz dwa razy
-(nie jest widoczne i nie trafia do historii powłoki):
+(nie jest widoczne i nie trafia do historii powłoki). Bez terminala (`docker compose exec -T`) hasło jest czytane
+jednorazowo ze standardowego wejścia, np. z menedżera haseł przez potok:
 
 ```bash
 docker compose exec backend node dist/cli/create-admin.js --email admin@example.test
 ```
 
-Konto jest od razu aktywne. Po pierwszym logowaniu skonfiguruj MFA w `/account/security` (aplikacja
-uwierzytelniająca, np. Aegis albo Google Authenticator) i zapisz 10 kodów zapasowych. Istniejący e-mail kończy się
-błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
+Konto jest od razu aktywne. Po pierwszym logowaniu aplikacja przekierowuje admina do `/account/security?setup=required`
+i do czasu włączenia MFA pokazuje tylko tę stronę; admin nie może wyłączyć MFA. Serwerową blokadę tras admina bez sesji
+po MFA (`403 MFA_REQUIRED`) dodaje E3. Istniejący e-mail kończy się błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
 
 ```bash
 docker compose exec backend node dist/cli/create-admin.js --email admin@example.test --reset-mfa
 ```
 
-To wyłącza MFA i wylogowuje wszystkie sesje konta; przy następnym logowaniu MFA trzeba skonfigurować od nowa.
+To wyłącza MFA i wylogowuje wszystkie sesje konta (dowolnej roli); przy następnym logowaniu MFA trzeba skonfigurować
+od nowa. Dla konta bez włączonego MFA polecenie kończy się błędem i niczego nie zmienia.
 
 ## Klucze usług zewnętrznych (per etap)
 

@@ -107,6 +107,12 @@ sequenceDiagram
     end
 ```
 
+Sprawdzenie blokady, porównanie hasła albo kodu i zliczenie porażki idą w jednej transakcji z `SELECT … FOR UPDATE`
+na wierszu użytkownika (`LockoutService.attempt()`, `backend/src/auth/lockout.service.ts`, D33). Równoległe próby na
+jedno konto są więc szeregowane i po piątej porażce kolejne nie są już oceniane. Argon2id liczy się przed transakcją,
+poza blokadą wiersza. Ten sam mechanizm obsługuje `mfa/verify`, potwierdzenie hasłem (`currentPassword`) w `mfa/setup`, `mfa/enable`
+i `mfa/disable` oraz kod TOTP w `mfa/enable` i `mfa/disable`.
+
 ### 4.2. Złożenie oferty
 
 ```mermaid
