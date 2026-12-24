@@ -52,16 +52,16 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T2 zrobione (opcjonalna sesja; szkielet modułu `backend/src/auctions`: stałe, `canViewAuction`, DTO, widoki) | T3 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T3 zrobione (opcjonalna sesja; szkielet modułu `backend/src/auctions`; `POST /auctions` i `POST /:id/publish`) | T4 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 T3** (`docs/design/auctions.md` §8): `AuctionsModule` z kontrolerem i serwisem, `POST /auctions` (gołąb + aukcja +
-rewizja w transakcji, ponowne wystawienie, `RING_NUMBER_TAKEN`, `PIGEON_DATA_MISMATCH`, `hatchYear` ≤ bieżący rok w
-serwisie) i `POST /:id/publish`; gotowe w T2: `auctions.constants.ts`, `can-view-auction.ts`, `auctions.dto.ts`,
-`auctions.view.ts`. Trasy publiczne do odczytu dostają `@OptionalSession()` (T1, D36); w kliencie frontu odczyt przez
-`api.getWithOptionalSession`. Potem T4-T9 po kolei (jeden commit na zadanie,
+**E4 T4** (`docs/design/auctions.md` §8): `PATCH /auctions/:id` i `POST /:id/cancel` przez `lockEditableAuction` (R2,
+`SELECT … FOR UPDATE` przez `$queryRaw`), rewizja z różnicą pól. Anulowanie szkicu musi ustawić `ends_at =
+clock_timestamp()`, bo `CHECK (status = 'DRAFT' OR ends_at IS NOT NULL)` (`05` §3). Moduł: `backend/src/auctions`
+(`auctions.service.ts` ma `create`, `publish`, `detail`). Trasy publiczne do odczytu (T5) dostają `@OptionalSession()`
+(T1, D36); w kliencie frontu odczyt przez `api.getWithOptionalSession`. Potem T5-T9 po kolei (jeden commit na zadanie,
 opisy commitów i PR po angielsku), przed T10 `/plan-design-review` ekranów aukcji, na końcu T11 (`/review` + `/cso`,
 dokumenty). Nowe zależności E4: `sharp` 0.35.x i `@types/multer` (dev); `@supabase/supabase-js` **nie** (D37).
 Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; klucze są w `.env` (bucket sprawdzony

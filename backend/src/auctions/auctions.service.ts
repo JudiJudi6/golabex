@@ -1,0 +1,114 @@
+import { Injectable } from '@nestjs/common';
+import type { AuthUser } from '../common/auth/auth-user.js';
+import { ApiError } from '../common/errors/api-error.js';
+import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateAuctionDto } from './auctions.dto.js';
+import { AUCTION_DETAIL_SELECT, type AuctionDetailView, toAuctionDetail } from './auctions.view.js';
+import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
+
+const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
+
+@Injectable()
+export class AuctionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(user: AuthUser, dto: CreateAuctionDto): Promise<AuctionDetailView> {
+    if (dto.hatchYear > new Date().getUTCFullYear()) {
+      throw new ApiError('VALIDATION_FAILED', [{ field: 'hatchYear', code: 'max' }]);
+    }
+    let auctionId: string;
+    try {
+      auctionId = await this.prisma.$transaction(async (tx) => {
+        const pigeonId = await this.pigeonForListing(tx, user, dto);
+        const auction = await tx.auction.create({
+          data: {
+            pigeonId,
+            sellerId: user.id,
+            title: dto.title,
+            description: dto.description,
+            startingPrice: dto.startingPrice,
+            currentPrice: dto.startingPrice,
+            durationHours: dto.durationHours,
+          },
+          select: { id: true },
+        });
+        await tx.auctionRevision.create({
+          data: {
+            auctionId: auction.id,
+            actorId: user.id,
+            changes: {
+              created: {
+                ringNumber: dto.ringNumber,
+                title: dto.title,
+                description: dto.description,
+                startingPrice: dto.startingPrice,
+                durationHours: dto.durationHours,
+              },
+            },
+          },
+        });
+        return auction.id;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ApiError('RING_NUMBER_TAKEN');
+      }
+      throw error;
+    }
+    return this.detail(auctionId, user);
+  }
+
+  async publish(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
+    await this.prisma.$transaction(async (tx) => {
+      const published = await tx.$queryRaw<{ ends_at: Date }[]>`
+        UPDATE auctions
+        SET status = 'ACTIVE', ends_at = clock_timestamp() + make_interval(hours => duration_hours)
+        WHERE id = ${auctionId}::uuid AND seller_id = ${user.id}::uuid AND status = 'DRAFT'
+        RETURNING ends_at`;
+      const endsAt = published[0]?.ends_at;
+      if (endsAt === undefined) {
+        const auction = await tx.auction.findUnique({ where: { id: auctionId }, select: { sellerId: true } });
+        throw new ApiError(auction?.sellerId === user.id ? 'AUCTION_NOT_DRAFT' : 'NOT_FOUND');
+      }
+      await tx.auctionRevision.create({
+        data: { auctionId, actorId: user.id, changes: { published: { endsAt: endsAt.toISOString() } } },
+      });
+    });
+    return this.detail(auctionId, user);
+  }
+
+  async detail(auctionId: string, viewer: AuctionViewer): Promise<AuctionDetailView> {
+    const record = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: AUCTION_DETAIL_SELECT });
+    if (record === null || !canViewAuction(record, viewer)) {
+      throw new ApiError('NOT_FOUND');
+    }
+    return toAuctionDetail(record, { viewer, urls: new Map(), serverNow: await this.databaseNow() });
+  }
+
+  private async pigeonForListing(tx: Prisma.TransactionClient, user: AuthUser, dto: CreateAuctionDto): Promise<string> {
+    const pigeon = await tx.pigeon.findUnique({
+      where: { ringNumber: dto.ringNumber },
+      select: { id: true, ownerId: true, breed: true, sex: true, hatchYear: true, auctions: { select: { status: true } } },
+    });
+    if (pigeon === null) {
+      const created = await tx.pigeon.create({
+        data: { ownerId: user.id, ringNumber: dto.ringNumber, breed: dto.breed, sex: dto.sex, hatchYear: dto.hatchYear },
+        select: { id: true },
+      });
+      return created.id;
+    }
+    if (pigeon.ownerId !== user.id || pigeon.auctions.some((auction) => !RELISTABLE_STATUSES.includes(auction.status))) {
+      throw new ApiError('RING_NUMBER_TAKEN');
+    }
+    if (pigeon.breed !== dto.breed || pigeon.sex !== dto.sex || pigeon.hatchYear !== dto.hatchYear) {
+      throw new ApiError('PIGEON_DATA_MISMATCH');
+    }
+    return pigeon.id;
+  }
+
+  private async databaseNow(): Promise<Date> {
+    const rows = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+    return rows[0]?.now ?? new Date();
+  }
+}

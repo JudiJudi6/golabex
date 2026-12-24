@@ -96,7 +96,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
 - [x] **T2 (P1)** szkielet modułu: `auctions.constants.ts` (limity pól, presety, `PHOTO_LIMIT = 5`, czasy podpisu, `minNextBid`
   wg D8 jako czysta funkcja do ponownego użycia w E5), `can-view-auction.ts` + test tabelaryczny (5 widzów × 8 statusów),
   DTO (`@Trim()` D35, `ringNumber` do wielkich liter, `hatchYear` w serwisie), mapowanie wyjścia `auctionSummary`/`auctionDetail`.
-- [ ] **T3 (P1)** szkic i publikacja: `POST /auctions` (gołąb + aukcja + rewizja w transakcji, ponowne wystawienie,
+- [x] **T3 (P1)** szkic i publikacja: `POST /auctions` (gołąb + aukcja + rewizja w transakcji, ponowne wystawienie,
   `RING_NUMBER_TAKEN`, `PIGEON_DATA_MISMATCH`), `POST /:id/publish` (jedno `UPDATE` z `clock_timestamp()`, `$executeRaw`
   z tagiem). Testy: VX07, V04 (`endsAt`, `sellerId`, `currentPrice`, `status` w ciele → 400), granice D8/D31 [→E2E].
 - [ ] **T4 (P1)** edycja i anulowanie przez `lockEditableAuction` (R2), rewizje z różnicą pól. Testy: V03 (cudza → 404),
