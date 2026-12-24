@@ -109,7 +109,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
 - [x] **T6 (P1)** `StorageService` (D37: `fetch` do Storage API z limitami czasu, bez `@supabase/supabase-js`), konfiguracja
   `SUPABASE_*` fail closed, cache podpisów ograniczony rozmiarem (R11). Testy jednostkowe: cache (drugie żądanie w ciągu
   minuty nie woła podpisu, wygasły wpis woła), błąd/timeout podpisu → `null`.
-- [ ] **T7 (P1)** upload: trasa multipart (wyjątek w `JsonOnlyMiddleware` tylko dla `^/api/v1/auctions/[^/]+/photos$`),
+- [x] **T7 (P1)** upload: trasa multipart (wyjątek w `JsonOnlyMiddleware` tylko dla `^/api/v1/auctions/[^/]+/photos$`),
   `FilesInterceptor` po guardach, mapowanie błędów Multera (R8), semafor 2 żądań, `image.ts` (sygnatura, `sharp` z
   `cache(false)`, `concurrency(1)`, `limitInputPixels`, `rotate`, WebP), etap 1 wstępne sprawdzenie, etap 3 ponowne
   pod blokadą (R3); `DELETE` z usunięciem obiektu po commicie. Testy: V29, V30, V31, „wszystko albo nic”, wyścig dwóch

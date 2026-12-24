@@ -52,23 +52,23 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T6 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed) | T7 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T7 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed, upload zdjęć `sharp` → WebP wszystko albo nic, usuwanie zdjęć) | T8 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 T7** (`docs/design/auctions.md` §8, `docs/design/uploads.md` §1): `POST /auctions/:id/photos` (multipart, wyjątek
-w `JsonOnlyMiddleware` tylko dla tej trasy, `FilesInterceptor` po guardach, mapowanie błędów Multera R8, semafor 2,
-limit 20/h/użytkownik), `image.ts` (sygnatura, `sharp` z `cache(false)`/`concurrency(1)`/`limitInputPixels`, WebP),
-etap 3 pod `lockEditableAuction` (`editable-auction.ts`), `DELETE /:id/photos/:photoId` z usunięciem obiektu po
-commicie. Nowe zależności: `sharp` 0.35.x, `@types/multer` (dev) — wpisy w `10`. W testach e2e `StorageService`
-podmieniony atrapą (dziś `createApp` nie ma podmiany providerów). Backend w Dockerze wymaga teraz `SUPABASE_*`
-(przekazywane przez compose); po T7 przebudować obraz. Potem T8-T9 po kolei (jeden commit na zadanie,
-opisy commitów i PR po angielsku), przed T10 `/plan-design-review` ekranów aukcji, na końcu T11 (`/review` + `/cso`,
-dokumenty). Nowe zależności E4: `sharp` 0.35.x i `@types/multer` (dev); `@supabase/supabase-js` **nie** (D37).
-Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; klucze są w `.env` (bucket sprawdzony
-2026-12-24). Do ręcznego `/qa` zdjęć: zdjęcia gołębi na licencji CC pobrane do katalogu tymczasowego, nie do repo. Sprawdzenie: `pnpm --filter backend test`,
-`test:e2e` (wyjście do pliku, SD36), `pnpm --filter frontend test`, lint, typecheck.
+**E4 T8** (`docs/design/auctions.md` §8 T8, `docs/design/admin.md` §2): `GET /account/auctions` (lista własnych, także
+`DRAFT`, `payment: null` do E6), `GET /admin/auctions` i `GET /admin/auctions/:id/revisions` (tylko odczyt, admin z MFA),
+blokada użytkownika w `admin-users` przełącza jego `ACTIVE` na `BLOCKED` (`blocked_reason = 'Seller account blocked'`,
+rewizja na aukcję) w tej samej transakcji, `DRAFT` bez zmian (R9). Testy: VE32 rozszerzony, V03 (lista własnych bez
+cudzych), admin bez MFA → 403. Trasy już są w `06`. Potem T9 (`seed-dev` część E4), przed T10 `/plan-design-review`
+ekranów aukcji, na końcu T11 (`/review` + `/cso`, dokumenty `08`, `09`, `fragmenty-kodu`, `scenariusz-obrony`, `raport`).
+Jeden commit na zadanie, opisy commitów i PR po angielsku. Backend w Dockerze wymaga `SUPABASE_*` (z `.env` przez
+compose) i ma nowy `sharp`: przed `/qa` przebudować obraz (`docker compose up -d --build backend`). Testy e2e podmieniają
+`StorageService` atrapą (`createApp(config, [], (b) => b.overrideProvider(StorageService).useValue(fake))`), więc klucze
+Supabase nie są potrzebne do testów. Do ręcznego `/qa` zdjęć: zdjęcia gołębi na licencji CC pobrane do katalogu
+tymczasowego, nie do repo; tam też Caddy 27 MB → 413 (VE24). Sprawdzenie: `pnpm --filter backend test`, `test:e2e`
+(wyjście do pliku, SD36), `pnpm --filter frontend test`, lint, typecheck.
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
@@ -121,6 +121,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E4 T7: `POST /auctions/:id/photos` (multipart tylko na tej trasie, `FilesInterceptor` po guardach, `UserThrottlerGuard` 20/h/użytkownik, `UploadSlotInterceptor` 2 naraz, `image.ts`: sygnatura + `sharp` → WebP bez metadanych, 25 Mpx), wszystko albo nic z ponownym liczeniem pod blokadą, `DELETE /:id/photos/:photoId` z usunięciem obiektu po commicie; `sharp` 0.35.6 i `@types/multer` w `10` (multer 2.5.0, libwebp 1.6.0: CVE nie dotyczą wersji); `createApp(…, customize)` do podmiany providerów; e2e 242/242, unit 134/134 |
 | 2026-12-24 | E3 zamknięty (T12): `/review` (tekst wolny przycinany na serwerze, D35, VX17, P63), `/cso --diff` (partial, bez dalszych podatności), `08` (A01 #2, #3, #5, #7, #11, #12, #17, A05 #4), `09` (P63, indeks P41-P63), `fragmenty-kodu.md` (F41, F42, indeks F38-F42), `12` (V02, V20, VX17), `raport.md` §E3, `scenariusz-obrony.md` (osoba C: RBAC, MFA admina, blokada, wnioski, VX17); `/document-release`; e2e 156/156 |
 | 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |
 | 2026-12-24 | E3 T8: `/admin/users` (lista z `q`/`role`/`status`, jawne pola), `block` (warunkowy `UPDATE` z pominięciem adminów, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail `account-blocked` bez powodu), `unblock` (`ACTIVE` albo `PENDING_VERIFICATION`), idempotencja bez zdarzeń; `06` naprawione (znak `\|` w kolumnie żądania psuł inwentarz tras) |

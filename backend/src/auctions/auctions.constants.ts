@@ -19,6 +19,22 @@ export const CATALOG_SORTS = ['ENDING_SOON', 'NEWEST', 'PRICE_ASC', 'PRICE_DESC'
 
 export const DURATION_HOURS = { min: 1, max: 336 } as const;
 
+export const PHOTO_LIMIT = 5;
+
+export const PHOTO_FIELD = 'photos';
+
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+export const PHOTO_MAX_INPUT_PIXELS = 25_000_000;
+
+export const PHOTO_MAX_DIMENSION = 2048;
+
+export const PHOTO_WEBP_QUALITY = 82;
+
+export const UPLOAD_CONCURRENCY = 2;
+
+export const UPLOAD_LIMIT = { limit: 20, ttlMs: 3_600_000 } as const;
+
 export const SIGNED_URL_TTL_SECONDS = 300;
 
 export const SIGNED_URL_REUSE_MARGIN_MS = 60_000;

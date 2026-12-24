@@ -8,12 +8,17 @@ D25, D31, D37. Zagrożenia: T15, T24, T28; MUC6.
 1. Caddy: limit ciała 26 MB tylko dla `/api/v1/auctions/*/photos` (100 KB dla reszty `/api`). Backend: middleware
    415 przepuszcza `multipart/form-data` tylko na tej trasie (ENG-34). Multer działa jako interceptor, czyli po
    guardach: ciało nie jest parsowane przed uwierzytelnieniem i sprawdzeniem roli.
-2. `UserThrottlerGuard` 20/h/użytkownik. Guard: `BREEDER`. Limit równoległych żądań uploadu w procesie: 2 (nadmiar →
-   503 `SERVICE_BUSY`). Multer: `memoryStorage`, `limits: { fileSize: 5 MB, files: 5, fields: 0, parts: 6 }`, tylko
-   pole `photos`. Błędy Multera: rozmiar pliku → 413 `PAYLOAD_TOO_LARGE`; liczba plików, części, pole spoza `photos`
-   → 400 `VALIDATION_FAILED` (R8).
-3. Wstępne sprawdzenie bez blokady (szybka odmowa przed `sharp`): reguły `lockEditableAuction` (`auctions.md` §4) i
-   liczba zdjęć po dodaniu ≤ 5 (inaczej 409 `PHOTO_LIMIT`).
+2. `UserThrottlerGuard` 20/h/użytkownik (`common/auth/user-throttler.guard.ts`: klucz `user:<id>`, więc zmiana adresu
+   IP limitu nie zeruje; globalny limit per IP działa niezależnie). Guard: `BREEDER`. Limit równoległych żądań uploadu
+   w procesie: 2 (`UploadSlotInterceptor`, nadmiar → 503 `SERVICE_BUSY`; slot zwalniany w `finalize`, także po błędzie).
+   Multer: domyślny `memoryStorage` (backend nie importuje `multer`, który pnpm trzyma jako zależność
+   `@nestjs/platform-express`), `limits: { fileSize: 5 MB, files: 5, fields: 0, parts: 6 }`, tylko pole `photos`.
+   Błędy Multera: rozmiar pliku → 413 `PAYLOAD_TOO_LARGE`; liczba plików, części, pole spoza `photos`, pole tekstowe
+   → 400 `VALIDATION_FAILED` (R8, mapowanie Nest + `AllExceptionsFilter`, bez własnego kodu). Brak plików → 400 z
+   `fields: [{ field: "photos" }]`.
+3. Wstępne sprawdzenie (szybka odmowa przed `sharp`): krótka transakcja z `lockEditableAuction` (`auctions.md` §4) i
+   liczbą zdjęć po dodaniu ≤ 5 (inaczej 409 `PHOTO_LIMIT` z `details: { limit, existing }`); blokada jest zwalniana
+   przed przekodowaniem, więc długi `sharp` nie trzyma wiersza aukcji.
 4. **Etap 1, walidacja i przekodowanie wszystkich plików, sekwencyjnie** (`sharp.concurrency(1)`, ENG-17):
    - sygnatura: JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF????WEBP`; inaczej 415 `UNSUPPORTED_IMAGE`
      z `fields: [{ field: "photos[<i>]", code: "UNSUPPORTED_IMAGE" }]`,
@@ -21,7 +26,9 @@ D25, D31, D37. Zagrożenia: T15, T24, T28; MUC6.
    - `sharp(buffer, { limitInputPixels: 25_000_000, failOn: 'error' }).rotate().resize({ width: 2048, height: 2048,
      fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()`; `sharp` domyślnie nie przenosi
      metadanych, `rotate()` stosuje orientację EXIF przed jej usunięciem,
-   - błąd dekodowania albo obraz ponad 25 Mpx (np. 6000×6000) → 415.
+   - błąd dekodowania albo obraz ponad 25 Mpx (np. 6000×6000) → 415,
+   - libvips w `sharp` 0.35.6 ma wkompilowane loadery SVG (librsvg), TIFF i HEIF: sprawdzenie sygnatury przed
+     `sharp` jest bramką, która je odcina (test V29 z SVG). Kod: `backend/src/auctions/image.ts`.
 5. **Etap 2, upload wszystkich** do Supabase: `storage.from(bucket).upload(\`${auctionId}/${randomUUID()}.webp\`,
    buffer, { contentType: 'image/webp', upsert: false })`.
 6. **Etap 3, jedna transakcja**: `lockEditableAuction` (`FOR UPDATE`) i **ponowne** sprawdzenie stanu oraz liczby zdjęć
@@ -29,7 +36,8 @@ D25, D31, D37. Zagrożenia: T15, T24, T28; MUC6.
    `auction_photos` ×N + `auction_revisions` (R2, R3).
 7. Błąd na etapie 2 albo 3 (także 409 z ponownego sprawdzenia) → usunięcie wszystkich obiektów wgranych w tym
    żądaniu; awaria Supabase (także wstrzymany projekt) → 503 `STORAGE_UNAVAILABLE`, nic nie zapisane (DX-10, A10).
-   Awaria procesu między etapem 2 a 3 zostawia obiekty bez rekordów: dług SD37.
+   Nieudane usunięcie → log `Storage objects left behind` z kluczami. Awaria procesu między etapem 2 a 3 zostawia
+   obiekty bez rekordów: dług SD37. Kod: `backend/src/auctions/photos.service.ts`, trasy w `auctions.controller.ts`.
 
 ## 2. Serwowanie
 
@@ -66,6 +74,8 @@ podpis zwraca `[{ error, path, signedURL }]`, a `signedURL` jest względny (`/ob
 
 ## 4. Testy
 
+Zrobione w T7: `backend/test/photos.e2e-spec.ts` (atrapa `StorageService` przez `createApp(…, customize)`),
+`backend/src/auctions/image.spec.ts`, `upload-slot.interceptor.spec.ts`. Plan:
 V29-V31; zdjęcie do cudzej aukcji → 404; szóste zdjęcie → 409 `PHOTO_LIMIT`; po pierwszej ofercie → 409; upload do
 `DRAFT` działa; błąd pliku 3 z 5 → 0 obiektów w zamockowanym storage i 0 wierszy; dwa równoległe uploady po 3 przy
 2 zdjęciach → suma ≤ 5, jeden 409, jego obiekty usunięte; obraz 6000×6000 → 415; mock storage zwracający błąd →

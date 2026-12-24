@@ -130,8 +130,8 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | POST | `/:id/publish` | H +właściciel | - | `200 auctionDetail` (`ACTIVE`, `endsAt` = czas bazy + `durationHours`) / `409 AUCTION_NOT_DRAFT` |
 | PATCH | `/:id` | H +właściciel | `{ title?, description? }` | `200 auctionDetail` / `409 AUCTION_HAS_BIDS` (dozwolone w `DRAFT` i w `ACTIVE` przy 0 ofert) |
 | POST | `/:id/cancel` | H +właściciel | - | `200 auctionDetail` (`CANCELLED`, `endsAt` = czas anulowania) / `409 AUCTION_HAS_BIDS` (z `DRAFT` albo z `ACTIVE` przy 0 ofert) |
-| POST | `/:id/photos` | H +właściciel | multipart `photos[]` (1-5 plików, ≤5 MB, JPEG/PNG/WebP) | `201 { photos }` / `409 PHOTO_LIMIT`, `AUCTION_HAS_BIDS` / `413` / `415 UNSUPPORTED_IMAGE` / `503 STORAGE_UNAVAILABLE` (wszystko albo nic, DX-10) |
-| DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` |
+| POST | `/:id/photos` | H +właściciel | multipart `photos[]` (1-5 plików, ≤5 MB, JPEG/PNG/WebP) | `201 { photos: [{ id, url }] }` (wszystkie zdjęcia aukcji) / `400` (brak plików, 6 plików, inne pole) / `404` / `409 PHOTO_LIMIT`, `AUCTION_HAS_BIDS`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE` / `413` / `415 UNSUPPORTED_IMAGE` / `429` (20/h/użytkownik) / `503 STORAGE_UNAVAILABLE`, `SERVICE_BUSY` (wszystko albo nic, DX-10) |
+| DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` / `404` (cudza aukcja albo zdjęcie innej aukcji) / `409` jak wyżej |
 | POST | `/:id/bids` | B | `{ amount }` | `201 { bid, auction: { currentPrice, bidCount, endsAt, minNextBid }, myAlias, serverNow }` / `409 BID_TOO_LOW`, `BID_TOO_HIGH`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, `ALREADY_LEADING` / `404` (`DRAFT`, niewidoczna) / `503 SERVICE_BUSY` |
 | POST | `/:id/reports` | B | `{ reason, details }` | `201` / `409 REPORT_OPEN`, `OWN_AUCTION` |
 | POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
