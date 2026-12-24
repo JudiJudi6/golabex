@@ -1,5 +1,6 @@
 import { IsEmail, IsEnum, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { PageQueryDto } from '../common/http/pagination.js';
+import { Trim } from '../common/http/trim.js';
 import { SINGLE_LINE_TEXT_PATTERN } from '../common/security.constants.js';
 import { UserRole, UserStatus } from '../generated/prisma/client.js';
 import {
@@ -20,6 +21,7 @@ export class EmailDto {
 }
 
 export class RegisterDto extends EmailDto {
+  @Trim()
   @IsString()
   @Matches(DISPLAY_NAME_PATTERN)
   displayName!: string;
@@ -54,6 +56,7 @@ export class CurrentPasswordDto {
 }
 
 export class ProfileDto {
+  @Trim()
   @IsString()
   @Matches(DISPLAY_NAME_PATTERN)
   displayName!: string;
@@ -87,6 +90,7 @@ export class MfaVerifyDto {
 
 export class UsersQueryDto extends PageQueryDto {
   @IsOptional()
+  @Trim()
   @IsString()
   @MaxLength(USER_SEARCH_MAX_LENGTH)
   @Matches(SINGLE_LINE_TEXT_PATTERN)

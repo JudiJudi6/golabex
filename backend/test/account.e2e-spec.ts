@@ -62,6 +62,32 @@ describe('Account', () => {
       expect(response.status).toBe(400);
       expect(errorOf(response).code).toBe('VALIDATION_FAILED');
     });
+
+    it.each(['   ', '\t\t\t'])('VX17 rejects a blank display name %j', async (displayName) => {
+      const user = await createUser(app);
+      const session = await login(app, user.email);
+      const response = await client().patch('/account/profile', { displayName }, accessCookie(session));
+      expect(response.status).toBe(400);
+      expect(errorOf(response).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('VX17 stores the display name without surrounding spaces', async () => {
+      const user = await createUser(app);
+      const session = await login(app, user.email);
+      const response = await client().patch('/account/profile', { displayName: '  Racing Loft 7  ' }, accessCookie(session));
+      expect(response.body).toMatchObject({ displayName: 'Racing Loft 7' });
+    });
+
+    it('VX17 rejects a blank display name at registration', async () => {
+      const response = await client().post('/auth/register', {
+        email: 'blank-name@example.test',
+        displayName: '     ',
+        password: STRONG_PASSWORD,
+      });
+      expect(response.status).toBe(400);
+      expect(errorOf(response).code).toBe('VALIDATION_FAILED');
+      expect(await prisma.user.count({ where: { email: 'blank-name@example.test' } })).toBe(0);
+    });
   });
 
   describe('POST /account/password', () => {

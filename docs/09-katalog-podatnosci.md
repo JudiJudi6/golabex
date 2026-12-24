@@ -538,3 +538,12 @@ każdemu kupującemu.
 (`backend/src/common/auth/roles.guard.ts` `roles_missing`; `backend/test/route-inventory.e2e-spec.ts` VX16,
 `roles.e2e-spec.ts` VE31).
 
+
+### P63 - Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu
+**Źle:** `@Length(5, 500) reason` na surowym ciele żądania, a `.trim()` tylko w komponencie React. Wywołanie API
+z pominięciem formularza zapisuje powód z samych spacji albo nazwę użytkownika `"     "`.
+**Dobrze:** `@Trim()` przed `@Length`/`@Matches` w DTO (z `transform: true` przycięcie działa przed walidacją),
+w bazie tekst przycięty; hasła bez przycinania. D35. Status: ZROBIONE (`backend/src/common/http/trim.ts`,
+`backend/src/common/http/admin.dto.ts`, `backend/src/auth/auth.dto.ts`,
+`backend/src/breeder-applications/breeder-applications.dto.ts`; testy VX17 w `backend/test/account.e2e-spec.ts`,
+`admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`).

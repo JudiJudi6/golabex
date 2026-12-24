@@ -78,6 +78,8 @@ describe('Breeder applications', () => {
       ['a short motivation', { ...APPLICATION, motivation: 'Too short to judge.' }],
       ['a control character in the farm name', { ...APPLICATION, farmName: 'Loft\u0000Name' }],
       ['a status field', { ...APPLICATION, status: 'APPROVED' }],
+      ['a blank farm name (VX17)', { ...APPLICATION, farmName: ' '.repeat(10) }],
+      ['a motivation of spaces and newlines (VX17)', { ...APPLICATION, motivation: ' \n'.repeat(20) }],
       ['a missing region', { farmName: APPLICATION.farmName, registryNumber: APPLICATION.registryNumber, motivation: APPLICATION.motivation }],
     ])('V04 rejects an application with %s', async (_label, body) => {
       const buyer = await signedInAs(app, 'BUYER');
@@ -141,7 +143,7 @@ describe('Breeder applications', () => {
       expect(errorOf(again).code).toBe('APPLICATION_NOT_PENDING');
     });
 
-    it.each(['four', 'x'.repeat(501)])('VE33 rejects a decision reason of length %#', async (reason) => {
+    it.each(['four', 'x'.repeat(501), ' '.repeat(10), '\n\t'.repeat(5)])('VE33 VX17 rejects the decision reason %j', async (reason) => {
       const admin = await adminWithMfa(app);
       const buyer = await applicant();
       const response = await reject(admin.session, buyer.application.id, reason);

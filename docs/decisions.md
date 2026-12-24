@@ -845,3 +845,29 @@ więc nowa trasa byłaby domyślnie otwarta: fail open.
 
 **OWASP.** A01 (CWE-862, CWE-285), A07 (wymuszenie MFA), ASVS V8.2, V6.3.
 
+
+## D35 - Tekst wolny przycinany na serwerze przed walidacją; pusty po przycięciu = 400 -> PRZYJĘTE (2026-12-24, przegląd /review E3)
+
+**Problem.** `ReasonDto.reason` (blokada konta, odrzucenie wniosku), `displayName` (rejestracja, profil) i pola
+wniosku hodowcy sprawdzały długość i znaki sterujące na surowym tekście. Powód z 10 spacji albo 10 znaków nowej
+linii przechodził `Length(5, 500)`, nazwa `"     "` przechodziła `DISPLAY_NAME_PATTERN`. Przycinanie robił tylko
+formularz (`frontend`), czyli zabezpieczenie istniało wyłącznie po stronie klienta (CLAUDE.md §1 p.2). Skutki:
+akcja admina z pustym uzasadnieniem w dzienniku (`ADMIN_ACTION.details.reason`), odrzucenie wniosku bez powodu
+widocznego dla wnioskodawcy, użytkownik bez widocznej nazwy (podszywanie się pod „puste” konto w UI).
+
+**Decyzja.**
+1. Dekorator `@Trim()` (`backend/src/common/http/trim.ts`, `Transform` z `class-transformer`) na każdym polu tekstu
+   wolnego: `displayName` (`RegisterDto`, `ProfileDto`), `reason` (`ReasonDto`), `farmName`, `registryNumber`,
+   `region`, `motivation` (`BreederApplicationDto`), `q` (`UsersQueryDto`). `ValidationPipe` ma `transform: true`,
+   więc przycięcie następuje przed walidacją, a długość i wzorzec liczą się na tekście po przycięciu.
+2. Do bazy trafia tekst przycięty (np. `"  Racing Loft 7  "` → `"Racing Loft 7"`).
+3. Hasła, kody TOTP, tokeny i e-mail nie są przycinane: hasło ze spacją na końcu to inne hasło, a pozostałe pola
+   mają ścisły wzorzec, który spacji nie przyjmuje.
+
+**Odrzucone.**
+- Wzorzec „co najmniej jeden znak niebiały” bez przycinania: `"  a  "` spełnia minimum 5 znaków powodu, a dane
+  w bazie zostają z wiodącymi spacjami.
+- Przycinanie w serwisach: łatwo pominąć przy nowym polu; dekorator stoi obok reszty reguł pola w DTO.
+- Globalne przycinanie wszystkich stringów w `ValidationPipe`: zmieniłoby hasła.
+
+**OWASP.** A06 (walidacja wejścia po stronie serwera), A09 (pusty powód w dzienniku akcji admina), ASVS V2.2.1.

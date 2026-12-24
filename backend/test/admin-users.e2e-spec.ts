@@ -72,7 +72,7 @@ describe('Admin users', () => {
     }
   });
 
-  it.each(['four', 'x'.repeat(501)])('VE32 rejects a block reason of length %#', async (reason) => {
+  it.each(['four', 'x'.repeat(501), ' '.repeat(10), '\n'.repeat(10), '  abc  '])('VE32 VX17 rejects the block reason %j', async (reason) => {
     const admin = await adminWithMfa(app);
     const target = await createUser(app);
     const response = await block(admin.session, target.id, reason);
