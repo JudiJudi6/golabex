@@ -52,9 +52,10 @@ Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
                                                │                │              │                                       │
                                      @Public() pomija      @Roles(...)     limity per user                 warunek właściciela
                                      sesja + użytkownik    wymagane;       (oferty, upload,                w zapytaniu Prismy
-                                     z bazy (rola, status) MfaGuard dla    zgłoszenia)                     (where: {id, sellerId}),
-                                                           ADMIN czyta                                     canViewAuction
+                                     z bazy (rola, status) reguła MFA dla  zgłoszenia)                     (where: {id, sellerId}),
+                                                           ADMIN: czyta                                    canViewAuction
                                                            sessions.mfa
+                                                           (D6 p.8, E3)
 ```
 
 | Element | Gdzie (docelowo) | Zasada |

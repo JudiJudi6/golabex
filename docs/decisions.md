@@ -173,6 +173,20 @@ działa”; zapisane jako rozszerzenie w `13-dlug-bezpieczenstwa.md`).
    też aktualnego kodu. Administrator nie może wyłączyć MFA.
 7. `mfa/verify` sprawdza `locked_until` i liczy porażki do tego samego licznika co hasło (ENG-25).
 
+**Doprecyzowanie po /office-hours i /plan-eng-review E2 (2026-12-24).**
+8. Wymuszenie MFA dla admina to reguła w `RolesGuard` (E3): trasa wymagająca roli `ADMIN` bez `sessions.mfa = true`
+   → 403 `MFA_REQUIRED`. Osobny `MfaGuard` odrzucony: w E2 nie ma żadnej trasy admina (martwy kod), a dopasowanie po
+   prefiksie ścieżki da się obejść inną pisownią; reguła przy `@Roles` jest fail closed z konstrukcji (D14). Punkt 1
+   („`/api/v1/admin/*` wymagają sesji z `mfa = true`”) obowiązuje bez zmian, zmienia się tylko miejsce w kodzie.
+9. Złe `currentPassword` i zły kod w `setup`/`enable`/`disable` liczą się do licznika blokady konta; blokada
+   osiągnięta z tej ścieżki unieważnia wszystkie sesje (przejęta sesja nie jest wyrocznią hasła). Limit 5/min/IP.
+10. Dla konta z MFA poprawne hasło nie zeruje licznika prób; zeruje go dopiero udane `mfa/verify`.
+11. `create-admin` czyta hasło tylko ze stdin; tryb `--reset-mfa` (z dostępem do kontenera) zastępuje ręczny SQL
+    z ENG-30, zostawia zdarzenie i e-mail.
+12. E-mail do właściciela przy włączeniu i wyłączeniu MFA oraz przy użyciu kodu zapasowego (wykrycie przejęcia).
+13. Okno pierwszej konfiguracji admina (D6 p.1: konfiguracja po pierwszym logowaniu) zostaje świadomie; SD32 w `13`.
+Szczegóły: `design/auth.md` §4.2-§4.10, rejestr M1-M4.
+
 **Odrzucone.** SMS (podatny na SIM swap, koszt); e-mail jako drugi składnik (to samo konto, które często jest celem);
 WebAuthn/passkeys (najlepsza ochrona, ale znacznie więcej kodu; rozszerzenie w `13-dlug-bezpieczenstwa.md`).
 

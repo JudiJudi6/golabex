@@ -48,8 +48,8 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
-| `otplib` | 13.x | TOTP |
-| `qrcode` | 1.5.x | QR do konfiguracji MFA |
+| `otplib` | 13.x | TOTP; v13 ciągnie `@otplib/core`, `hotp`, `totp`, `uri`, `plugin-crypto-noble` (`@noble/hashes`), `plugin-base32-scure` (`@scure/base`); API: async `verify` z `epochTolerance` i `timeStep` (przegląd E2) |
+| `qrcode` | 1.5.x | QR do konfiguracji MFA; zależności `dijkstrajs`, `pngjs`, `yargs@15` (`yargs` tylko dla bin, nieużywany przez `toDataURL`); `pnpm audit` przy dodaniu w E2 (D13 przeglądu E2) |
 | `helmet` | 9.x | nagłówki bezpieczeństwa API |
 | `cookie-parser` | 1.4.x | odczyt ciasteczek |
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |

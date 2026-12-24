@@ -42,7 +42,7 @@ Status: `PLAN` / `W TOKU` (część zrobiona, reszta w etapie podanym w opisie) 
 | V17 | Argon2id | unit: hash zaczyna się od `$argon2id$v=19$m=19456,t=2,p=1` | - | T01 | ZROBIONE (`backend/src/auth/passwords.service.spec.ts` V17 ×2: prefiks parametrów, `needsRehash`) |
 | V18 | tokeny e-mail | e2e: token jednorazowy, wygasa, w bazie tylko hash | P23 | T06 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V18 ×2: w bazie tylko hash, jednorazowy, wygasły odrzucony) |
 | V19 | link resetu | e2e: `Host: evil.example` → link z `APP_ORIGIN` | P24 | T06 | ZROBIONE (`backend/test/auth.e2e-spec.ts` V19: `Host: evil.example`; `backend/src/mail/mail.service.spec.ts` V19: link z `APP_ORIGIN`, token we fragmencie) |
-| V20 | MFA | e2e: bez kodu brak sesji; powtórzony kod → 401; admin bez MFA → 403 `MFA_REQUIRED` na `/admin/*` | P40 | T33, T35 | PLAN |
+| V20 | MFA | e2e: bez kodu brak sesji; powtórzony kod → 401; kod użyty w `enable` nie loguje; wyzwanie po zablokowaniu konta albo `--reset-mfa` → 401 (E2); admin bez MFA → 403 `MFA_REQUIRED` na pierwszej trasie admina (E3, reguła w `RolesGuard`) | P40 | T33, T35 | PLAN |
 | V21 | szyfrowanie sekretu MFA | unit: szyfrogram ≠ sekret, zmiana bajtu → błąd odszyfrowania (tag GCM) | - | T23 | PLAN |
 | V22 | reguły licytacji | unit + e2e: za niska, własna aukcja, już lider, po czasie, admin → 409/403 | P14 | T08 | PLAN |
 | V23 | anti-sniping | e2e: oferta 60 s przed końcem → `ends_at` = teraz + 2 min | - | MUC9 | PLAN |
@@ -101,6 +101,10 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | PLAN |
 | VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | PLAN |
 | VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | PLAN |
+| VE25 | step-up nie jest wyrocznią hasła (D6 p.9, M1) | e2e: 5 złych `currentPassword` przez `mfa/setup` → `locked_until` w bazie, wszystkie sesje unieważnione; zły kod w `enable`/`disable` liczony tak samo; 6. żądanie w minucie z jednego IP → 429 | P52 | T01, T33 | PLAN |
+| VE26 | licznik prób przy MFA (D6 p.10, M2) | e2e: hasło, 4 złe kody, ponowne hasło, 1 zły kod → blokada; udane `mfa/verify` zeruje licznik | P53 | T01, T35 | PLAN |
+| VE27 | `create-admin` i `--reset-mfa` (D6 p.11, M3) | e2e funkcji serwisu: istniejący e-mail → błąd bez zmiany roli; hasło spoza polityki → błąd; reset czyści sekrety i kody, unieważnia sesje, zapisuje `MFA_DISABLED` z `actor = cli` | - | T32 | PLAN |
+| VE28 | kody zapasowe (D6 p.4) | e2e: kod z małymi literami i bez myślników działa; ten sam kod drugi raz → 401; kod innego użytkownika → 401; `enable` po `disable` unieważnia stare kody | P40 | T35 | PLAN |
 | VX01 | konfiguracja fail closed (D19, D22, DX-2, ENG-36) | unit: `mailpit` + `production` → błąd; brak `NODE_ENV` → błąd; `sk_live_` odrzucony; dwa braki w jednym przebiegu; wartość nie pojawia się w wyjściu | - | T23 | PLAN (E0a: `mailpit`+`production`, brak `NODE_ENV`, wiele błędów naraz, brak wartości w wyjściu zrobione w `app-config.spec.ts`; `sk_live_` w E6) |
 | VX02 | init-env (D32, DX-1) | unit: drugie uruchomienie nie zmienia pliku; istniejąca wartość zachowana; wyjście bez wygenerowanych wartości; wartości przechodzą walidację; `.env` z prawami `0600` | - | T23 | ZROBIONE (`scripts/init-env.test.mjs`, `node --test`; test praw pliku pomijany na Windowsie, przechodzi w kontenerze Linux 2026-12-23) |
 | VX03 | seed-dev (D13, D32) | unit/e2e: odmowa przy `production` i bez `NODE_ENV`; bez admina błąd; słabe `SEED_DEMO_PASSWORD` błąd; idempotencja | - | T32 | PLAN |

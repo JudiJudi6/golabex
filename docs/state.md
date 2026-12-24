@@ -24,7 +24,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
-`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty).
+`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, plan E2 po przeglądzie, kodu MFA brak).
 E1 działa: rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja refresh z wykrywaniem reuse,
 wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail` (Mailpit lokalnie); frontend: klient API,
 `AuthProvider`, ekrany auth. Testy 2026-12-23: backend unit 29, e2e 64, frontend 26, lint i typecheck czyste.
@@ -36,16 +36,18 @@ Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partia
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| - | | | |
+| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10 | plan po `/office-hours` + `/plan-eng-review` (D6 p.8-13, rejestr M1-M4, zadania T1-T9 E2); kod nie istnieje | implementacja od T2 |
 
 ## Następny krok
 
-**E2 MFA (plan):** utwórz gałąź `feat/e2-mfa` od `feat/e1-auth` i uruchom `/plan-eng-review` na
-`docs/design/auth.md` (część MFA: TOTP, kody zapasowe, wyzwanie po haśle, `MfaGuard`, `create-admin`), razem z
-wierszem E2 w `14-plan-implementacji.md` i decyzjami D6, D3, D29. Wynik: poprawki planu w `docs/` po polsku,
-macierz testów, bez kodu. Do testów e2e: `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`
-(port 5433 na hoście, `DEV_DB_PORT` w `.env`; zwykłe `docker compose up` odtwarza postgresa bez tego portu).
-Przed E2 zapytaj użytkownika o `git push` (remote jeszcze nie ma, sekcja niżej).
+**E2 MFA (kod), zadanie T2:** na `feat/e2-mfa` napisz `backend/src/auth/mfa.crypto.ts` (czyste funkcje AES-256-GCM,
+HKDF, HMAC kodów, `node:crypto`) i `mfa.crypto.spec.ts` z testem V21 (`docs/design/auth.md` §4.9). Potem kolejno
+T3-T8 z sekcji „Implementation Tasks E2” na końcu `docs/design/auth.md` (T3: `LockoutService` z regresją VE04; T4:
+`setup`/`enable`/`disable` z `otplib` 13 i `qrcode`, wpis `pnpm audit` do `10`; T5: gałąź MFA logowania i
+`mfa/verify`; T6: 3 szablony maili; T7: `create-admin` z `--reset-mfa`; T8: ekrany). Wymuszenie MFA dla admina po
+stronie serwera to E3 (reguła w `RolesGuard`, D6 p.8), nie E2. Sprawdzenie: `pnpm --filter backend test`,
+`pnpm --filter backend test:e2e` (najpierw `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`,
+port 5433), lint, typecheck; po T8 `/review` + `/cso`. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 
@@ -81,7 +83,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
-| E2 MFA | - | |
+| E2 MFA | W TOKU (plan po przeglądzie) | 2026-12-24 |
 | E3 RBAC i konto | - | |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
@@ -94,6 +96,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | `/office-hours` + `/plan-eng-review` E2: wymuszenie MFA admina w `RolesGuard` (E3) zamiast `MfaGuard`, błędy step-up liczone do blokady, licznik zerowany po `mfa/verify`, `create-admin --reset-mfa`, e-maile o MFA, otplib 13 API (D6 p.8-13, P52-P53, VE25-VE28, SD32-SD34) |
 | 2026-12-23 | E1 zamknięty: `/document-release` (README: pierwsze konto i Mailpit, `06` stan tras auth, `08` VX14, `02` moduł `mail`); wszystkie testy zielone |
 | 2026-12-23 | E1 `/cso --diff` (statyczny, partial): brak potwierdzonych podatności; skanery nadal tylko w CI (E0b) |
 | 2026-12-23 | E1 `/review`: wylogowanie po wygaśnięciu access tokenu kończy sesję (klient odświeża i powtarza logout, VX14, P51); SD27 uzupełniony o kanał czasowy forgot/resend |

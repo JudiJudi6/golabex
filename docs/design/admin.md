@@ -5,8 +5,8 @@ Zagrożenia: T19, T32, T33; MUC10.
 
 ## 1. Zasady
 
-- Wszystkie trasy `/api/v1/admin/*`: `@Roles('ADMIN')` + `MfaGuard` na kontrolerze; `MfaGuard` czyta `sessions.mfa`
-  z bazy (ENG-29).
+- Wszystkie trasy `/api/v1/admin/*`: `@Roles('ADMIN')` na kontrolerze; `RolesGuard` dla roli `ADMIN` wymaga też
+  `sessions.mfa = true` z bazy, inaczej 403 `MFA_REQUIRED` (D6 p.8, ENG-29). Bez osobnego `MfaGuard`.
 - Każda akcja zmieniająca stan zapisuje zdarzenie `ADMIN_ACTION` z typem akcji, celem i uzasadnieniem.
 - Admin nie blokuje siebie ani innego admina (403 `FORBIDDEN`), nie nadaje roli `ADMIN` (D13).
 - Uzasadnienie (`reason`, 5-500 znaków) obowiązkowe przy blokadzie użytkownika, aukcji i odrzuceniu wniosku.
@@ -57,9 +57,9 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
 
 ## 4. Odzyskiwanie konta administratora (ENG-30)
 
-Utracony TOTP albo przejęte konto admina: polecenia SQL superusera na serwerze, opisane w
-`11-scenariusz-wdrozenia.md` (unieważnienie sesji, `status = 'BLOCKED'`, wyczyszczenie MFA), bez dodatkowego CLI.
-Wpis w `13` (brak samoobsługowego odzyskiwania).
+Utracony TOTP: `create-admin --reset-mfa --email <e-mail>` na serwerze (`design/auth.md` §4.10, D6 p.11; zastępuje
+ręczny SQL z ENG-30): czyści MFA, unieważnia sesje, zostawia zdarzenie i e-mail. Przejęte konto admina: dodatkowo
+`status = 'BLOCKED'` poleceniem SQL z `11-scenariusz-wdrozenia.md`. Wpis w `13` (brak samoobsługowego odzyskiwania).
 
 ## 5. Alerty
 

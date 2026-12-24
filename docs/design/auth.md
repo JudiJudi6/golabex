@@ -1,6 +1,6 @@
 # Design: uwierzytelnianie, sesje, MFA
 
-Status: E1 ZROBIONE na gałęzi `feat/e1-auth` (stan faktyczny i różnice wobec projektu: §9); E2 (MFA) PROJEKT. Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
+Status: E1 ZROBIONE na gałęzi `feat/e1-auth` (stan faktyczny i różnice wobec projektu: §9); E2 (MFA) PROJEKT po /plan-eng-review 2026-12-24 (§4.2-§4.10, rejestr M1-M4 i ustalenia A1-A5, Q1-Q3 na końcu pliku). Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
 D30. Zagrożenia: T01-T07, T31, T33, T35.
 
 ## 1. Stałe (`backend/src/auth/auth.constants.ts`)
@@ -98,25 +98,31 @@ i wysyła token `POST`em. To samo dla `/reset-password#token=…`.
    (1/h), zdarzenie `ACCOUNT_LOCKED` (`WARN`) → 401. Zapisy commitowane przed odpowiedzią (3.2).
 5. Status `BLOCKED` → 401 (ten sam komunikat). Status `PENDING_VERIFICATION` → 403 `EMAIL_NOT_VERIFIED`
    (tylko po poprawnym haśle, więc nie zdradza istnienia konta).
-6. Sukces: reset licznika i okna; jeśli hash ma stare parametry → rehash.
+6. Sukces: jeśli hash ma stare parametry → rehash. Konto bez MFA: reset licznika i okna. **Konto z MFA: licznik
+   bez zmian**, zeruje go dopiero udane `mfa/verify` (4.3 p.6, M2); inaczej znajomość hasła dawałaby nowe 5 prób
+   kodu co 15 min.
 7. MFA włączone → ciasteczko wyzwania, `200 { mfaRequired: true }`. Inaczej → sesja (4.4).
-8. Admin bez MFA → sesja z `mfa=false`; frontend kieruje na `/account/security?setup=required`; `/admin/*` zwraca
-   403 `MFA_REQUIRED`.
+8. Admin bez MFA → sesja z `mfa=false`; frontend (`/auth/me`: `role`, `mfaEnabled`) kieruje na
+   `/account/security?setup=required`. To tylko UX; serwer od E3 odrzuca trasę z `@Roles('ADMIN')` bez
+   `sessions.mfa = true` (403 `MFA_REQUIRED`, reguła w `RolesGuard`, D6 p.8).
 
 ### 4.3. Weryfikacja MFA
 1. Ciasteczko wyzwania zweryfikowane (`aud=golabex-mfa`). Wygasłe → 401 `UNAUTHENTICATED`.
-2. **`locked_until > now()` → 401** (blokada obejmuje też drugi krok, ENG-25).
-3. Kod 6 cyfr: odszyfrowanie sekretu, `otplib` z oknem ±1 krok; zapis kroku warunkowym `UPDATE` (3.1), 0 wierszy =
-   powtórzony kod.
+2. **`locked_until > now()` → 401** (blokada obejmuje też drugi krok, ENG-25). Użytkownik musi być `ACTIVE`
+   i mieć `mfa_enabled = true` (konto zablokowane albo MFA zresetowane w ciągu 5 min wyzwania → 401, A1).
+3. Kod 6 cyfr: odszyfrowanie sekretu, `otplib` 13 `verify({ secret, token, epochTolerance: 30 })` (±1 krok;
+   v13 nie ma `window`, wynik `{ valid, timeStep }`); zapis `timeStep` warunkowym `UPDATE` (3.1), 0 wierszy =
+   powtórzony kod. `afterTimeStep` z biblioteki nie jest używane: jedynym źródłem prawdy jest warunek w bazie (Q2).
 4. Albo kod zapasowy (`xxxxx-xxxxx-xxxxx-xxxxx`): `HMAC-SHA-256(klucz z MFA_ENCRYPTION_KEY, kod)` → warunkowe
-   zużycie z `user_id` (ENG-28) → zdarzenie `MFA_RECOVERY_CODE_USED`.
+   zużycie z `user_id` (ENG-28) → zdarzenie `MFA_RECOVERY_CODE_USED`, po commicie e-mail
+   `mfa-recovery-code-used` z liczbą pozostałych kodów (wykrycie przejęcia, P2 z /office-hours).
 5. Porażka liczona do tego samego licznika co hasło (blokada), zapis commitowany osobno.
-6. Sukces: usunięcie ciasteczka wyzwania, sesja z `mfa=true`. Ciasteczko wyzwania może być użyte kilka razy w ciągu
+6. Sukces: usunięcie ciasteczka wyzwania, reset licznika i okna (M2), sesja z `mfa=true`, w jednej transakcji. Ciasteczko wyzwania może być użyte kilka razy w ciągu
    5 min (akceptowane, `13`, ENG-29).
 
 ### 4.4. Utworzenie sesji
 `sessions` (user, `mfa`, IP, user-agent obcięty do 200 znaków, `expires_at`) + `refresh_tokens` (hash) →
-access JWT `{ sub, sid, mfa }` → ciasteczka → zdarzenie `LOGIN_SUCCESS`.
+access JWT `{ sub, sid }` (claim `mfa` usunięty w E2: nic go nie czytało, po `enable` był nieaktualny, Q3) → ciasteczka → zdarzenie `LOGIN_SUCCESS`.
 
 ### 4.5. Refresh
 1. Hash ciasteczka → `refresh_tokens` z sesją.
@@ -135,7 +141,7 @@ zostawała żywa (VX14, P51, /review 2026-12-23).
 ### 4.6. Guard na każdym żądaniu
 JWT (alg, iss, aud, exp) → `sessions` po `sid` (nieunieważniona, niewygasła, `user_id = sub`) → `users`
 (`ACTIVE`) → `request.user = { id, role, sessionId, mfa }`, gdzie `mfa` pochodzi z `sessions.mfa`, nie z claimu
-(`MfaGuard`, ENG-29).
+(ENG-29); od E3 czyta to reguła MFA w `RolesGuard` (D6 p.8).
 
 ### 4.7. Reset hasła
 `forgot-password`: zawsze 202; jeśli konto `ACTIVE` **albo `PENDING_VERIFICATION`** (ENG-11) → token `RESET_PASSWORD`
@@ -147,25 +153,53 @@ WHERE status = 'PENDING_VERIFICATION'`) → unieważnienie wszystkich sesji → 
 nadpisuje hasło atakującego.
 
 ### 4.8. MFA: konfiguracja (ENG-12)
+Wspólne dla trzech tras (M1): throttling 5/min/IP (`AUTH_THROTTLE_LIMITS.mfaSetup/mfaEnable/mfaDisable`); `locked_until >
+now()` → 401; złe `currentPassword` albo zły kod → 401 `INVALID_CREDENTIALS` i ten sam licznik co logowanie
+(`LockoutService`, reguły 3.1 i 3.2); blokada osiągnięta z tej ścieżki unieważnia **wszystkie** sesje (złodziej sesji
+traci ją od razu) i wysyła `account-locked`. Blokada z `/auth/login` sesji nie rusza (inaczej każdy znający e-mail
+wylogowywałby właściciela).
+
 - `setup { currentPassword }`: złe hasło → 401; `mfa_enabled = true` → 409 `MFA_ALREADY_ENABLED`; nowy sekret (20 B)
-  zaszyfrowany do `mfa_pending_secret_enc` (aktywny sekret nietknięty), zwraca
-  `otpauth://totp/GolabEx:<email>?secret=…&issuer=GolabEx`, QR jako data URL i sekret do ręcznego wpisania.
-- `enable { currentPassword, code }`: poprawny kod z sekretu oczekującego → przeniesienie do `mfa_secret_enc`,
-  `mfa_enabled = true`, 10 kodów zapasowych (pokazane raz), unieważnienie innych sesji, bieżąca sesja `mfa = true`.
-  Nieudane `enable` nie zmienia aktywnego sekretu.
-- `disable { currentPassword, code }`: zabronione dla `ADMIN`.
+  zaszyfrowany do `mfa_pending_secret_enc` (aktywny sekret nietknięty, poprzedni oczekujący nadpisany), zwraca
+  `otpauth://totp/GolabEx:<email>?secret=…&issuer=GolabEx`, QR jako data URL (`qrcode.toDataURL`) i sekret do ręcznego
+  wpisania.
+- `enable { currentPassword, code }`: `mfa_enabled = true` → 409 `MFA_ALREADY_ENABLED`; brak sekretu oczekującego →
+  409 `MFA_SETUP_REQUIRED`; poprawny kod z sekretu oczekującego → w jednej transakcji: przeniesienie do
+  `mfa_secret_enc`, `mfa_pending_secret_enc = null`, `mfa_last_step = timeStep` (kod z `enable` nie zaloguje drugi
+  raz, A2), usunięcie starych kodów zapasowych i 10 nowych (pokazane raz), `mfa_enabled = true`, unieważnienie innych
+  sesji, bieżąca sesja `mfa = true`, zdarzenie `MFA_ENABLED`; po commicie e-mail `mfa-enabled`. Nieudane `enable` nie
+  zmienia aktywnego sekretu.
+- `disable { currentPassword, code }`: rola `ADMIN` → 403 `FORBIDDEN`; `mfa_enabled = false` → 409 `MFA_NOT_ENABLED`;
+  kod TOTP albo zapasowy; w jednej transakcji: wyczyszczenie sekretów, `mfa_last_step` i kodów, `mfa_enabled = false`,
+  unieważnienie innych sesji, bieżąca sesja `mfa = false` (A4), zdarzenie `MFA_DISABLED`; po commicie e-mail
+  `mfa-disabled`.
 
 ### 4.9. Szyfrowanie sekretu TOTP
 `AES-256-GCM`, klucz 32 B z `MFA_ENCRYPTION_KEY` (base64), IV 12 B losowy, zapis `version(1) || iv(12) || tag(16) ||
 ciphertext` w `bytea`. Bajt wersji pozwala na rotację klucza. Klucz HMAC kodów zapasowych wyprowadzany z tego samego
 sekretu przez HKDF-SHA-256 z inną etykietą (`golabex-recovery-codes`), więc jeden sekret w `.env` nie służy do dwóch
-celów bezpośrednio.
+celów bezpośrednio. Implementacja: czyste funkcje w `backend/src/auth/mfa.crypto.ts` (`encryptSecret`,
+`decryptSecret`, `recoveryCodeHash`, `generateRecoveryCodes`), tylko `node:crypto`. Kody zapasowe: 20 znaków z alfabetu
+base32 (100 bitów), zapis `xxxxx-xxxxx-xxxxx-xxxxx`, przed HMAC normalizacja (małe litery, bez myślników i spacji),
+zużycie jednym `updateMany` z `user_id`, `code_hash` i `used_at IS NULL` (3.1). Błąd odszyfrowania (np. zmieniony
+`MFA_ENCRYPTION_KEY`) → 500 bez sesji i log błędu; odzyskanie przez `--reset-mfa` (4.10). Model chroni przed
+**odczytem** bazy; kto ma zapis, może ustawić `mfa_enabled = false` (`13`, SD33).
+
+### 4.10. CLI `create-admin` (D13, M3)
+`docker compose exec backend node dist/cli/create-admin.js --email <e-mail>`: hasło wyłącznie ze stdin (nie z
+argumentu, bo argumenty zostają w historii powłoki i w `ps`), polityka haseł jak przy rejestracji, Argon2id; konto
+`ACTIVE`, `email_verified_at = now()`, rola `ADMIN`, bez MFA (konfiguracja po pierwszym logowaniu, D6); istniejący e-mail
+→ kod wyjścia 1 bez żadnej zmiany (rola nie jest nadawana istniejącemu kontu); zdarzenie `ADMIN_CREATED` (`HIGH`).
+`--reset-mfa --email <e-mail>`: w jednej transakcji czyści sekrety, `mfa_last_step` i kody, `mfa_enabled = false`,
+unieważnia wszystkie sesje, zdarzenie `MFA_DISABLED` (`WARN`, `details.actor = 'cli'`); po commicie e-mail
+`mfa-disabled`. Zastępuje ręczny SQL z ENG-30 (`design/admin.md` §4). Okno pierwszej konfiguracji (kto pierwszy
+zaloguje się hasłem admina, ten podpina swój TOTP) to SD32 w `13`.
 
 ## 5. Zdarzenia bezpieczeństwa
 
 `REGISTER`, `EMAIL_VERIFIED`, `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `ACCOUNT_LOCKED`, `LOGOUT`,
 `REFRESH_TOKEN_REUSE` (HIGH), `REFRESH_TOKEN_REUSE_UNCONFIRMED` (WARN), `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET`,
-`PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`, `MFA_FAILED`, `MFA_RECOVERY_CODE_USED`, `ORIGIN_REJECTED`
+`PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`, `MFA_FAILED`, `MFA_RECOVERY_CODE_USED`, `ADMIN_CREATED` (HIGH, E2), `ORIGIN_REJECTED`
 (agregowane), `ACCESS_DENIED` (403 i zły podpis JWT, nie brak/wygaśnięcie tokenu; zły podpis agregowany per IP
 jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz), `LOGIN_FAILED` (agregowane per IP).
 
@@ -196,7 +230,11 @@ e2e przesyłający ciasteczka `Secure` jawnie w nagłówku `Cookie` (agent super
 - **E1**: rejestracja, `verify-email`, `resend-verification`, logowanie bez gałęzi MFA (przed E2 `mfa_enabled` nie może
   być `true`, a konta admina nie istnieją, bo `create-admin` powstaje w E2), refresh, logout, `forgot-password`,
   `reset-password`, `GET /auth/me`, guard 4.6, zdarzenia z §5 poza `MFA_*`.
-- **E2**: kroki 4.2 p.7-8 (wyzwanie MFA, admin bez MFA), 4.3, 4.8, 4.9, `MfaGuard`, `create-admin`.
+- **E2**: kroki 4.2 p.6-8 (licznik przy MFA, wyzwanie MFA, admin bez MFA), 4.3, 4.8, 4.9, 4.10, `LockoutService`,
+  e-maile `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used` (3/h na odbiorcę), ekrany `/login/mfa`
+  i `/account/security`. Bez `MfaGuard` (D6 p.8).
+- **E3** (dopisane w przeglądzie E2): reguła MFA w `RolesGuard` i druga połowa V20 (admin bez MFA → 403 na pierwszej
+  trasie admina).
 - **E3**: `POST /account/password` (druga połowa V10), blokada przez admina (endpoint do V08).
 - W E1 V08 sprawdzamy, ustawiając `status = 'BLOCKED'` bezpośrednio w bazie testowej (guard 4.6 czyta status przy
   każdym żądaniu); V10 w E1 obejmuje tylko reset hasła.
@@ -629,17 +667,340 @@ Brak.
 - Parallelization: 2 lanes, 2 parallel / 3 sequential
 - Lake Score: 6/6 = odpowiedzi z wyborem opcji 10/10 / odpowiedzi z oceną kompletności
 
+## Przegląd /plan-eng-review E2 (2026-12-24)
+
+Cel przeglądu (stały): części MFA tego pliku (§1-§8), wiersz E2 w `14-plan-implementacji.md`, decyzje D3, D6, D29, D30,
+wiersze `/account/mfa/*` i `/auth/mfa/verify` w `06-rest-api.md`, wiersze V20, V21, VE03, VE04, VE12 w
+`12-weryfikacja.md` i kod E1 na `feat/e2-mfa` (HEAD ce03f0e). Wejście z /office-hours (zatwierdzone):
+`~/.gstack/projects/GolabEx/lukas-feat-e2-mfa-design-20261224-122655.md`. Założenia P1-P4 (odpowiedź D6 w /office-hours)
+i podejście A (D7): wymuszenie MFA dla admina to reguła `RolesGuard` w E3, nie osobny `MfaGuard` w E2.
+
+### Zakres E2 (Scope Challenge B)
+
+feature answers: brak proponowanych cięć funkcji; structure: A Original arrangement (odpowiedź D9, 2026-12-24);
+accepted scope: wiersz E2 z `14` z poprawką D7 (bez `MfaGuard`), układ: `backend/src/auth/` (`mfa.crypto.ts` czyste
+funkcje, `mfa.service.ts`, `mfa.controller.ts` dla `/account/mfa/*`, `mfa/verify` w `auth.controller.ts`, DTO
+w `auth.dto.ts`), `backend/src/cli/create-admin.ts`, 3 szablony w `backend/src/mail/` (P2), frontend `/login/mfa`
+i `/account/security`; pending remedies: M1, M2, M3, M4.
+
+### Decision ledger E2
+
+### M1: błędne hasło i kod na trasach step-up a blokada konta
+Finding: S1, P1, pewność 8/10, `docs/design/auth.md:150` („`setup { currentPassword }`: złe hasło → 401”), recenzent: Claude (plan-eng-review).
+Plan baseline: oryginalna propozycja: `setup`/`enable`/`disable` sprawdzają `currentPassword` (i kod), błąd → 401; brak reguły licznika.
+Runtime evidence: kod nie istnieje; blokada konta działa tylko w `/auth/login` (`backend/src/auth/auth.service.ts`).
+Comparison grid:
+
+| Wybór | Obecnie | A | B |
+|---|---|---|---|
+| M1 licznik blokady na step-up | brak, pending | złe hasło i zły kod liczone do `failed_login_count`, zapis commitowany osobno (3.2), przy 5 → `locked_until` i wylogowanie wszystkich sesji | tylko limit per IP |
+| limit per IP tras `/account/mfa/*` | brak | 5/min/IP (wspólne dla A i B) | 5/min/IP |
+| M2, M3, M4 | pending | pending | pending |
+
+Question D10:
+D10 — Czy błędne hasło i kod na trasach MFA liczą się do blokady konta? Złodziej sesji może zgadywać hasło przez `setup`.
+Header: Step-up
+Options:
+A) Licz do blokady (recommended)
+Złe `currentPassword` i zły kod w setup/enable/disable podnoszą ten sam licznik co logowanie; przy 5 w 15 min konto blokowane, sesje unieważnione, e-mail do właściciela. Do tego 5/min/IP. Test e2e: 5 złych haseł przez setup → `locked_until`.
+B) Tylko limit per IP
+5/min/IP bez licznika konta. Prostsze, ale złodziej sesji z wieloma IP zgaduje hasło bez końca.
+
+State: approved
+Actual answer: A) Licz do blokady (odpowiedź D10, 2026-12-24)
+Accepted scope: złe `currentPassword` i zły kod w `setup`/`enable`/`disable` podnoszą `failed_login_count` (reguła 3.1), zapis commitowany osobno (3.2); przy 5 w 15 min `locked_until`, unieważnienie wszystkich sesji, e-mail `account-locked`; limit 5/min/IP na każdej trasie `/account/mfa/*`; test e2e VE25.
+History: -
+
+### M2: reset licznika prób po haśle, przed drugim składnikiem
+Finding: S2, P1, pewność 9/10, `docs/design/auth.md:101` („6. Sukces: reset licznika i okna”) przed `:102` („7. MFA włączone → ciasteczko wyzwania”), recenzent: Claude (plan-eng-review).
+Plan baseline: oryginalna propozycja: poprawne hasło zeruje licznik, potem wyzwanie MFA.
+Runtime evidence: E1 zeruje licznik po haśle (`auth.service.ts`, gałąź sukcesu); gałęzi MFA jeszcze nie ma.
+Comparison grid:
+
+| Wybór | Obecnie | A | B |
+|---|---|---|---|
+| M2 moment zerowania licznika dla konta z MFA | po haśle | dopiero po udanym `mfa/verify` | po haśle (dług w `13`) |
+| konto bez MFA | po haśle | po haśle (bez zmian) | po haśle |
+| M1, M3, M4 | pending | pending | pending |
+
+Question D11:
+D11 — Kiedy zerować licznik prób dla konta z MFA? Teraz napastnik znający hasło zeruje licznik i dostaje nowe 5 prób kodu co 15 min.
+Header: Licznik MFA
+Options:
+A) Zeruj po mfa/verify (recommended)
+Dla konta z MFA licznik zeruje dopiero udane `mfa/verify`; poprawne hasło go nie rusza. Test e2e: hasło, 4 złe kody, hasło, 1 zły kod → blokada.
+B) Zostaw, opisz jako dług
+Bez zmian; ~480 prób kodu na dobę, przy 3 ważnych kodach w oknie ±1 to ~0,14% szans na dobę. Wpis SD w `13`.
+
+State: approved
+Actual answer: A) Zeruj po mfa/verify (odpowiedź D11, 2026-12-24)
+Accepted scope: dla konta z `mfa_enabled` poprawne hasło nie zeruje licznika; zeruje go udane `mfa/verify` (w tej samej transakcji co sesja); konto bez MFA bez zmian; test e2e VE26.
+History: -
+
+### M3: odzyskanie MFA admina po utracie telefonu i kodów
+Finding: S3, P2, pewność 8/10, `docs/design/auth.md:156` („`disable { currentPassword, code }`: zabronione dla `ADMIN`”), recenzent: Claude (plan-eng-review).
+Plan baseline: oryginalna propozycja: admin nie wyłącza MFA; ścieżka odzyskania nieopisana.
+Runtime evidence: brak `create-admin` i brak kodu MFA.
+Comparison grid:
+
+| Wybór | Obecnie | A | B |
+|---|---|---|---|
+| M3 odzyskanie MFA admina | brak | `create-admin --reset-mfa <email>` (tylko z dostępem do kontenera): czyści sekret i kody, `mfa_enabled = false`, unieważnia sesje, zdarzenie `MFA_DISABLED` (WARN, aktor CLI), e-mail do właściciela | brak ścieżki; ręczna zmiana w bazie opisana w `13` i runbooku |
+| M1, M2, M4 | pending | pending | pending |
+
+Question D12:
+D12 — Jak admin odzyskuje dostęp po utracie telefonu i kodów zapasowych?
+Header: Reset MFA
+Options:
+A) Tryb --reset-mfa w CLI (recommended)
+Operator z dostępem do kontenera (ma już `.env`, więc nie zyskuje nowych uprawnień) czyści MFA admina; zdarzenie i e-mail. Test e2e funkcji serwisu wywoływanej przez CLI.
+B) Brak, ręcznie w bazie
+Zero kodu; operator pisze SQL ręcznie, bez zdarzenia i maila. Opis w `13` i runbooku.
+
+State: approved
+Actual answer: A) Tryb --reset-mfa w CLI (odpowiedź D12, 2026-12-24)
+Accepted scope: `create-admin --reset-mfa <email>`: czyści `mfa_secret_enc`, `mfa_pending_secret_enc`, `mfa_last_step`, kody zapasowe, `mfa_enabled = false`, unieważnia sesje, zdarzenie `MFA_DISABLED` (WARN, `actor = cli`), e-mail `mfa-disabled`; jedna transakcja; test e2e funkcji serwisu VE27.
+History: -
+
+### M4: `qrcode` 1.5 ciągnie `yargs@15` do zależności runtime
+Finding: S4, P3, pewność 9/10, `docs/10-komponenty-i-cve.md:52` („`qrcode` | 1.5.x | QR do konfiguracji MFA”); `qrcode@1.5.4/package.json` dependencies: `dijkstrajs`, `pngjs`, `yargs` [measured: jsdelivr], recenzent: Claude (plan-eng-review).
+Plan baseline: oryginalna propozycja: `qrcode` 1.5.x w backendzie, QR jako data URL.
+Runtime evidence: zależności nie ma jeszcze w `backend/package.json`.
+Comparison grid:
+
+| Wybór | Obecnie | A | B |
+|---|---|---|---|
+| M4 generowanie QR | `qrcode` w backendzie (plan) | `qrcode` w backendzie, `yargs`/`pngjs`/`dijkstrajs` wpisane do `10` z analizą CVE (`yargs` używany tylko przez bin, nie przez `toDataURL`) | bez QR: tylko `otpauthUri` i sekret do ręcznego wpisania; `qrcode` usunięty z `10` i `06` |
+| M1, M2, M3 | pending | pending | pending |
+
+Question D13:
+D13 — Zostawić `qrcode` (z `yargs` w drzewie), czy zrezygnować z QR?
+Header: QR
+Options:
+A) Zostaw qrcode (recommended)
+QR jak w planie; 3 tranzytywne zależności wpisane do `10` z wynikiem `pnpm audit`. Skanowanie telefonem działa od razu.
+B) Bez QR
+Brak zależności; użytkownik przepisuje 32-znakowy sekret ręcznie. Gorsze UX i trudniejszy pokaz.
+
+State: approved
+Actual answer: A) Zostaw qrcode (odpowiedź D13, 2026-12-24)
+Accepted scope: `qrcode` 1.5.x w backendzie, `toDataURL`; `dijkstrajs`, `pngjs`, `yargs` wpisane do `10` z wynikiem `pnpm audit` przy dodaniu zależności.
+History: -
+
+Approval readiness: PASS (M1 ← D10, M2 ← D11, M3 ← D12, M4 ← D13; wszystkie odpowiedzi 2026-12-24).
+
+Ustalenia A1-A5, Q1-Q3 poniżej rozstrzygnięte auto-decyzją: opcja rekomendowana (preferencja użytkownika z 2026-12-24:
+„nic mi sie nie pytaj, chyba ze cos jest naprawde wazne albo krytyczne”), zapisane w planie powyżej.
+
+### Reality rows E2
+
+| Założenie | Twierdzenie | Dowód | Werdykt |
+|---|---|---|---|
+| schemat ma pola MFA | bez migracji | `backend/prisma/schema.prisma:133-136`, `:162`, `:205-214` | prawda |
+| klucz MFA walidowany przy starcie | fail closed | `backend/src/config/app-config.ts:64-67` | prawda |
+| CSP pozwala QR jako data URL | `img-src data:` | `frontend/proxy.ts:13` | prawda |
+| `/auth/me` zwraca stan MFA | `mfaEnabled`, `mfaSession` | `docs/06-rest-api.md:84` | prawda (kontrakt), kod E1 |
+| rola aplikacji może kasować kody | `DELETE` na tabelach | `backend/prisma/migrations/20261223000100_grants/migration.sql:11` | prawda |
+| otplib 13: `epochTolerance`, `timeStep` | async `verify` | `@otplib/totp@13.4.0/dist/index.d.ts` (jsdelivr) | prawda |
+| brak tras `/admin/*` w E2 | `RolesGuard` w E3 | `docs/14-plan-implementacji.md:24`, `backend/src/app.module.ts:37-39` | prawda |
+
+REALITY: premise-table pass 7 założeń, unverified=0 `docs/design/auth.md` (tabela wyżej)
+REALITY: already-done pass brak remote; `git log -- backend/src/auth` bez commitów MFA po ce03f0e `backend/src/auth/auth.service.ts:273`
+REALITY: surface-check pass trasy z `06-rest-api.md:79,95-97`, CLI `create-admin` nowe (brak w `package.json`), API otplib sprawdzone w d.ts `docs/10-komponenty-i-cve.md:51`
+REALITY: binding-decisions pass D6 p.1-7 zachowane, p.8-13 dopisane przed kodem `docs/decisions.md` (D6)
+REALITY: numbers pass ~480 prób/dobę [estimated: 5 na 15 min × 96]; ~20 plików [estimated] `docs/design/auth.md:101`
+REALITY: deferred-asks pass brak powiązanego zgłoszenia; reguła MFA dla admina świadomie w E3 `docs/14-plan-implementacji.md:24`
+REALITY: pr-count pass jeden commit na krok, jedna gałąź `feat/e2-mfa` (brak `.gstack/ship-policy.json`) `CLAUDE.md` §7
+
+### 1. Architektura
+
+- [P2] (confidence: 8/10) `docs/design/auth.md` §4.3 (przed przeglądem: „1. Ciasteczko wyzwania zweryfikowane … 2. `locked_until > now()` → 401”) — A1: `mfa/verify` nie sprawdzał statusu konta ani `mfa_enabled`; konto zablokowane albo z zresetowanym MFA w ciągu 5 min wyzwania dostałoby sesję. Dopisane do §4.3 p.2.
+- [P2] (confidence: 8/10) §4.8 (przed: „poprawny kod z sekretu oczekującego → przeniesienie do `mfa_secret_enc`”) — A2: `enable` nie zapisywał `mfa_last_step`, więc ten sam kod logował w oknie ±1; stare kody zapasowe zostawały po ponownym włączeniu. Dopisane.
+- [P2] (confidence: 9/10) `docs/04-rbac.md:55`, `docs/design/admin.md:8`, `docs/14-plan-implementacji.md:23`, §4.6, §8 — A3: odwołania do `MfaGuard` sprzeczne z D7. Poprawione na regułę w `RolesGuard` (D6 p.8).
+- [P3] (confidence: 7/10) §4.8 (przed: „`disable { currentPassword, code }`: zabronione dla `ADMIN`.”) — A4: `disable` nie unieważniał innych sesji (niespójne z `enable` i resetem hasła). Dopisane.
+- [P3] (confidence: 8/10) `docs/06-rest-api.md:95-97` — A5: brak kodów błędów dla `disable` przy wyłączonym MFA i `enable` bez `setup`. Dodane `MFA_NOT_ENABLED`, `MFA_SETUP_REQUIRED`; admin przy `disable` → 403 `FORBIDDEN`.
+
+Dispositions: A1-A5 accepted (auto-decyzja: rekomendowana).
+
+### 2. Jakość kodu
+
+- [P2] (confidence: 8/10) `backend/src/auth/auth.service.ts:273` („`private async registerFailedLogin(user: LoginCandidate, context: RequestContext)`”) — Q1: licznik blokady potrzebny w 5 miejscach (login istniejący; `mfa/verify`, `setup`, `enable`, `disable` proponowane w §4.3 i §4.8). Wyciągnięcie do `backend/src/auth/lockout.service.ts` (`registerFailure` zwraca `locked`, `isLocked`, `reset(tx, userId)`); decyzja o unieważnieniu sesji zostaje u wywołującego (step-up tak, login nie). Linie: ~-30 w `auth.service.ts`, ~+45 w nowym pliku [estimated]; zysk to jedna reguła 3.1/3.2 zamiast trzech kopii. Ryzyko wspólnej awarii: błąd w liczniku psuje blokadę wszędzie, dlatego VE04, VE25, VE26 testują każdą ścieżkę.
+- [P3] (confidence: 9/10) `@otplib/totp@13.4.0` `TOTPVerifyOptions` („`readonly epochTolerance?: number | [number, number]`”) — Q2: plan zakładał API v12 („okno ±1”). W v13 `verify` jest async, `epochTolerance: 30`, wynik ma `timeStep`. `afterTimeStep` nieużywane: warunkowy `UPDATE` w bazie jest jedynym źródłem prawdy. Poprawione w §4.3.
+- [P3] (confidence: 7/10) `backend/src/auth/sessions.service.ts:13` („`export type AccessClaims = { sub: string; sid: string; mfa: boolean };`”) — Q3: claim `mfa` nikt nie czyta (`jwt-auth.guard.ts:55` bierze `session.mfa`), a po `enable` jest nieaktualny do refresh. Usunięcie claimu w E2 (§4.4).
+
+Dispositions: Q1-Q3 accepted (auto-decyzja: rekomendowana).
+
+### 3. Testy
+
+Framework: Jest (unit z `--experimental-vm-modules`) + supertest na `golabex_test` (CLAUDE.md §6), frontend Jest dla `frontend/lib`.
+
+```
+ŚCIEŻKI KODU                                              PRZEPŁYWY UŻYTKOWNIKA
+[+] auth/mfa.crypto.ts                                    [+] Konfiguracja MFA (/account/security)
+  ├── encrypt/decrypt                                       ├── [GAP] [→E2E] setup → skan QR → enable → kody raz
+  │   ├── [GAP] szyfrogram ≠ sekret, IV losowy (V21)        ├── [GAP]        złe hasło / zły kod → komunikat ogólny
+  │   └── [GAP] zmiana bajtu → błąd tagu GCM (V21)          └── [GAP]        ponowny setup nadpisuje oczekujący
+  ├── recoveryCodeHash: [GAP] normalizacja (VE28)         [+] Logowanie z MFA (/login → /login/mfa)
+  └── generateRecoveryCodes: [GAP] 10 unikalnych, format    ├── [GAP] [→E2E] hasło → kod → sesja mfa=true (V20)
+[+] auth/mfa.service.ts                                     ├── [GAP] [→E2E] kod zapasowy → sesja + e-mail (VE28)
+  ├── setup: [GAP] 400/401/409, oczekujący (VE12)           ├── [GAP]        wyzwanie wygasłe → /login (UNAUTHENTICATED)
+  ├── enable: [GAP] 409 x2, last_step, stare kody (A2)      └── [GAP]        podwójne kliknięcie → drugi 401 (powtórka)
+  ├── disable: [GAP] 403 admin, 409, sesje (A4, A5)       [+] Admin bez MFA
+  ├── verify: [GAP] TOTP, zapasowy, powtórka (V20, VE03)    └── [GAP] [→E2E] /me → przekierowanie na setup (UI, VX)
+  │   ├── [GAP] blokada / status / mfa_enabled (VE04, A1)  [+] create-admin (CLI)
+  │   └── [GAP] reset licznika po sukcesie (VE26)           ├── [GAP] istniejący e-mail → kod 1, bez zmian (VE27)
+  └── step-up: [GAP] licznik + wylogowanie (VE25)           └── [GAP] --reset-mfa → sesje, zdarzenie (VE27)
+[+] auth/lockout.service.ts
+  └── [★★★ TESTED] login: VE04 (backend/test/auth.e2e-spec.ts) — po wyciągnięciu musi pozostać zielony
+[+] auth.service.ts login (gałąź MFA)
+  ├── [GAP] mfaRequired=true + ciasteczko wyzwania, bez sesji (V20)
+  └── [GAP] licznik bez zmian dla konta z MFA (VE26)
+
+COVERAGE: 1/24 ścieżek z testem (4%) | kod: 1/16 | przepływy: 0/8 (plan przed kodem)
+QUALITY: ★★★:1 | GAPS: 23 (6 E2E)
+```
+
+Legend: ★★★ zachowanie + brzegi + błędy | ★★ szczęśliwa ścieżka | ★ smoke; [→E2E] test integracyjny.
+
+Wymagane testy (zatwierdzone razem z zachowaniem):
+- `backend/src/auth/mfa.crypto.spec.ts` (unit): V21, normalizacja kodów, 10 unikalnych kodów w formacie.
+  Value: protects=sekret TOTP nieczytelny i nienaruszalny w bazie; fails_when=stały IV, brak tagu albo zła normalizacja; why_new=brak kodu MFA; seam=none; no_claim=zarządzanie kluczem
+- `backend/test/mfa.e2e-spec.ts` (e2e): V20 (część E2), VE03 (równoległy kod TOTP i zapasowy → jeden sukces), VE04 (MFA przy blokadzie), VE12, VE25, VE26, VE27, VE28, A1, A2, A4, A5.
+  Value: protects=drugi składnik i blokada konta na prawdziwym Postgresie; fails_when=odczyt-zapis zamiast warunkowego UPDATE albo zerowanie licznika po haśle; why_new=auth.e2e-spec nie zna MFA; seam=none; no_claim=aplikacja uwierzytelniająca w telefonie (kod liczony w teście tym samym otplib)
+- Regresja (CRITICAL): po wyciągnięciu `LockoutService` istniejące VE04 i V12/V13 w `backend/test/auth.e2e-spec.ts` bez zmian w asercjach; blokada z `/auth/login` nie unieważnia sesji (nowa asercja w VE04).
+- `frontend/lib`: przekierowanie admina bez MFA i obsługa `mfaRequired` w kliencie API (test w `frontend/lib/*.test.ts`, VX15).
+Tests to retire: brak.
+
+### 4. Wydajność
+
+No issues found. Kody zapasowe: jedno `updateMany` z indeksem `mfa_recovery_codes(user_id)` (≤ 10 wierszy na użytkownika);
+TOTP i AES-GCM to mikrosekundy; Argon2 na trasach step-up idzie przez istniejący semafor (3.4) i limit 5/min/IP; QR
+generowany raz na `setup`.
+
+### Outside voice
+
+Outside voice unavailable: codex CLI nie jest zainstalowany; zastępczy subagent Plan nie został uruchomiony, bo
+subagenty tylko na wyraźną prośbę użytkownika. Brak pokrycia, nie czysty wynik. (OUTSIDE_VOICE_UNAVAILABLE)
+
+### NOT in scope (E2)
+
+- Reguła MFA w `RolesGuard` i 403 dla admina bez MFA: E3 (D6 p.8, brak tras admina w E2).
+- WebAuthn/passkeys: kierunek w `13` (D6 odrzucone).
+- Regeneracja kodów zapasowych bez wyłączania MFA: brak endpointu w `06`; użytkownik wyłącza i włącza MFA ponownie (admin: `--reset-mfa`).
+- `password_changed_at` dla wyzwania MFA: SD34.
+
+### What already exists
+
+- Warunkowe zużycie jednorazowych sekretów (3.1), zapisy ścieżki odrzucenia commitowane osobno (3.2), `AfterCommit`
+  (3.5), semafor Argon2 (`passwords.service.ts`), agregacja zdarzeń (R2), limity maili na odbiorcę
+  (`mail.constants.ts`), guard czytający `sessions.mfa` (`jwt-auth.guard.ts:55`), walidacja `MFA_ENCRYPTION_KEY`
+  (`app-config.ts:64`), rejestr błędów (`common/errors/error-codes.ts`). Wszystko używane ponownie; nowe tylko
+  `mfa.crypto.ts`, `mfa.service.ts`, `mfa.controller.ts`, `lockout.service.ts` (wyciągnięty z `auth.service.ts`),
+  `cli/create-admin.ts`, 3 szablony maili, 2 ekrany.
+
+### Przepływ logowania z MFA (diagram)
+
+```
+POST /auth/login ──► hasło ok? ──nie──► licznik++ (3.2) ──► 401
+                        │ tak
+                        ├── mfa_enabled = false ──► reset licznika ──► sesja mfa=false ──► 200 {mfaRequired:false}
+                        └── mfa_enabled = true  ──► licznik BEZ zmian ──► __Host-gx_mfa (5 min) ──► 200 {mfaRequired:true}
+POST /auth/mfa/verify ──► wyzwanie ważne? ──nie──► 401 UNAUTHENTICATED
+                        ├── locked / nie ACTIVE / mfa wyłączone ──► 401
+                        ├── TOTP: verify(epochTolerance 30) ─► UPDATE last_step < timeStep ─0 wierszy─► 401 (powtórka)
+                        ├── zapasowy: updateMany(user_id, hash, used_at null) ─0─► 401
+                        ├── błąd ──► licznik++ (3.2), przy 5 locked_until ──► 401
+                        └── sukces ──► [tx] reset licznika + sesja mfa=true + zdarzenie ──► usunięcie wyzwania
+```
+
+### Tryby awarii
+
+| Ścieżka | Realistyczna awaria | Test / obsługa | Widoczne dla użytkownika |
+|---|---|---|---|
+| `mfa/verify` | zmieniony `MFA_ENCRYPTION_KEY` → błąd tagu GCM dla wszystkich kont z MFA | V21 (unit), 500 bez sesji, log błędu, README; `--reset-mfa` | tak, błąd ogólny z `requestId` |
+| `mfa/verify` | zegar serwera przesunięty > 30 s → każdy kod odrzucony | brak testu; wiersz w README (NTP w Dockerze) | tak, `INVALID_CREDENTIALS` |
+| `enable` | dwa `setup` z dwóch kart → kod z pierwszego QR nie pasuje | VE12 (nadpisanie oczekującego) | tak, 401 i ponowny skan |
+| e-mail MFA | Mailpit/Resend nie działa | istniejące `EMAIL_FAILED` (mail.service.spec) | nie (operacja się udaje, zdarzenie w dzienniku) |
+| step-up | złodziej sesji celowo blokuje konto | VE25; e-mail `account-locked` | tak, właściciel dostaje e-mail |
+| `create-admin` | literówka w e-mailu / istniejące konto | VE27, kod wyjścia 1 | tak, komunikat CLI |
+
+Critical gaps: 0 (każda ścieżka ma test albo widoczny błąd).
+
+### Równoległość
+
+Sequential implementation, no parallelization opportunity (jeden moduł `auth/`, frontend zależy od kontraktu API).
+
+## Implementation Tasks E2
+
+- [ ] **T1 (P1, human: ~3 h / CC: ~10 min)** — docs — poprawki planu (ten przegląd): D6 p.8-13, §4.2-§4.10, `04`, `06`, `09`, `10`, `12`, `13`, `14`, `admin.md`
+  - Surfaced by: Scope Challenge, A3
+  - Files: `docs/` (zrobione w tym przeglądzie)
+  - Verify: rozjazd docs ↔ kod = 0 przy `/review`
+- [ ] **T2 (P1, human: ~3 h / CC: ~10 min)** — auth — `mfa.crypto.ts` + V21
+  - Surfaced by: Code quality (układ D9), §4.9
+  - Files: `backend/src/auth/mfa.crypto.ts`, `backend/src/auth/mfa.crypto.spec.ts`
+  - Verify: `pnpm --filter backend test`
+- [ ] **T3 (P1, human: ~2 h / CC: ~10 min)** — auth — `LockoutService` wyciągnięty z `auth.service.ts`, regresja VE04
+  - Surfaced by: Code quality Q1
+  - Files: `backend/src/auth/lockout.service.ts`, `backend/src/auth/auth.service.ts`, `backend/src/auth/auth.module.ts`
+  - Verify: `pnpm --filter backend test:e2e` (VE04, V12, V13 zielone bez zmian asercji)
+- [ ] **T4 (P1, human: ~1 d / CC: ~25 min)** — auth — `setup`/`enable`/`disable` z licznikiem i sesjami (M1, A2, A4, A5) + `otplib`, `qrcode`
+  - Surfaced by: M1, A2, A4, A5, Q2, M4
+  - Files: `backend/src/auth/mfa.service.ts`, `mfa.controller.ts`, `auth.dto.ts`, `auth.constants.ts`, `common/errors/error-codes.ts`, `backend/package.json`
+  - Verify: e2e VE12, VE25, VE28; `pnpm audit` wpisany do `10`
+- [ ] **T5 (P1, human: ~1 d / CC: ~20 min)** — auth — gałąź MFA logowania i `mfa/verify` (M2, A1, Q3)
+  - Surfaced by: M2, A1, Q3
+  - Files: `backend/src/auth/auth.service.ts`, `auth.controller.ts`, `auth.cookies.ts`, `sessions.service.ts`, `mfa.service.ts`
+  - Verify: e2e V20 (część E2), VE03, VE04 (MFA), VE26
+- [ ] **T6 (P2, human: ~2 h / CC: ~10 min)** — mail — szablony `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used`, limit 3/h
+  - Surfaced by: P2 z /office-hours
+  - Files: `backend/src/mail/mail.templates.ts`, `mail.constants.ts`, `mail.service.spec.ts`
+  - Verify: `pnpm --filter backend test`
+- [ ] **T7 (P1, human: ~3 h / CC: ~15 min)** — cli — `create-admin` i `--reset-mfa` (M3), zdarzenie `ADMIN_CREATED`
+  - Surfaced by: M3, §4.10
+  - Files: `backend/src/cli/create-admin.ts`, `backend/src/security-events/`, `README.md`
+  - Verify: e2e VE27; ręcznie `docker compose exec backend node dist/cli/create-admin.js`
+- [ ] **T8 (P1, human: ~1 d / CC: ~30 min)** — frontend — `/login/mfa`, `/account/security` (setup, enable, kody raz, disable), przekierowanie admina
+  - Surfaced by: Testy (przepływy), `design/ui.md` §6
+  - Files: `frontend/app/login/mfa/`, `frontend/app/account/security/`, `frontend/lib/`
+  - Verify: `pnpm --filter frontend test` (VX15), `/qa` na 375 i 1280 px
+- [ ] **T9 (P2, human: ~2 h / CC: ~10 min)** — docs — zamknięcie: `08`, `fragmenty-kodu.md`, `scenariusz-obrony.md` (trzy pokazy), `state.md`
+  - Surfaced by: Definition of Done
+  - Files: `docs/`
+  - Verify: `/document-release`
+
+### Nierozstrzygnięte decyzje E2
+
+Brak.
+
+### Podsumowanie przeglądu E2
+
+- Step 0: Scope Challenge — scope accepted as-is (struktura: Original arrangement, D9)
+- Reality rows: 7/7 applicable rows emitted, 0 unverified premises
+- Architecture Review: 5 issues found
+- Code Quality Review: 3 issues found
+- Test Review: diagram produced, 23 gaps identified (plan przed kodem; wszystkie przypisane do T2-T8)
+- Performance Review: 0 issues found
+- NOT in scope: written
+- What already exists: written
+- TODOS.md updates: 0 items proposed to user (brak `TODOS.md`; zadania w planie i `13`)
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: codex, unavailable (CLI nie zainstalowany; subagent nieuruchomiony bez prośby użytkownika)
+- Parallelization: 1 lane, 0 parallel / 9 sequential
+- Lake Score: 4/4 = odpowiedzi z wyborem opcji 10/10 (D10, D11) albo najwyższej oceny (D12, D13) / odpowiedzi z oceną kompletności (D9 bez oceny)
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
-| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | codex CLI not installed; no native substitute dispatched |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | ISSUES OPEN | 11 issues, 0 critical gaps (wszystkie rozstrzygnięte decyzjami D1-D7 albo wpisane do planu) |
+| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 2 | unavailable | codex CLI not installed (E1, E2); no native substitute dispatched |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | ISSUES OPEN | E2: 31 issues (5 arch, 3 code, 23 test gaps przed kodem), 0 critical gaps; E1: 11 issues, 0 critical gaps |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI nie zainstalowany), brak ustaleń; to brak pokrycia, nie czysty wynik.
-- **VERDICT:** brak przeglądów CLEAR; Eng Review ma status ISSUES OPEN, bo ustalenia zostały zamienione w zmiany planu i zadania T1-T9, nie w poprawki już istniejącego kodu; eng review required przed `/ship` (ponowny `/review` + `/cso` na kodzie E1).
+- **OUTSIDE COVERAGE:** codex, plan-review, unavailable w E1 i E2 (CLI nie zainstalowany), brak ustaleń; to brak pokrycia, nie czysty wynik.
+- **VERDICT:** brak przeglądów CLEAR; Eng Review E2 ma status ISSUES OPEN, bo ustalenia zamieniono w zmiany planu (D6 p.8-13, §4.2-§4.10) i zadania T1-T9, a luki testowe dotyczą kodu, który jeszcze nie istnieje; eng review required przed `/ship` (`/review` + `/cso` na kodzie E2).
 
 NO UNRESOLVED DECISIONS

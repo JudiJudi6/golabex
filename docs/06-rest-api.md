@@ -35,7 +35,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=` |
 | <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
-| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | trasa admina bez sesji po MFA | `/account/security?setup=required` |
+| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | trasa z `@Roles('ADMIN')` bez sesji po MFA (reguła w `RolesGuard`, od E3, D6 p.8) | `/account/security?setup=required` |
 | <a id="ORIGIN_REJECTED"></a>`ORIGIN_REJECTED` | 403 | „Origin header missing or not equal to the application origin” | błąd ogólny z `requestId` |
 | <a id="EMAIL_NOT_VERIFIED"></a>`EMAIL_NOT_VERIFIED` | 403 | poprawne hasło, e-mail niepotwierdzony | akcja „Resend verification e-mail” |
 | <a id="NOT_FOUND"></a>`NOT_FOUND` | 404 | zasób nie istnieje albo nie należy do użytkownika / jest dla niego niewidoczny (D14) | nakładka niedostępności |
@@ -52,7 +52,9 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="RING_NUMBER_TAKEN"></a>`RING_NUMBER_TAKEN` | 409 | numer obrączki należy do innego właściciela albo gołąb jest już wystawiony | błąd pod polem |
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
-| <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` przy włączonym MFA (ENG-12) | widok „MFA on” |
+| <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` albo `mfa/enable` przy włączonym MFA (ENG-12) | widok „MFA on” |
+| <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
+| <a id="MFA_NOT_ENABLED"></a>`MFA_NOT_ENABLED` | 409 | `mfa/disable` przy wyłączonym MFA | widok „MFA off” |
 | <a id="PAYMENT_NOT_PENDING"></a>`PAYMENT_NOT_PENDING` | 409 | płatność opłacona albo wygasła | „Payment window closed on <data>” |
 | <a id="PAYMENT_WINDOW_CLOSING"></a>`PAYMENT_WINDOW_CLOSING` | 409 | do terminu płatności < 30 min, nowa sesja Stripe niemożliwa (ENG-6); `details.dueAt` | komunikat z terminem |
 | <a id="UNBLOCK_AFTER_END"></a>`UNBLOCK_AFTER_END` | 409 | odblokowanie aukcji po `ends_at` | komunikat |
@@ -84,7 +86,8 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | GET | `/me` | U | - | `200 { id, email, displayName, role, mfaEnabled, mfaSession }` | - |
 
 Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `/login` zawsze zwraca
-`mfaRequired: false`. Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
+`mfaRequired: false`. `/mfa/verify`: zły kod liczy się do blokady konta; udane zeruje licznik (dla konta z MFA
+`/login` go nie zeruje, `design/auth.md` §4.2 p.6). Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
 
 ## 3. Konto `/api/v1/account`
 
@@ -92,9 +95,9 @@ Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `
 |---|---|---|---|---|
 | PATCH | `/profile` | U | `{ displayName }` | `200 { user }` |
 | POST | `/password` | U | `{ currentPassword, newPassword }` | `204`, inne sesje unieważnione |
-| POST | `/mfa/setup` | U | `{ currentPassword }` | `200 { otpauthUri, qrDataUrl, secret }` (sekret oczekujący do `enable`) / `401` / `409 MFA_ALREADY_ENABLED` |
-| POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione |
-| POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` | `204` |
+| POST | `/mfa/setup` | U | `{ currentPassword }` | `200 { otpauthUri, qrDataUrl, secret }` (sekret oczekujący do `enable`) / `401 INVALID_CREDENTIALS` (liczone do blokady) / `409 MFA_ALREADY_ENABLED`; 5/min/IP |
+| POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione / `401` (liczone do blokady) / `409 MFA_ALREADY_ENABLED` / `409 MFA_SETUP_REQUIRED`; 5/min/IP |
+| POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
 | GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
 | GET | `/auctions` | H | `?status&page` (także `DRAFT`) | `200 { items: [auctionSummary + payment?], page, pageSize, total }` (tylko własne; sprzedawca widzi stan płatności, DES-8) |

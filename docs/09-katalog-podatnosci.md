@@ -406,3 +406,20 @@ następne wejście na stronę loguje użytkownika ponownie (na wspólnym kompute
 który unieważnia sesję po stronie serwera. Bez nowego publicznego endpointu (D3). Wykryte w `/review` E1. Status: ZROBIONE.
 **Test:** VX14 (`frontend/lib/api-client.test.ts`); powtórka curl: logout bez access 401, refresh 204, logout 204, refresh po wylogowaniu 401.
 **Kod:** `frontend/lib/api-client.ts` (`NO_RETRY_PATHS` bez `/auth/logout`), `backend/src/auth/auth.controller.ts` (`logout`)
+
+### P52 - Trasa step-up jako wyrocznia hasła
+**Źle:** `mfa/setup`, `enable` i `disable` sprawdzają `currentPassword`, ale błąd zwraca tylko 401. Złodziej sesji
+zgaduje hasło właściciela z wielu IP bez limitu konta, choć logowanie blokuje konto po 5 próbach (CWE-307).
+**Dobrze:** każde miejsce, które sprawdza hasło albo kod, podnosi ten sam licznik blokady (zapis commitowany osobno);
+blokada z trasy step-up unieważnia wszystkie sesje. D6 p.9, wykryte w /plan-eng-review E2. Status: PLAN.
+**Test:** VE25.
+**Kod:** `backend/src/auth/lockout.service.ts`, `backend/src/auth/mfa.service.ts` (E2)
+
+### P53 - Licznik prób zerowany przez pierwszy składnik
+**Źle:** poprawne hasło zeruje licznik nieudanych prób, zanim użytkownik poda kod MFA. Napastnik znający hasło co 15
+minut odzyskuje 5 prób kodu (~480 na dobę), więc drugi składnik da się w końcu zgadnąć (CWE-307).
+**Dobrze:** dla konta z MFA licznik zeruje dopiero udane `mfa/verify`, w tej samej transakcji co sesja. D6 p.10,
+wykryte w /plan-eng-review E2. Status: PLAN.
+**Test:** VE26.
+**Kod:** `backend/src/auth/auth.service.ts` (`login`), `backend/src/auth/mfa.service.ts` (`verify`) (E2)
+
