@@ -63,6 +63,12 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | limity e-maili per odbiorca | `pnpm --filter backend test -t "VE19"` | druga wiadomość o blokadzie w ciągu godziny nie wychodzi, zdarzenie `EMAIL_SUPPRESSED` | VE19 |
 | inwentarz tras | `pnpm --filter backend test:e2e route-inventory` | każda trasa opisana w `06-rest-api.md`; każda niepubliczna bez sesji → 401 | D14 |
 | brak CORS | `pnpm --filter backend test:e2e -t "V12"` | odpowiedź na obcy `Origin` bez `Access-Control-Allow-Origin` | V12 |
+| RBAC: brak `@Roles` = 403, kupujący na trasie admina (D34) | `pnpm --filter backend test:e2e -t "VE31\|VX16"`; na żywo: kupujący wpisuje `/admin/users` | 403 `FORBIDDEN` (nie `MFA_REQUIRED`) i `ACCESS_DENIED` w dzienniku; trasa bez `@Roles` zamknięta dla wszystkich; UI wraca na `/` bez mignięcia treści admina | VE31, VX16 |
+| admin bez MFA odcięty na serwerze (D6 p.8, D34) | `pnpm --filter backend test:e2e -t "VE31"`; na żywo: `curl` z ciasteczkiem admina zalogowanego bez kodu na `/api/v1/admin/users` | 403 `MFA_REQUIRED`; `/auth/me`, `logout`, `mfa/setup`, `mfa/enable` działają; po `enable` ta sama sesja wchodzi | VE31, V20 |
+| blokada konta przez admina (D29, D34) | `pnpm --filter backend test:e2e -t "VE32"`; na żywo: admin blokuje kupującego zalogowanego w drugiej przeglądarce | następne żądanie kupującego → 401; drugi admin i on sam niezablokowalni (403); odblokowanie konta bez potwierdzonego e-maila → `PENDING_VERIFICATION` | VE32 |
+| wniosek hodowcy i zmiana roli przez serwer (D27) | `pnpm --filter backend test:e2e -t "VE33"`; na żywo: kupujący składa wniosek, admin zatwierdza | równoległe `approve` i `reject` → jedno 200, drugie 409; rola `BREEDER` od następnego żądania tej samej sesji; pole `status` w ciele wniosku → 400 | VE33, V04 |
+| zmiana hasła ze step-upem (D6 p.9) | `pnpm --filter backend test:e2e -t "VE34"` | inne sesje 401, bieżąca działa; 5 złych bieżących haseł → blokada i wszystkie sesje 401 | VE34 |
+| walidacja tekstu po stronie serwera (D35, z /review) | `pnpm --filter backend test:e2e -t "VX17"`; na żywo: `curl` blokady z `{"reason":"          "}` | 400 `VALIDATION_FAILED`, użytkownik nadal `ACTIVE` | VX17 |
 
 ## 2. Runbook dnia obrony
 

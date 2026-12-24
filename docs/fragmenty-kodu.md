@@ -63,6 +63,11 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F35 | włączenie MFA: warunkowe przeniesienie sekretu, krok, nowe kody, inne sesje | `backend/src/auth/mfa.service.ts` | E2 |
 | F36 | admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin | `backend/src/auth/mfa.service.ts`, `admin-accounts.service.ts`, `backend/src/cli/create-admin.ts` | E2 |
 | F37 | frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED` | `frontend/lib/auth-routing.ts`, `frontend/components/admin-mfa-gate.tsx`, `frontend/lib/api-client.ts` | E2 |
+| F38 | `RolesGuard`: jawne role, MFA admina z czterema wyjątkami | `backend/src/common/auth/roles.guard.ts`, `roles.decorator.ts` | E3 |
+| F39 | zmiana hasła: step-up, polityka, jedna transakcja | `backend/src/auth/account.service.ts` | E3 |
+| F40 | blokada użytkownika: warunkowy `UPDATE`, idempotencja, bez adminów | `backend/src/auth/admin-accounts.service.ts` | E3 |
+| F41 | decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER` | `backend/src/breeder-applications/breeder-applications.service.ts` | E3 |
+| F42 | `@Trim()`: tekst wolny przycinany przed walidacją | `backend/src/common/http/trim.ts`, `admin.dto.ts` | E3 |
 
 ## Wpisy
 
@@ -950,3 +955,62 @@ treści uzasadnienia.
 bazy), nie da się nią wyłączyć innego admina (D13), a powtórka nie produkuje fałszywych wpisów w dzienniku (A01, A09).
 
 **Test:** `backend/test/admin-users.e2e-spec.ts`: VE32 ×6, V05.
+
+### F41 - Decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER`
+
+**Plik i wiersze:** `backend/src/breeder-applications/breeder-applications.service.ts:L102-L116`
+
+```ts
+const moved = await tx.breederApplication.updateMany({
+  where: { id, status: 'PENDING' },
+  data: decision.approve
+    ? { status: 'APPROVED', decidedById: admin.id }
+    : { status: 'REJECTED', decidedById: admin.id, decisionReason: decision.reason },
+});
+if (moved.count === 0) {
+  return null;
+}
+const application = await tx.breederApplication.findUniqueOrThrow({ where: { id }, select: ADMIN_APPLICATION_SELECT });
+if (decision.approve) {
+  await tx.user.updateMany({ where: { id: application.user.id, role: 'BUYER' }, data: { role: 'BREEDER' } });
+}
+```
+
+**Co robi:** przejście `PENDING` → `APPROVED`/`REJECTED` jednym warunkowym `UPDATE`, więc z dwóch równoległych decyzji
+(`approve` i `reject`) wygrywa dokładnie jedna, druga dostaje 409 `APPLICATION_NOT_PENDING`. Zmiana roli ma warunek
+`role = 'BUYER'`: zatwierdzenie nie degraduje admina ani nie nadaje roli wyższej niż `BREEDER`. Status konta zostaje
+bez zmian (zablokowany pozostaje zablokowany). Zdarzenie `ADMIN_ACTION` w tej samej transakcji, e-mail z decyzją po
+commicie.
+
+**Dlaczego ważne:** jedyna trasa API, która zmienia rolę użytkownika; rola liczona przez serwer z wiersza wniosku, nie
+z ciała żądania (CLAUDE.md §1 p.5, A01). Nowa rola działa od następnego żądania tej samej sesji, bo `JwtAuthGuard`
+czyta rolę z bazy. D27, D34.
+
+**Test:** `backend/test/breeder-applications.e2e-spec.ts`: VE33 (równoległe `approve` i `reject` → [200, 409],
+zatwierdzenie → `BREEDER` w tej samej sesji, ponowna decyzja → 409).
+
+### F42 - `@Trim()`: tekst wolny przycinany przed walidacją
+
+**Plik i wiersze:** `backend/src/common/http/trim.ts:L1-L3`, `backend/src/common/http/admin.dto.ts:L10-L16`
+
+```ts
+export const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
+
+export class ReasonDto {
+  @Trim()
+  @IsString()
+  @Length(ADMIN_REASON_LENGTH.min, ADMIN_REASON_LENGTH.max)
+  @Matches(MULTI_LINE_TEXT_PATTERN)
+  reason!: string;
+}
+```
+
+**Co robi:** `ValidationPipe` z `transform: true` najpierw zamienia ciało na instancję DTO (`class-transformer`, tu
+działa `@Trim()`), dopiero potem uruchamia walidatory. Długość i wzorzec liczą się więc na tekście bez okalających
+białych znaków: powód z 10 spacji ma długość 0 i dostaje 400. Do bazy trafia tekst przycięty. Hasła nie mają `@Trim()`.
+
+**Dlaczego ważne:** przycinanie robił tylko formularz, czyli reguła istniała wyłącznie po stronie klienta (CLAUDE.md
+§1 p.2). Bez tego powód akcji admina w dzienniku i odrzucenia wniosku mógł być pusty, a nazwa użytkownika
+niewidoczna. Znalezione w /review E3. D35, P63.
+
+**Test:** VX17 w `backend/test/account.e2e-spec.ts`, `admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`.
