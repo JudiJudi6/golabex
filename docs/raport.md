@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | po implementacji |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy, statusy po implementacji |
-| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | po scaffoldzie |
-| 12. Weryfikacja | `12-weryfikacja.md` | po implementacji |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a wpisane (A02, A05, A10 w większości ZROBIONE) |
+| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po scaffoldzie E0a; CVE do weryfikacji w E8 |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -50,3 +50,17 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 ## Wnioski robocze
 
 (dopisywane po każdym etapie: co zadziałało, co okazało się trudniejsze, czego nauczył nas przegląd)
+
+### E0a Szkielet (2026-12-23)
+
+- **Zadziałało:** baza bezpieczeństwa przed pierwszą funkcją. Każda nowa trasa od razu dziedziczy odmowę bez
+  `@Public()`, kontrolę `Origin`, tylko JSON, limit ciała, throttling i bezpieczny format błędu; role bazy
+  i segmentacja sieci są sprawdzone testami albo ręcznie. Świeży klon do działającej aplikacji: ok. 3 min.
+- **Trudniejsze niż w planie:** ścisłe CSP z nonce łamały domyślne strony błędów Next (P50, własne strony);
+  Prisma 7.10 odrzucona przez `trustPolicy`, bo opublikowano ją bez provenance (zostaliśmy na 7.9.1); Nest 12
+  jest wyłącznie ESM, więc Jest działa przez `--experimental-vm-modules`.
+- **Przegląd `/review`:** pięć drobnych poprawek, m.in. log zapisywał IP Caddy zamiast klienta (ważne dla A09),
+  a `.env` na Linuksie dziedziczył prawa `0644` z szablonu (teraz `0600`, test VX02).
+- **Audyt `/cso`:** statyczny, bez potwierdzonych podatności; automatyczne skanery wymagają hosta Linux,
+  więc skan sekretów i zależności przechodzi do CI (E0b).
+- **Ograniczenie:** brak limitu ciała w Caddy dla `/socket.io/*` i stron frontu, do decyzji w E5.

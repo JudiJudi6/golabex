@@ -21,7 +21,7 @@ podatności dotyczą używanych wersji i sposobu wykorzystania komponentów w ap
 
 ## 2. Komponenty (planowane wersje)
 
-Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy wersje z lockfile'a** i datę.
+Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0a): `prisma` 7.10.x opublikowano tokenem bota bez atestacji provenance, a 7.9.1 (CLI, klient, adapter) ma atestację SLSA z GitHub Actions; `trustPolicy: no-downgrade` (D21) odrzucił 7.10.1, polityka zostaje bez wyjątku. **Przy scaffoldzie wpisujemy wersje z lockfile'a** i datę.
 
 ### 2.1. Środowisko i infrastruktura
 
@@ -40,13 +40,12 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | Pakiet | Wersja planowana | Rola |
 |---|---|---|
 | `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express` | 12.7.x | framework HTTP |
-| `@nestjs/config` | 12.1.x | konfiguracja i jej walidacja |
 | `@nestjs/jwt` | 12.0.x | podpis i weryfikacja JWT |
 | `@nestjs/throttler` | 6.8.x | limity żądań |
 | `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
 | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.x / 4.8.x | aktualizacje na żywo |
-| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.x/8.x (do ujednolicenia przy scaffoldzie) | ORM i migracje |
+| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
 | `otplib` | 13.x | TOTP |
@@ -68,7 +67,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy w
 | `react`, `react-dom` | 19.3.x | UI |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3.x | style |
 | `socket.io-client` | 4.8.x | odbiór aktualizacji |
-| `typescript` | 7.x | typy (oba pakiety) |
+| `typescript` | 6.0.x | typy (oba pakiety); 7.x odrzucone przy scaffoldzie: `ts-jest` wymaga `<7`, `@nestjs/cli` `~6.0` (2026-12-23) |
 | `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
 
 ## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)

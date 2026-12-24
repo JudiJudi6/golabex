@@ -1,0 +1,413 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  BUYER
+  BREEDER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  BLOCKED
+
+  @@map("user_status")
+}
+
+enum EmailTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+
+  @@map("email_token_purpose")
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("application_status")
+}
+
+enum PigeonBreed {
+  RACING_HOMER
+  KING
+  FANTAIL
+  JACOBIN
+  POMERANIAN_POUTER
+  ENGLISH_CARRIER
+  MODENA
+  ROLLER
+  TUMBLER
+  FRILLBACK
+  OTHER
+
+  @@map("pigeon_breed")
+}
+
+enum PigeonSex {
+  MALE
+  FEMALE
+  UNKNOWN
+
+  @@map("pigeon_sex")
+}
+
+enum AuctionStatus {
+  DRAFT
+  ACTIVE
+  AWAITING_PAYMENT
+  PAID
+  UNPAID
+  ENDED_NO_BIDS
+  CANCELLED
+  BLOCKED
+
+  @@map("auction_status")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  EXPIRED
+
+  @@map("payment_status")
+}
+
+enum CheckoutSessionStatus {
+  OPEN
+  COMPLETE
+  EXPIRED
+
+  @@map("checkout_session_status")
+}
+
+enum ReportReason {
+  FAKE_RING
+  FRAUD
+  INAPPROPRIATE_CONTENT
+  OTHER
+
+  @@map("report_reason")
+}
+
+enum ReportStatus {
+  OPEN
+  DISMISSED
+  ACTION_TAKEN
+
+  @@map("report_status")
+}
+
+enum Severity {
+  INFO
+  WARN
+  HIGH
+
+  @@map("severity")
+}
+
+model User {
+  id                     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                  String     @unique @db.Citext
+  displayName            String     @map("display_name")
+  passwordHash           String     @map("password_hash")
+  role                   UserRole   @default(BUYER)
+  status                 UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt        DateTime?  @map("email_verified_at") @db.Timestamptz
+  failedLoginCount       Int        @default(0) @map("failed_login_count")
+  failedLoginWindowStart DateTime?  @map("failed_login_window_start") @db.Timestamptz
+  lockedUntil            DateTime?  @map("locked_until") @db.Timestamptz
+  mfaEnabled             Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc           Bytes?     @map("mfa_secret_enc")
+  mfaPendingSecretEnc    Bytes?     @map("mfa_pending_secret_enc")
+  mfaLastStep            BigInt?    @map("mfa_last_step")
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  sessions            Session[]
+  emailTokens         EmailToken[]
+  recoveryCodes       MfaRecoveryCode[]
+  breederApplications BreederApplication[] @relation("ApplicationApplicant")
+  decidedApplications BreederApplication[] @relation("ApplicationDecider")
+  pigeons             Pigeon[]
+  auctionsSold        Auction[]            @relation("AuctionSeller")
+  auctionsLeading     Auction[]            @relation("AuctionHighestBidder")
+  auctionsWon         Auction[]            @relation("AuctionWinner")
+  auctionRevisions    AuctionRevision[]
+  bids                Bid[]
+  payments            Payment[]
+  reportsFiled        Report[]             @relation("ReportReporter")
+  reportsResolved     Report[]             @relation("ReportResolver")
+  securityEvents      SecurityEvent[]
+
+  @@index([createdAt], where: raw("status = 'PENDING_VERIFICATION'"))
+  @@map("users")
+}
+
+model Session {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  mfa           Boolean   @default(false)
+  ip            String?   @db.Inet
+  userAgent     String?   @map("user_agent")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
+  revokedReason String?   @map("revoked_reason")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user          User           @relation(fields: [userId], references: [id])
+  refreshTokens RefreshToken[]
+
+  @@index([userId], where: raw("revoked_at IS NULL"))
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  session Session @relation(fields: [sessionId], references: [id])
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model EmailToken {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  purpose   EmailTokenPurpose
+  tokenHash Bytes             @unique @map("token_hash")
+  expiresAt DateTime          @map("expires_at") @db.Timestamptz
+  usedAt    DateTime?         @map("used_at") @db.Timestamptz
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("email_tokens")
+}
+
+model MfaRecoveryCode {
+  id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  codeHash Bytes     @map("code_hash")
+  usedAt   DateTime? @map("used_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
+}
+
+model BreederApplication {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  farmName       String            @map("farm_name")
+  registryNumber String            @map("registry_number")
+  region         String
+  motivation     String
+  status         ApplicationStatus @default(PENDING)
+  decidedById    String?           @map("decided_by") @db.Uuid
+  decisionReason String?           @map("decision_reason")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  user      User  @relation("ApplicationApplicant", fields: [userId], references: [id])
+  decidedBy User? @relation("ApplicationDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@unique([userId], where: raw("status = 'PENDING'"))
+  @@index([status, createdAt])
+  @@map("breeder_applications")
+}
+
+model Pigeon {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId    String      @map("owner_id") @db.Uuid
+  ringNumber String      @unique @map("ring_number")
+  breed      PigeonBreed
+  sex        PigeonSex
+  hatchYear  Int         @map("hatch_year")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  owner    User      @relation(fields: [ownerId], references: [id])
+  auctions Auction[]
+
+  @@index([ringNumber(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("pigeons")
+}
+
+model Auction {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pigeonId        String        @map("pigeon_id") @db.Uuid
+  sellerId        String        @map("seller_id") @db.Uuid
+  title           String
+  description     String
+  startingPrice   Int           @map("starting_price")
+  currentPrice    Int           @map("current_price")
+  highestBidId    String?       @unique @map("highest_bid_id") @db.Uuid
+  highestBidderId String?       @map("highest_bidder_id") @db.Uuid
+  bidCount        Int           @default(0) @map("bid_count")
+  durationHours   Int           @map("duration_hours")
+  endsAt          DateTime?     @map("ends_at") @db.Timestamptz
+  status          AuctionStatus @default(DRAFT)
+  winnerId        String?       @map("winner_id") @db.Uuid
+  blockedReason   String?       @map("blocked_reason")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  pigeon        Pigeon            @relation(fields: [pigeonId], references: [id])
+  seller        User              @relation("AuctionSeller", fields: [sellerId], references: [id])
+  highestBid    Bid?              @relation("AuctionHighestBid", fields: [highestBidId], references: [id], onDelete: Restrict)
+  highestBidder User?             @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: Restrict)
+  winner        User?             @relation("AuctionWinner", fields: [winnerId], references: [id], onDelete: Restrict)
+  photos        AuctionPhoto[]
+  revisions     AuctionRevision[]
+  bids          Bid[]             @relation("AuctionBids")
+  payment       Payment?
+  reports       Report[]
+
+  @@unique([pigeonId], where: raw("status IN ('DRAFT', 'ACTIVE', 'AWAITING_PAYMENT')"))
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([status, endsAt])
+  @@index([sellerId, createdAt(sort: Desc)])
+  @@map("auctions")
+}
+
+model AuctionPhoto {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auctionId  String @map("auction_id") @db.Uuid
+  storageKey String @map("storage_key")
+  position   Int
+
+  auction Auction @relation(fields: [auctionId], references: [id])
+
+  @@unique([auctionId, position])
+  @@map("auction_photos")
+}
+
+model AuctionRevision {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auctionId String   @map("auction_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  changes   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  auction Auction @relation(fields: [auctionId], references: [id])
+  actor   User    @relation(fields: [actorId], references: [id])
+
+  @@index([auctionId, createdAt])
+  @@map("auction_revisions")
+}
+
+model Bid {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auctionId String   @map("auction_id") @db.Uuid
+  bidderId  String   @map("bidder_id") @db.Uuid
+  amount    Int
+  ip        String?  @db.Inet
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  auction        Auction  @relation("AuctionBids", fields: [auctionId], references: [id])
+  bidder         User     @relation(fields: [bidderId], references: [id])
+  leadingAuction Auction? @relation("AuctionHighestBid")
+
+  @@index([auctionId, amount(sort: Desc)])
+  @@index([bidderId, createdAt(sort: Desc)])
+  @@map("bids")
+}
+
+model Payment {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auctionId           String        @unique @map("auction_id") @db.Uuid
+  buyerId             String        @map("buyer_id") @db.Uuid
+  amount              Int
+  currency            String        @default("pln") @db.Char(3)
+  status              PaymentStatus @default(PENDING)
+  dueAt               DateTime      @map("due_at") @db.Timestamptz
+  stripePaymentIntent String?       @map("stripe_payment_intent")
+  paidAt              DateTime?     @map("paid_at") @db.Timestamptz
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  auction          Auction                  @relation(fields: [auctionId], references: [id])
+  buyer            User                     @relation(fields: [buyerId], references: [id])
+  checkoutSessions PaymentCheckoutSession[]
+
+  @@index([buyerId])
+  @@map("payments")
+}
+
+model PaymentCheckoutSession {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId       String                @map("payment_id") @db.Uuid
+  attempt         Int
+  stripeSessionId String?               @unique @map("stripe_session_id")
+  url             String?
+  expiresAt       DateTime              @map("expires_at") @db.Timestamptz
+  status          CheckoutSessionStatus @default(OPEN)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@unique([paymentId, attempt])
+  @@map("payment_checkout_sessions")
+}
+
+model StripeEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz
+
+  @@map("stripe_events")
+}
+
+model Report {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auctionId      String       @map("auction_id") @db.Uuid
+  reporterId     String       @map("reporter_id") @db.Uuid
+  reason         ReportReason
+  details        String?
+  status         ReportStatus @default(OPEN)
+  resolvedById   String?      @map("resolved_by") @db.Uuid
+  resolutionNote String?      @map("resolution_note")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  auction    Auction @relation(fields: [auctionId], references: [id])
+  reporter   User    @relation("ReportReporter", fields: [reporterId], references: [id])
+  resolvedBy User?   @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([auctionId, reporterId], where: raw("status = 'OPEN'"))
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model SecurityEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  type      String
+  severity  Severity
+  userId    String?  @map("user_id") @db.Uuid
+  ip        String?  @db.Inet
+  userAgent String?  @map("user_agent")
+  requestId String?  @map("request_id")
+  details   Json?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+  @@map("security_events")
+}

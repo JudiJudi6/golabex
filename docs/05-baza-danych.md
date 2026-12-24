@@ -57,6 +57,7 @@ erDiagram
         timestamptz expires_at
         timestamptz revoked_at
         text revoked_reason
+        timestamptz created_at
     }
     refresh_tokens {
         uuid id PK
@@ -72,6 +73,7 @@ erDiagram
         bytea token_hash UK "KRYTYCZNE, SHA-256"
         timestamptz expires_at
         timestamptz used_at
+        timestamptz created_at
     }
     mfa_recovery_codes {
         uuid id PK
@@ -89,6 +91,7 @@ erDiagram
         application_status status
         uuid decided_by FK
         text decision_reason
+        timestamptz created_at
     }
     pigeons {
         uuid id PK
@@ -174,6 +177,7 @@ erDiagram
         report_status status
         uuid resolved_by FK
         text resolution_note
+        timestamptz created_at
     }
     security_events {
         uuid id PK
@@ -222,6 +226,7 @@ erDiagram
 | częściowy `UNIQUE (user_id) WHERE status = 'PENDING'` na `breeder_applications` | jeden otwarty wniosek |
 | częściowy `UNIQUE (auction_id, reporter_id) WHERE status = 'OPEN'` na `reports` | jedno otwarte zgłoszenie |
 | `refresh_tokens.token_hash UNIQUE`, `email_tokens.token_hash UNIQUE` | wyszukiwanie po hashu, brak kolizji |
+| `auction_photos UNIQUE (auction_id, position)` | jednoznaczna kolejność zdjęć |
 | klucze obce `ON DELETE RESTRICT` (domyślnie) | brak „sierot” i cichego kasowania historii ofert/płatności |
 | trigger `security_events_append_only` (`BEFORE UPDATE OR DELETE … RAISE EXCEPTION`) | dziennik nie do edycji (D15) |
 
@@ -238,6 +243,11 @@ erDiagram
 | `sessions (user_id) WHERE revoked_at IS NULL` | unieważnianie wszystkich sesji użytkownika |
 | `payment_checkout_sessions (payment_id)` | otwarta sesja płatności, wygaszanie |
 | `users (created_at) WHERE status = 'PENDING_VERIFICATION'` | retencja niepotwierdzonych kont (7 dni) |
+| `refresh_tokens (session_id)`, `email_tokens (user_id)`, `mfa_recovery_codes (user_id)`, `auction_revisions (auction_id, created_at)`, `reports (status, created_at)`, `breeder_applications (status, created_at)`, `payments (buyer_id)` | klucze obce i listy panelu (uzupełnienie przy E0a) |
+
+Klucze główne: `uuid DEFAULT gen_random_uuid()` (UUIDv4 z bazy, bez znacznika czasu w identyfikatorze, D26).
+Częściowe indeksy unikalne zapisane w schemacie Prismy (funkcja podglądu `partialIndexes`), `CHECK`, trigger i
+indeksy `pg_trgm` w ręcznie dopisanym SQL pierwszej migracji.
 
 ## 5. Klasyfikacja danych i ochrona
 
@@ -259,7 +269,7 @@ CREATE ROLE golabex_app LOGIN PASSWORD :'app_password';
 CREATE DATABASE golabex OWNER golabex_migrator;
 CREATE DATABASE golabex_test OWNER golabex_migrator;
 CREATE DATABASE golabex_shadow OWNER golabex_migrator;
-REVOKE ALL ON DATABASE golabex, golabex_test, golabex_shadow FROM PUBLIC;
+REVOKE ALL ON DATABASE postgres, template1, golabex, golabex_test, golabex_shadow FROM PUBLIC;
 GRANT CONNECT ON DATABASE golabex, golabex_test TO golabex_app;
 ```
 

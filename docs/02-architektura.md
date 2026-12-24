@@ -34,9 +34,9 @@ flowchart LR
     end
 
     subgraph HOST["Host Docker"]
-        subgraph EDGE["Strefa 1: sieć edge"]
+        subgraph EDGE["Strefa 1: sieci edge + web (internal)"]
             CADDY["Caddy<br/>:8080 lokalnie / :443 prod"]
-            FE["Frontend Next.js<br/>bez sekretów"]
+            FE["Frontend Next.js<br/>bez sekretów, tylko sieć web"]
             BE["Backend NestJS<br/>REST /api/v1 + WS /socket.io<br/>guardy, walidacja, logika"]
         end
         subgraph DATA["Strefa 2: sieć data (internal)"]

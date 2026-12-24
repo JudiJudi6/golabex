@@ -20,7 +20,7 @@ Szybki indeks:
 | P07 | zwracanie encji z bazy | A01 | PLAN |
 | P08 | SQL injection przez `$queryRawUnsafe` / `orderBy` od klienta | A05 | PLAN |
 | P09 | XSS przez `dangerouslySetInnerHTML` | A05 | PLAN |
-| P10 | CSP z `unsafe-inline` | A05, A02 | PLAN |
+| P10 | CSP z `unsafe-inline` | A05, A02 | ZROBIONE |
 | P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | PLAN |
 | P12 | CORS `origin: true` + `credentials` | A01, A02 | PLAN |
 | P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | PLAN |
@@ -37,15 +37,15 @@ Szybki indeks:
 | P24 | link resetu zbudowany z nagłówka `Host` | A07 | PLAN |
 | P25 | sesje żyją po zmianie hasła / blokadzie | A07 | PLAN |
 | P26 | porównanie sekretów operatorem `===` | A04 | PLAN |
-| P27 | stack trace w odpowiedzi | A02, A10 | PLAN |
+| P27 | stack trace w odpowiedzi | A02, A10 | ZROBIONE |
 | P28 | logowanie sekretów i całych obiektów | A09 | PLAN |
-| P29 | log injection | A09 | PLAN |
+| P29 | log injection | A09 | ZROBIONE |
 | P30 | `trust proxy: true` i sfałszowany `X-Forwarded-For` | A02, A07 | PLAN |
 | P31 | konto domyślne / seed w produkcji | A07 | PLAN |
-| P32 | wartość awaryjna sekretu | A02, A04 | PLAN |
+| P32 | wartość awaryjna sekretu | A02, A04 | ZROBIONE |
 | P33 | fail open w `catch` | A10 | PLAN |
 | P34 | open redirect | A01 | PLAN |
-| P35 | Swagger i trasy debugowe w produkcji | A02 | PLAN |
+| P35 | Swagger i trasy debugowe w produkcji | A02 | ZROBIONE |
 | P36 | brak limitów rozmiaru, ReDoS, bomba dekompresyjna | A10 | PLAN |
 | P37 | autoryzacja tylko w middleware Next.js | A01, A03 | PLAN |
 | P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
@@ -97,7 +97,7 @@ Warunek właściciela i reguły biznesowej jest częścią zapytania, więc nie 
 **Źle:** guard dodawany ręcznie na kontroler; nowy kontroler bez `@UseGuards` jest publiczny.
 **Dobrze:** guardy globalne (`APP_GUARD`), wyjątek jawny `@Public()`; `RolesGuard` odrzuca chroniony endpoint bez `@Roles` (D14).
 **Test:** test przechodzi po wszystkich trasach z `DiscoveryService` i sprawdza 401 bez sesji dla każdej bez `@Public()`.
-**Kod:** -
+**Kod:** `backend/src/common/auth/jwt-auth.guard.ts`, `backend/src/app.module.ts` (E0a: odmowa wszystkiego bez `@Public()`, `backend/test/http-baseline.e2e-spec.ts` D14); test po wszystkich trasach w E1
 
 ### P06 - Mass assignment
 **Źle:** `prisma.user.update({ where: { id }, data: body })`: klient dopisze `role: 'ADMIN'`.
@@ -126,13 +126,13 @@ prisma.$queryRawUnsafe(`SELECT * FROM auctions WHERE title ILIKE '%${q}%' ORDER 
 **Źle:** `<div dangerouslySetInnerHTML={{ __html: auction.description }} />` „żeby działały nowe linie”.
 **Dobrze:** `<p className="whitespace-pre-line">{auction.description}</p>`: React escapuje, CSS obsługuje nowe linie.
 **Test:** aukcja z opisem `<img src=x onerror=alert(1)>` wyświetla tekst; lint `react/no-danger` jako błąd.
-**Kod:** -
+**Kod:** `eslint.config.mjs` (`no-restricted-syntax` na `dangerouslySetInnerHTML`); test treści aukcji w E4
 
 ### P10 - CSP z `unsafe-inline`
 **Źle:** `script-src 'self' 'unsafe-inline'`: każdy wstrzyknięty `<script>` się wykona, CSP nic nie daje.
 **Dobrze:** nonce generowany w `proxy.ts` per żądanie, `script-src 'self' 'nonce-…' 'strict-dynamic'` (D18).
 **Test:** e2e nagłówka CSP na stronie głównej; ręcznie: wstrzyknięty skrypt blokowany (konsola przeglądarki, `/qa`).
-**Kod:** -
+**Kod:** `frontend/proxy.ts`, `frontend/app/not-found.tsx`, `error.tsx`, `global-error.tsx`; ręcznie `/browse` bez naruszeń CSP (D18 p.5); e2e nagłówka frontu w E8
 
 ### P11 - CSRF
 **Źle:** ciasteczko sesji `SameSite=None` albo bez `SameSite` w starszych przeglądarkach + brak sprawdzenia Origin.
@@ -245,7 +245,7 @@ wyszukanie i tak idzie po hashu).
 **Źle:** domyślny handler w trybie dev zwraca `stack`, nazwę tabeli, treść błędu Prismy (`Unique constraint failed on the fields: (email)`).
 **Dobrze:** globalny filtr: znane wyjątki → kod i bezpieczny komunikat, reszta → 500 + `requestId`; szczegóły tylko w logu (D19).
 **Test:** wymuszony błąd w serwisie → odpowiedź bez `stack`, `prisma`, nazw tabel.
-**Kod:** -
+**Kod:** `backend/src/common/errors/all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34
 
 ### P28 - Logowanie sekretów i całych obiektów
 **Źle:** `logger.info({ body: req.body })` przy logowaniu (hasło w logach), `logger.debug(config)`.
@@ -256,14 +256,14 @@ wyszukanie i tak idzie po hashu).
 ### P29 - Log injection
 **Źle:** `logger.warn('Failed login for ' + email)`: e-mail z `\n` dopisuje fałszywe linie do logu tekstowego.
 **Dobrze:** logi JSON, wartość jako pole: `logger.warn({ email }, 'login_failed')` (D15).
-**Kod:** -
+**Kod:** `backend/src/common/logging/logger.options.ts` (pino JSON, wartości jako pola, ścieżka bez query)
 
 ### P30 - `trust proxy: true` i sfałszowany `X-Forwarded-For`
 **Źle:** `app.set('trust proxy', true)`: klient ustawia `X-Forwarded-For: 1.2.3.4`, każde żądanie ma „nowe IP”,
 throttling i blokada po IP nie działają.
 **Dobrze:** `trust proxy` = `1` (ufamy dokładnie jednemu hopowi: Caddy); Caddy nadpisuje nagłówek (D30).
 **Test:** 6 prób logowania z różnymi `X-Forwarded-For` → szósta 429.
-**Kod:** -
+**Kod:** `backend/src/app.setup.ts` (`trust proxy` 1), Caddy nadpisuje `X-Forwarded-For`; test z logowaniem w E1
 
 ### P31 - Konto domyślne / seed w produkcji
 **Źle:** migracja tworzy `admin@golabex.local` / `admin123`.
@@ -274,7 +274,7 @@ throttling i blokada po IP nie działają.
 **Źle:** `secret: process.env.JWT_SECRET ?? 'dev-secret'`: brak zmiennej w produkcji = znany sekret.
 **Dobrze:** schemat walidacji konfiguracji; brak lub < 32 bajtów → proces nie startuje (D19).
 **Test:** start z pustym `JWT_ACCESS_SECRET` → błąd z nazwą zmiennej.
-**Kod:** -
+**Kod:** `backend/src/config/app-config.ts`, `backend/src/main.ts`; `app-config.spec.ts` V38, VX01
 
 ### P33 - Fail open w `catch`
 **Źle:**
@@ -293,7 +293,7 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 **Źle:** `SwaggerModule.setup('api/docs', …)` bez warunku: pełna mapa API dla atakującego.
 **Dobrze:** tylko przy `NODE_ENV !== 'production'` (D20).
 **Test:** start z `NODE_ENV=production` → `/api/docs` 404.
-**Kod:** -
+**Kod:** `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39
 
 ### P36 - Brak limitów rozmiaru, ReDoS, bomba dekompresyjna
 **Źle:** domyślne limity, regex z zagnieżdżonymi kwantyfikatorami na danych od klienta, `sharp()` bez `limitInputPixels`.
@@ -388,3 +388,12 @@ maila; różnica czasu ujawnia konto (CWE-208).
 **Dobrze:** Argon2id na obu ścieżkach, e-mail po odpowiedzi. Ograniczenie: nowe konto robi dodatkowy zapis do bazy,
 różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: PLAN.
 **Test:** unit: obie ścieżki wołają hash; e2e: odpowiedź < 1 s przy mocku maila z opóźnieniem 2 s. **Kod:** -
+
+### P50 - Domyślne strony błędów frameworka łamią ścisłe CSP
+**Źle:** ścisłe `style-src` z nonce, ale strony 404 i błędu renderowania zostają domyślne; Next.js renderuje je
+z inline `style`, przeglądarka blokuje style i wypisuje naruszenia CSP. Kusi wtedy dopisanie `'unsafe-inline'`,
+co otwiera drogę wstrzyknięciu stylów (exfiltracja przez selektory CSS, CWE-79).
+**Dobrze:** własne `not-found.tsx`, `error.tsx`, `global-error.tsx` ostylowane klasami; CSP bez zmian (D18 p.5).
+Wykryte spike'iem E0a. Status: ZROBIONE.
+**Test:** `/qa`: wejście na nieistniejącą trasę, konsola bez naruszeń CSP (wynik w `12-weryfikacja.md`).
+**Kod:** `frontend/app/not-found.tsx`, `frontend/app/error.tsx`, `frontend/app/global-error.tsx`, `frontend/proxy.ts`

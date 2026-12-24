@@ -24,7 +24,18 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 
 | Zabezpieczenie | Jak pokazać | Oczekiwany wynik | Wiersz V |
 |---|---|---|---|
-| (uzupełniane od E0a) | | | |
+| deny by default: trasa bez `@Public()` | `pnpm --filter backend test:e2e -t "D14"` | 401 `UNAUTHENTICATED` | D14 (`http-baseline`) |
+| CSRF: obcy albo brak `Origin` | `pnpm --filter backend test:e2e -t "D4"` | 403 `ORIGIN_REJECTED` | D4 |
+| tylko JSON | `pnpm --filter backend test:e2e -t "VE17"` | 415 `UNSUPPORTED_MEDIA_TYPE` | VE17 |
+| limit ciała 100 KB | `pnpm --filter backend test:e2e -t "413"` | 413 `PAYLOAD_TOO_LARGE` z `requestId` | D17 |
+| throttling per IP | `pnpm --filter backend test:e2e -t "VX09"` | 101. żądanie → 429 z `Retry-After` | VX09 |
+| brak szczegółów błędu | `pnpm --filter backend test:e2e -t "V34"` | 500 tylko z kodem i `requestId`, stack w logu serwera | V34 |
+| Swagger tylko poza produkcją | `pnpm --filter backend test:e2e -t "V39"` | `/api/docs` w produkcji → 404 | V39 |
+| fail closed konfiguracji | `pnpm --filter backend test -t "V38"`; na żywo pusty `JWT_ACCESS_SECRET` w `.env` i `docker compose up backend` | `CONFIG_INVALID JWT_ACCESS_SECRET: is required`, kontener nie startuje | V38 |
+| role bazy i dziennik append-only | `pnpm --filter backend test:e2e database-roles` | `permission denied` dla `golabex_app`; trigger odrzuca `UPDATE` nawet właściciela | VX11, V36 |
+| CSP z nonce | przeglądarka: DevTools → nagłówek `Content-Security-Policy` na `/`; w konsoli `document.body.insertAdjacentHTML('beforeend', '<img src=x onerror=alert(1)>')` | brak `alert`, w konsoli naruszenie `script-src` (handler inline bez nonce) | P10 |
+| izolacja kontenerów | `docker compose exec frontend wget -qO- http://postgres:5432` | `bad address 'postgres:5432'` (frontend nie widzi sieci `data`) | VX12 |
+| uprawnienia kontenerów | `docker inspect golabex-backend-1 --format "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}"` | `node true [ALL]` | V44 |
 
 ## 2. Runbook dnia obrony
 
@@ -35,6 +46,7 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | dzień wcześniej | `pnpm stripe:secret`, sekret webhooka w `.env`, płatność testowa 4242 przechodzi do PAID | właściciel konta Stripe |
 | dzień wcześniej | nagranie zapasowe przepływów zależnych od SaaS (płatność, zdjęcia) | zespół |
 | przed pokazem | `docker compose up -d`, `pnpm cli:seed-dev`, dwa okna przeglądarki (zwykłe i prywatne) | zespół |
+| przed pokazem testów e2e | baza musi mieć port na hoście: `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres` (`DEV_DB_PORT` w `.env`, gdy 5432 jest zajęty) | osoba pokazująca testy |
 | w trakcie | e-maile pokazujemy w Mailpit (`http://127.0.0.1:8025`), nie w Resend | - |
 
 Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera, więc każda oferta daje

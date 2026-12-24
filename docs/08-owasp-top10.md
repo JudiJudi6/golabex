@@ -20,22 +20,22 @@ funkcje administratora. Od 2025 obejmuje też SSRF (CWE-918) i CSRF (CWE-352).
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | deny by default: globalny `JwtAuthGuard`, wyjątki tylko przez `@Public()` | K | D14 | PLAN | |
+| 1 | deny by default: globalny `JwtAuthGuard`, wyjątki tylko przez `@Public()` | K | D14 | ZROBIONE (E0a: odmowa bez `@Public()`; sesja w E1) | `backend/src/common/auth/jwt-auth.guard.ts`, `app.module.ts`; `backend/test/http-baseline.e2e-spec.ts` D14 |
 | 2 | `RolesGuard`: brak `@Roles` na chronionym endpoincie = 403 | K | D14 | PLAN | |
 | 3 | rola i status z bazy przy każdym żądaniu (zmiana działa natychmiast) | P/K | D3 | PLAN | |
 | 4 | warunek właściciela w zapytaniu (`where: { id, sellerId }`), 404 dla cudzego | K | D14 | PLAN | |
 | 5 | tożsamość tylko z sesji (`@CurrentUser()`), brak `userId` w DTO | K | D14, D17 | PLAN | |
 | 6 | reguły biznesowe jako kontrola dostępu: hodowca nie licytuje swoich, admin nie handluje | P/K | D8, D13 | PLAN | |
 | 7 | brak nadawania roli `ADMIN` przez API; admin nie zmienia siebie | P | D13 | PLAN | |
-| 8 | CSRF: `SameSite=Strict`, OriginGuard, tylko JSON | K/C | D4 | PLAN | |
+| 8 | CSRF: `SameSite=Strict`, OriginGuard, tylko JSON | K/C | D4 | PLAN | E0a ZROBIONE: `origin.guard.ts`, `json-only.middleware.ts`, `backend/test/http-baseline.e2e-spec.ts` D4, VE17; `SameSite` w E1 |
 | 9 | brak CORS (jeden origin przez Caddy) | C | D2 | PLAN | |
 | 10 | zdjęcia przez signed URL tylko dla aukcji widocznych dla żądającego | K | D11 | PLAN | |
 | 11 | test e2e: każda trasa bez `@Public()` zwraca 401 bez sesji; macierz ról z `04-rbac.md` | K | D14 | PLAN | |
 | 12 | odmowy dostępu logowane jako `ACCESS_DENIED` | K | D15 | PLAN | |
-| 13 | throttling API (ogranicza automatyczne zgadywanie zasobów) | C | D30 | PLAN | |
+| 13 | throttling API (ogranicza automatyczne zgadywanie zasobów) | C | D30 | ZROBIONE (globalny 100/min/IP; limity tras w E1+) | `ip-throttler.guard.ts`, `security.constants.ts`; `backend/test/http-baseline.e2e-spec.ts` VX09 |
 | 14 | SSRF (CWE-918) | - | - | NIE DOTYCZY | aplikacja nie pobiera zasobów z adresów od użytkownika; hosty Stripe/Resend/Supabase stałe z konfiguracji; uzasadnienie do potwierdzenia przeglądem kodu (`grep` po `fetch`, `axios`, `http.request`) |
 | 15 | path traversal (CWE-22) | K | D11 | PLAN | nazwy obiektów w storage generowane przez serwer; brak odczytu plików po nazwie od klienta |
-| 16 | listowanie katalogów, `.git`, pliki kopii w web root | C | D2 | PLAN | Caddy nie serwuje plików z dysku poza buildem Next; obraz bez `.git` (`.dockerignore`) |
+| 16 | listowanie katalogów, `.git`, pliki kopii w web root | C | D2 | ZROBIONE | `caddy/Caddyfile` bez `file_server`, `.dockerignore` (przegląd konfiguracji); Caddy nie serwuje plików z dysku poza buildem Next; obraz bez `.git` (`.dockerignore`) |
 
 ## A02:2025 - Security Misconfiguration
 
@@ -45,19 +45,19 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | walidacja `.env` przy starcie, brak wartości domyślnych dla sekretów | K | D19 | PLAN | |
-| 2 | nagłówki: helmet w API, CSP z nonce w Next, wspólne w Caddy; brak `X-Powered-By` | C | D18, D2 | PLAN | |
+| 1 | walidacja `.env` przy starcie, brak wartości domyślnych dla sekretów | K | D19 | ZROBIONE | `backend/src/config/app-config.ts`, `main.ts`; `app-config.spec.ts` V38, VX01 |
+| 2 | nagłówki: helmet w API, CSP z nonce w Next, wspólne w Caddy; brak `X-Powered-By` | C | D18, D2 | ZROBIONE | `security-headers.ts`, `frontend/proxy.ts`, `caddy/Caddyfile`; `backend/test/http-baseline.e2e-spec.ts` V41; spike CSP `/browse` (D18 p.5) |
 | 3 | ciasteczka `HttpOnly`, `Secure`, `SameSite=Strict`, prefiksy `__Host-`/`__Secure-` | C | D3 | PLAN | |
-| 4 | Swagger tylko poza produkcją | C | D20 | PLAN | |
-| 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | PLAN | |
-| 6 | kontenery: non-root, read-only, `cap_drop: ALL`, `no-new-privileges`, limity | C | D25 | PLAN | |
-| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | PLAN | |
-| 8 | najmniejsze uprawnienia w bazie (migrator vs app) | C | D16 | PLAN | |
-| 9 | `trust proxy` = 1 (IP tylko z nagłówka ustawionego przez Caddy) | C | D30 | PLAN | |
+| 4 | Swagger tylko poza produkcją | C | D20 | ZROBIONE | `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39 |
+| 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
+| 6 | kontenery: non-root, read-only, `cap_drop: ALL`, `no-new-privileges`, limity | C | D25 | ZROBIONE | `docker-compose.yml` (`x-hardening`), Dockerfile; V44 ręcznie |
+| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | ZROBIONE | `docker-compose.yml` (`networks`); VX12 ręcznie |
+| 8 | najmniejsze uprawnienia w bazie (migrator vs app) | C | D16 | ZROBIONE | `db/init/01-roles.sh`, migracja `grants`; `backend/test/database-roles.e2e-spec.ts` VX11 |
+| 9 | `trust proxy` = 1 (IP tylko z nagłówka ustawionego przez Caddy) | C | D30 | ZROBIONE | `backend/src/app.setup.ts`; `clientIp` w logu sprawdzony ręcznie 2026-12-23 |
 | 10 | brak kont domyślnych, seed dev zablokowany w produkcji | P | D13 | PLAN | |
-| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | PLAN | |
+| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | ZROBIONE | `backend/Dockerfile`, `frontend/Dockerfile` (standalone, `pnpm deploy --prod`) |
 | 12 | XXE (CWE-611, CWE-776) | - | - | NIE DOTYCZY | aplikacja nie przyjmuje ani nie parsuje XML; SVG odrzucane przy uploadzie |
-| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | PLAN | |
+| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | PLAN | E0a: nagłówki API w `backend/test/http-baseline.e2e-spec.ts` V41; ciasteczka w E1 |
 
 ## A03:2025 - Software Supply Chain Failures
 
@@ -67,10 +67,10 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21 | PLAN | |
-| 2 | `minimumReleaseAge` (3 dni) | C | D21 | PLAN | |
-| 3 | skrypty instalacyjne zablokowane, jawna lista wyjątków | C | D21 | PLAN | |
-| 4 | obrazy Dockera po digest, Actions po SHA | C | D21 | PLAN | |
+| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21 | PLAN | E0a: `--frozen-lockfile` w obu Dockerfile; CI w E0b |
+| 2 | `minimumReleaseAge` (3 dni) | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`minimumReleaseAge: 4320`, `trustPolicy: no-downgrade`) |
+| 3 | skrypty instalacyjne zablokowane, jawna lista wyjątków | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`strictDepBuilds`, `allowBuilds`); build bez `ERR_PNPM_IGNORED_BUILDS` |
+| 4 | obrazy Dockera po digest, Actions po SHA | C | D21 | PLAN | E0a: obrazy po digest w `docker-compose.yml` i Dockerfile; Actions w E0b |
 | 5 | `pnpm audit`, Dependabot, gitleaks w CI | C | D21 | PLAN | |
 | 6 | SBOM CycloneDX generowany w CI | C | D21 | PLAN | |
 | 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | PLAN | |
@@ -90,7 +90,7 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 4 | JWT: HS256 przypięty, sekret ≥ 256 bitów, `iss`/`aud` | K | D3 | PLAN | |
 | 5 | porównania sekretów w czasie stałym (`timingSafeEqual`) | K | - | PLAN | |
 | 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2 | PLAN | `11-scenariusz-wdrozenia.md` |
-| 7 | `Cache-Control: no-store` dla odpowiedzi z danymi użytkownika | C | - | PLAN | |
+| 7 | `Cache-Control: no-store` dla odpowiedzi z danymi użytkownika | C | - | ZROBIONE | `security-headers.ts`; `backend/test/http-baseline.e2e-spec.ts` V41 |
 | 8 | brak przechowywania danych kart (Stripe Checkout) | P | D12 | PLAN | |
 | 9 | szyfrowanie danych w spoczynku (dysk, backupy) | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
 | 10 | kryptografia postkwantowa | - | - | DŁUG | poza zakresem projektu; zależna od TLS Caddy/Go i bibliotek |
@@ -102,14 +102,14 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | Prisma z parametrami, `$queryRaw` tylko jako tagged template | K | D17 | PLAN | |
-| 2 | zakaz `$queryRawUnsafe`/`$executeRawUnsafe` (reguła lint + test grep) | K | D17 | PLAN | |
+| 1 | Prisma z parametrami, `$queryRaw` tylko jako tagged template | K | D17 | ZROBIONE | `health.controller.ts`; reguła ESLint w `eslint.config.mjs` |
+| 2 | zakaz `$queryRawUnsafe`/`$executeRawUnsafe` (reguła lint + test grep) | K | D17 | ZROBIONE (reguła lint; test grep w E8) | `eslint.config.mjs` (`no-restricted-properties`), sprawdzona na celowo złym pliku |
 | 3 | sortowanie i filtry z białej listy (enum), nigdy nazwa kolumny od klienta | K | D17 | PLAN | |
-| 4 | walidacja DTO: typ, długość, format, enum | K | D17 | PLAN | |
-| 5 | XSS: zwykły tekst, escaping Reacta, zakaz `dangerouslySetInnerHTML` | K | D18 | PLAN | |
-| 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | PLAN | |
+| 4 | walidacja DTO: typ, długość, format, enum | K | D17 | ZROBIONE (globalny `ValidationPipe`; DTO tras od E1) | `app.module.ts`, `validation-exception.factory.ts`; `backend/test/http-baseline.e2e-spec.ts` D17 |
+| 5 | XSS: zwykły tekst, escaping Reacta, zakaz `dangerouslySetInnerHTML` | K | D18 | ZROBIONE (reguła lint) | `eslint.config.mjs` (`dangerouslySetInnerHTML`, atrybut `style`) |
+| 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
 | 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | PLAN | |
-| 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | PLAN | |
+| 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | ZROBIONE | `logger.options.ts` (pino JSON, wartości jako pola) |
 | 9 | OS command injection (CWE-78) | - | - | NIE DOTYCZY | brak wywołań powłoki (`child_process`) w kodzie aplikacji; do potwierdzenia testem grep |
 | 10 | LDAP, XPath, EL/OGNL injection | - | - | NIE DOTYCZY | brak tych interpreterów w stacku |
 | 11 | NoSQL injection | - | - | NIE DOTYCZY | tylko PostgreSQL; pola `jsonb` nie są odpytywane wyrażeniami od klienta |
@@ -133,7 +133,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 9 | upload: sygnatura bajtów, przekodowanie, limity (CWE-434) | P/K | D11 | PLAN | |
 | 10 | płatność: status tylko z webhooka, kwota z serwera | P | D12 | PLAN | |
 | 11 | brak pytań pomocniczych w odzyskiwaniu konta (tylko e-mail z tokenem) | P | D30 | PLAN | |
-| 12 | separacja warstw sieciowych (edge / data) | P/C | D25 | PLAN | |
+| 12 | separacja warstw sieciowych (edge / data) | P/C | D25 | ZROBIONE | `docker-compose.yml`; VX12 ręcznie |
 | 13 | testy przypadków nadużyć (misuse cases) obok przypadków użycia | K | CLAUDE.md §6 | PLAN | |
 
 ## A07:2025 - Authentication Failures
@@ -164,9 +164,9 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 |---|---|---|---|---|---|
 | 1 | podpis webhooka Stripe na surowym ciele, tolerancja czasu | K | D12 | PLAN | |
 | 2 | idempotencja zdarzeń (`stripe_events`) i kontrola krzyżowa kwoty | K | D12 | PLAN | |
-| 3 | mass assignment (CWE-915): `whitelist` + `forbidNonWhitelisted` | K | D17 | PLAN | |
-| 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | PLAN | |
-| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21 | PLAN | |
+| 3 | mass assignment (CWE-915): `whitelist` + `forbidNonWhitelisted` | K | D17 | ZROBIONE | `app.module.ts` (`whitelist`, `forbidNonWhitelisted`); `backend/test/http-baseline.e2e-spec.ts` D17 |
+| 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | ZROBIONE | `next/font` serwuje fonty z własnej domeny, CSP `font-src 'self'` w `frontend/proxy.ts` |
+| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21 | PLAN | E0a: lockfile, digest obrazów; Actions i PR w E0b |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
 
@@ -179,12 +179,12 @@ w końcówce aukcji przejdzie niezauważony.
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
 | 1 | tabela `security_events` z typem, poziomem, użytkownikiem, IP, `requestId` | K | D15 | PLAN | |
-| 2 | append-only wymuszone w bazie (trigger + uprawnienia) | C | D15, D16 | PLAN | |
+| 2 | append-only wymuszone w bazie (trigger + uprawnienia) | C | D15, D16 | ZROBIONE | migracja `grants` (trigger + REVOKE); `backend/test/database-roles.e2e-spec.ts` V36, VX11 |
 | 3 | logowane: auth, MFA, reset, odmowy dostępu, CSRF, odrzucone/podejrzane oferty, webhook, akcje admina | K | D15 | PLAN | |
-| 4 | logi aplikacji JSON (pino) z redakcją sekretów (CWE-532) | K/C | D15 | PLAN | |
+| 4 | logi aplikacji JSON (pino) z redakcją sekretów (CWE-532) | K/C | D15 | PLAN | E0a: `logger.options.ts` (redakcja, serializery tylko id/metoda/ścieżka/IP); test redakcji w E1 |
 | 5 | alert e-mail dla zdarzeń `HIGH` z ograniczeniem częstotliwości | K | D15 | PLAN | |
 | 6 | panel admina z filtrami dziennika | K | D15 | PLAN | |
-| 7 | `requestId` w logach i odpowiedziach błędów (korelacja) | K | D19 | PLAN | |
+| 7 | `requestId` w logach i odpowiedziach błędów (korelacja) | K | D19 | ZROBIONE | `request-id.ts`, `logger.options.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34, D17 |
 | 8 | retencja 90 dni | C | D15 | PLAN | |
 | 9 | centralny system logów (Loki/ELK), SIEM | - | - | DŁUG | scenariusz wdrożenia |
 
@@ -196,13 +196,13 @@ w końcówce aukcji przejdzie niezauważony.
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | globalny filtr wyjątków jako ostatnia linia, bezpieczny komunikat + `requestId` | K | D19 | PLAN | |
-| 2 | fail closed: brak konfiguracji = brak startu; błąd weryfikacji = odmowa | K | D19 | PLAN | |
+| 1 | globalny filtr wyjątków jako ostatnia linia, bezpieczny komunikat + `requestId` | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
+| 2 | fail closed: brak konfiguracji = brak startu; błąd weryfikacji = odmowa | K | D19 | ZROBIONE (konfiguracja; weryfikacje od E1) | `app-config.ts`, `main.ts`; `app-config.spec.ts` V38 |
 | 3 | transakcje z pełnym rollbackiem (oferta, zamknięcie, webhook) | K | D9, D12, D28 | PLAN | |
 | 4 | timeouty i obsługa błędów usług zewnętrznych; e-mail poza transakcją | K | D22 | PLAN | |
-| 5 | limity zasobów: ciało żądania, pliki, piksele, throttling | C | D11, D30 | PLAN | |
-| 6 | `unhandledRejection`/`uncaughtException` → log i restart procesu | K | D19 | PLAN | |
-| 7 | brakujące/nieprawidłowe parametry (CWE-234) → 400 z walidacji, nie 500 | K | D17 | PLAN | |
+| 5 | limity zasobów: ciało żądania, pliki, piksele, throttling | C | D11, D30 | PLAN | E0a: ciało 100 KB (Caddy + Express, `backend/test/http-baseline.e2e-spec.ts` D17 413), throttling VX09; pliki i piksele w E4 |
+| 6 | `unhandledRejection`/`uncaughtException` → log i restart procesu | K | D19 | ZROBIONE (bez testu automatycznego) | `backend/src/main.ts` (log i `exit(1)`, restart przez `restart: unless-stopped`) |
+| 7 | brakujące/nieprawidłowe parametry (CWE-234) → 400 z walidacji, nie 500 | K | D17 | ZROBIONE | `validation-exception.factory.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` D17 |
 | 8 | błąd zapisu zdarzenia bezpieczeństwa nie przepuszcza operacji chronionej | K | D19 | PLAN | |
 
 ---

@@ -1,0 +1,16 @@
+packages:
+  - backend
+  - frontend
+
+minimumReleaseAge: 4320
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+strictDepBuilds: true
+engineStrict: true
+
+allowBuilds:
+  sharp: true
+  prisma: true
+  "@prisma/engines": true
+  "@parcel/watcher": false
+  "@scarf/scarf": false

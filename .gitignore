@@ -16,3 +16,7 @@ coverage/
 .DS_Store
 Thumbs.db
 *.log
+
+next-env.d.ts
+docker-compose.override.yml
+backend/src/generated/

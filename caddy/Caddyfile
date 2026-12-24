@@ -1,0 +1,36 @@
+{
+	admin off
+}
+
+{$CADDY_SITE_ADDRESS::8080} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+		-Via
+	}
+
+	@photos path_regexp ^/api/v1/auctions/[^/]+/photos$
+	handle @photos {
+		request_body {
+			max_size 26MB
+		}
+		reverse_proxy backend:4000
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 100KB
+		}
+		reverse_proxy backend:4000
+	}
+
+	handle /socket.io/* {
+		reverse_proxy backend:4000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
