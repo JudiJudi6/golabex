@@ -82,6 +82,7 @@ function RejectForm({ application, onBack, onDecided }: { application: AdminAppl
         minLength={REASON_LENGTH.min}
         maxLength={REASON_LENGTH.max}
         required
+        autoFocus
         error={errors['reason']}
       />
       <FailureNotice failure={failure} />
@@ -99,6 +100,7 @@ function RejectForm({ application, onBack, onDecided }: { application: AdminAppl
 
 function ReviewPanel({ application, onClose, onDecided }: { application: AdminApplication; onClose: () => void; onDecided: (decided: Decided) => void }) {
   const [rejecting, setRejecting] = useState(false);
+  const [backFromReject, setBackFromReject] = useState(false);
   const [approving, setApproving] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
 
@@ -119,7 +121,10 @@ function ReviewPanel({ application, onClose, onDecided }: { application: AdminAp
     <>
       <ApplicationFields application={application} />
       {rejecting ? (
-        <RejectForm application={application} onBack={() => setRejecting(false)} onDecided={onDecided} />
+        <RejectForm application={application} onBack={() => {
+            setRejecting(false);
+            setBackFromReject(true);
+          }} onDecided={onDecided} />
       ) : (
         <>
           <FailureNotice failure={failure} />
@@ -127,7 +132,7 @@ function ReviewPanel({ application, onClose, onDecided }: { application: AdminAp
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="button" variant="secondary" className="text-danger" onClick={() => setRejecting(true)}>
+            <Button type="button" variant="secondary" className="text-danger" autoFocus={backFromReject} onClick={() => setRejecting(true)}>
               Reject
             </Button>
             <Button type="button" disabled={approving} onClick={() => void approve()}>

@@ -38,7 +38,16 @@ function ApplicationForm({ previous, onSubmitted }: { previous: Application | nu
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
-      <TextField label="Farm name" name="farmName" defaultValue={previous?.farmName} minLength={3} maxLength={100} required error={errors['farmName']} />
+      <TextField
+        label="Farm name"
+        name="farmName"
+        defaultValue={previous?.farmName}
+        minLength={3}
+        maxLength={100}
+        required
+        autoFocus={previous !== null}
+        error={errors['farmName']}
+      />
       <TextField
         label="Registry number"
         name="registryNumber"
