@@ -298,7 +298,7 @@ describe('Authentication', () => {
       const user = await createUser(app);
       const session = await login(app, user.email);
       const jwt = app.get(JwtService);
-      return { jwt, claims: jwt.decode<{ sub: string; sid: string; mfa: boolean }>(session.access) };
+      return { jwt, claims: jwt.decode<{ sub: string; sid: string }>(session.access) };
     }
 
     function unsigned(claims: object): string {
@@ -308,7 +308,7 @@ describe('Authentication', () => {
 
     it('V07 rejects tokens with a foreign secret, no algorithm, a wrong audience or an expired lifetime', async () => {
       const { jwt, claims } = await sessionClaims();
-      const payload = { sub: claims.sub, sid: claims.sid, mfa: false };
+      const payload = { sub: claims.sub, sid: claims.sid };
       const forged = [
         jwt.sign(payload, { secret: 'f'.repeat(64) }),
         unsigned(payload),
@@ -325,7 +325,7 @@ describe('Authentication', () => {
 
     it('V07 records ACCESS_DENIED for a bad signature but not for an expired token', async () => {
       const { jwt, claims } = await sessionClaims();
-      const payload = { sub: claims.sub, sid: claims.sid, mfa: false };
+      const payload = { sub: claims.sub, sid: claims.sid };
       const forger = client();
       const late = client();
       await forger.get('/auth/me', { '__Host-gx_access': jwt.sign(payload, { secret: 'f'.repeat(64) }) });
@@ -337,7 +337,7 @@ describe('Authentication', () => {
     it('V07 rejects a correctly signed token whose session belongs to someone else', async () => {
       const { jwt, claims } = await sessionClaims();
       const other = await createUser(app);
-      const token = jwt.sign({ sub: other.id, sid: claims.sid, mfa: false });
+      const token = jwt.sign({ sub: other.id, sid: claims.sid });
       expect((await client().get('/auth/me', { '__Host-gx_access': token })).status).toBe(401);
     });
   });

@@ -948,7 +948,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: M1, A2, A4, A5, Q2, M4
   - Files: `backend/src/auth/mfa.service.ts`, `mfa.controller.ts`, `auth.dto.ts`, `auth.constants.ts`, `common/errors/error-codes.ts`, `backend/package.json`
   - Verify: e2e VE12, VE25, VE28; `pnpm audit` wpisany do `10`
-- [ ] **T5 (P1, human: ~1 d / CC: ~20 min)** — auth — gałąź MFA logowania i `mfa/verify` (M2, A1, Q3)
+- [x] **T5 (P1, human: ~1 d / CC: ~20 min)** — auth — gałąź MFA logowania i `mfa/verify` (M2, A1, Q3)
   - Surfaced by: M2, A1, Q3
   - Files: `backend/src/auth/auth.service.ts`, `auth.controller.ts`, `auth.cookies.ts`, `sessions.service.ts`, `mfa.service.ts`
   - Verify: e2e V20 (część E2), VE03, VE04 (MFA), VE26

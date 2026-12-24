@@ -7,11 +7,12 @@ import { requestContext } from '../common/http/request-context.js';
 import {
   AUTH_THROTTLE_LIMITS,
   EMAIL_ACCEPTED_MESSAGE,
+  MFA_CHALLENGE_COOKIE,
   REFRESH_COOKIE,
   REGISTER_ACCEPTED_MESSAGE,
 } from './auth.constants.js';
-import { clearSessionCookies, setSessionCookies } from './auth.cookies.js';
-import { EmailDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './auth.dto.js';
+import { clearMfaChallengeCookie, clearSessionCookies, setMfaChallengeCookie, setSessionCookies } from './auth.cookies.js';
+import { EmailDto, LoginDto, MfaVerifyDto, RegisterDto, ResetPasswordDto, TokenDto } from './auth.dto.js';
 import { AuthService, type MeResponse } from './auth.service.js';
 import { limitPerMinute as limit } from './auth.throttle.js';
 import { SessionsService } from './sessions.service.js';
@@ -60,8 +61,32 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ mfaRequired: boolean }> {
-    setSessionCookies(response, await this.auth.login(dto, requestContext(request)));
+    const result = await this.auth.login(dto, requestContext(request));
+    if (result.mfaRequired) {
+      setMfaChallengeCookie(response, result.challenge);
+      return { mfaRequired: true };
+    }
+    setSessionCookies(response, result.session);
     return { mfaRequired: false };
+  }
+
+  @Public()
+  @limit(AUTH_THROTTLE_LIMITS.mfaVerify)
+  @Post('mfa/verify')
+  @HttpCode(200)
+  async verifyMfa(
+    @Body() dto: MfaVerifyDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ user: MeResponse }> {
+    const challenge = (request.cookies as Record<string, unknown> | undefined)?.[MFA_CHALLENGE_COOKIE];
+    if (typeof challenge !== 'string') {
+      throw new ApiError('UNAUTHENTICATED');
+    }
+    const { session, user } = await this.auth.verifyMfa(challenge, dto.code, requestContext(request));
+    setSessionCookies(response, session);
+    clearMfaChallengeCookie(response);
+    return { user };
   }
 
   @Public()

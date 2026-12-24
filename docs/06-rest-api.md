@@ -85,9 +85,11 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | POST | `/reset-password` | P | `{ token, newPassword }` | `204`, wszystkie sesje unieważnione / `400 INVALID_TOKEN` | 5/min/IP |
 | GET | `/me` | U | - | `200 { id, email, displayName, role, mfaEnabled, mfaSession }` | - |
 
-Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `/login` zawsze zwraca
-`mfaRequired: false`. `/mfa/verify`: zły kod liczy się do blokady konta; udane zeruje licznik (dla konta z MFA
-`/login` go nie zeruje, `design/auth.md` §4.2 p.6). Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
+Stan: trasy z tabeli działają od E1, `/mfa/verify` i gałąź MFA w `/login` od E2. Dla konta z MFA `/login` ustawia
+ciasteczko wyzwania `__Host-gx_mfa` (JWT z `aud = golabex-mfa`, 5 min) zamiast ciasteczek sesji i nie zeruje licznika
+blokady (`design/auth.md` §4.2 p.6). `/mfa/verify`: `user` to ten sam obiekt co w `/me`; brak lub wygaśnięcie wyzwania,
+konto nieaktywne albo z wyłączonym MFA → `401 UNAUTHENTICATED`; zły kod i blokada → `401 INVALID_CREDENTIALS`, zły
+kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
 
 ## 3. Konto `/api/v1/account`
 

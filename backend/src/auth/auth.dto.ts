@@ -60,3 +60,9 @@ export class MfaDisableDto extends CurrentPasswordDto {
   @MaxLength(SECOND_FACTOR_INPUT_MAX_LENGTH)
   code!: string;
 }
+
+export class MfaVerifyDto {
+  @IsString()
+  @MaxLength(SECOND_FACTOR_INPUT_MAX_LENGTH)
+  code!: string;
+}

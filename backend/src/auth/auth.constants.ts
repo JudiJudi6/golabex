@@ -32,6 +32,9 @@ export const SECOND_FACTOR_INPUT_MAX_LENGTH = 40;
 export const JWT_ISSUER = 'golabex';
 export const JWT_AUDIENCE = 'golabex-api';
 export const ACCESS_COOKIE = '__Host-gx_access';
+export const MFA_CHALLENGE_COOKIE = '__Host-gx_mfa';
+export const MFA_CHALLENGE_AUDIENCE = 'golabex-mfa';
+export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 export const REFRESH_COOKIE = '__Secure-gx_refresh';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 export const AUTH_THROTTLE_TTL_MS = 60_000;
@@ -46,6 +49,7 @@ export const AUTH_THROTTLE_LIMITS = {
   mfaSetup: 5,
   mfaEnable: 5,
   mfaDisable: 5,
+  mfaVerify: 5,
 } as const;
 export const REGISTER_ACCEPTED_MESSAGE = 'If the address can be registered, we sent a confirmation email.';
 export const EMAIL_ACCEPTED_MESSAGE = 'If an account needs it, we sent an email with the next step.';
