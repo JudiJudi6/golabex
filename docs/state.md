@@ -44,16 +44,16 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T5 zrobione: `RolesGuard`, VX16, VE31; `StepUpService`; `pagination.ts`; `PATCH /account/profile`, `POST /account/password` (VE34) | T6 (wniosek hodowcy) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T7 zrobione: `RolesGuard`, VX16, VE31; `StepUpService`; `pagination.ts`; profil, zmiana hasła (VE34); wnioski hodowcy z decyzjami admina (VE33) | T8 (admin użytkowników) |
 
 ## Następny krok
 
-**E3 implementacja na gałęzi `feat/e3-rbac`, zadania T6-T8** z `docs/design/admin.md` §7 (moduł
-`breeder-applications`: wniosek użytkownika i decyzje admina, VE33; admin użytkowników w `auth/admin-users.controller.ts`,
-VE32; listy przez `common/http/pagination.ts`), potem T9-T12. T1-T5 gotowe; przy T8 dopisać do
+**E3 implementacja na gałęzi `feat/e3-rbac`, zadanie T8** z `docs/design/admin.md` §7 (admin użytkowników w
+`auth/admin-users.controller.ts` + `AdminAccountsService`, VE32; lista przez `common/http/pagination.ts`, `:id` przez
+`common/http/admin.dto.ts`), potem T9-T12. T1-T7 gotowe; przy T8 dopisać do
 `backend/test/roles.e2e-spec.ts` asercję VE31 na `/admin/users` (admin bez MFA → 403 `MFA_REQUIRED`, kupujący → 403
-`FORBIDDEN`). Szablony e-maili `account-blocked` i `breeder-application-decided` oraz typy zdarzeń `ADMIN_ACTION`,
-`BREEDER_APPLICATION_SUBMITTED` dochodzą razem z T6-T8 (T9). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
+`FORBIDDEN`). Szablony `account-blocked`, `breeder-application-decided` i typy zdarzeń `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`
+już są (T9 w części); `account-blocked` czeka na użycie w T8. Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
 `backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
 każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
 typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
@@ -95,7 +95,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (T1-T5 zrobione, dalej T6) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (T1-T7 zrobione, dalej T8) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -107,6 +107,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E3 T6-T7: moduł `breeder-applications` (wniosek `BUYER`, częściowy `UNIQUE` → 409, odczyt ostatniego wniosku; lista admina, `approve`/`reject` warunkowym `UPDATE … status = 'PENDING'` w jednej transakcji ze zmianą roli, `ADMIN_ACTION`, e-mail po commicie); wspólne `common/http/admin.dto.ts` (`IdParamDto`, `ReasonDto`), wzorce zwykłego tekstu w `security.constants.ts`; szablony `account-blocked`, `breeder-application-decided` |
 | 2026-12-24 | E3 T2-T5: `StepUpService` wydzielony z `MfaService`; `common/http/pagination.ts` (strona 1-1000, 20 wierszy); `PATCH /account/profile` (`DISPLAY_NAME_PATTERN` w `auth.constants.ts`, inne pola → 400); `POST /account/password` (step-up liczony do blokady, polityka D5, jedna transakcja: hash + unieważnienie innych sesji + `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie „others”, 5/min/IP); `assertPasswordPolicy` wspólne w `password-policy.ts`; test V20 w `mfa.e2e-spec.ts` używa dokładnie kodu z `enable` (wcześniej padał na granicy 30-sekundowego kroku) |
 | 2026-12-24 | E3 T1: `RolesGuard` jako czwarty `APP_GUARD` (`common/auth/roles.guard.ts`, `roles.decorator.ts`): brak `@Roles` → 403, zła rola → 403, admin bez sesji MFA → 403 `MFA_REQUIRED` poza czterema trasami `@AllowWithoutMfa`; każde 403 → `ACCESS_DENIED`; `@Roles` na `/auth/me`, `/auth/logout`, `/account/mfa/*`; VX16 (metadane tras ↔ kolumna „Upr.” w `06`) i VE31 (`roles.e2e-spec.ts`); z T9 wcześniej: `APPLICATION_NOT_PENDING` w rejestrach (VX09 pilnował rozjazdu z `06`) |
 | 2026-12-24 | `/plan-eng-review` E3: D34 (jawne `@Roles` na każdej trasie, reguła MFA admina po roli użytkownika z czterema wyjątkami `@AllowWithoutMfa`, moduły bez `users/` i `admin/`), poprawka D14; `admin.md` §1, §7-§10 (T1-T12, tryby awarii, macierz testów, rejestr R1-R10); `04`, `06` (`APPLICATION_NOT_PENDING`, idempotentna blokada, odblokowanie do `PENDING_VERIFICATION`), `02` §5, `05`, `12` (VE31-VE34, VX16), `09` (P60-P62), `14`, `notifications.md`, `ui.md`; zewnętrzny głos niedostępny |

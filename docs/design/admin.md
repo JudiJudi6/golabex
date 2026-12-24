@@ -115,11 +115,11 @@ T10 → T11 → T12.
   ścieżki unieważnia wszystkie sesje, D6 p.9), polityka D5 dla `newPassword`, nowy hash, unieważnienie pozostałych
   sesji (bieżąca zostaje z tym samym `mfa`), zdarzenie `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie
   „other sessions”. Limit 5/min/IP. Test VE34.
-- [ ] **T6 (P1)** `breeder-applications`: `POST /account/breeder-application` (`@Roles('BUYER')`; długości w DTO, opisane w `05` §4:
+- [x] **T6 (P1)** `breeder-applications`: `POST /account/breeder-application` (`@Roles('BUYER')`; długości w DTO, opisane w `05` §4:
   `farmName` 3-100, `registryNumber` 3-40, `region` 2-60, `motivation` 20-1000, zwykły tekst; limit 5/min/IP), naruszenie częściowego
   `UNIQUE` (P2002) → 409 `APPLICATION_OPEN`; `GET /account/breeder-application` (`ALL_ROLES`) zwraca ostatni wniosek
   użytkownika albo `null` (tożsamość tylko z sesji, brak `:id`, więc brak IDOR z konstrukcji).
-- [ ] **T7 (P1)** admin wniosków (`breeder-applications/admin-breeder-applications.controller.ts`): lista
+- [x] **T7 (P1)** admin wniosków (`breeder-applications/admin-breeder-applications.controller.ts`): lista
   `?status&page`, `approve`, `reject` z `reason`; reguły §1 (warunkowe `UPDATE`, 409 `APPLICATION_NOT_PENDING`),
   zdarzenie `ADMIN_ACTION`, e-mail `breeder-application-decided` po commicie. Test VE33.
 - [ ] **T8 (P1)** admin użytkowników (`auth/admin-users.controller.ts`, `AdminAccountsService.block/unblock/list`):

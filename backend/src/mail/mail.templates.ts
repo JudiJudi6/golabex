@@ -7,6 +7,8 @@ export type MailTemplates = {
   'mfa-enabled': Record<string, never>;
   'mfa-disabled': Record<string, never>;
   'mfa-recovery-code-used': { remaining: number };
+  'account-blocked': Record<string, never>;
+  'breeder-application-decided': { approved: true } | { approved: false; reason: string };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -61,6 +63,23 @@ const renderers: Renderers = {
       'A recovery code was used to sign in',
       `Someone signed in to your GolabEx account with a recovery code. You have ${remaining} unused codes left. If this was not you, reset your password now.`,
     ),
+  'account-blocked': () =>
+    plain(
+      'Your GolabEx account was blocked',
+      'A moderator blocked your GolabEx account and signed out every session. If you think this is a mistake, reply to this email.',
+    ),
+  'breeder-application-decided': (decision, appOrigin) =>
+    decision.approved
+      ? withLink(
+          'Your breeder application was approved',
+          'Your GolabEx breeder application was approved. You can now list pigeons for auction.',
+          `${appOrigin}/account/breeder-application`,
+        )
+      : withLink(
+          'Your breeder application was not approved',
+          `Your GolabEx breeder application was not approved. Reason from the moderator: ${decision.reason}`,
+          `${appOrigin}/account/breeder-application`,
+        ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {

@@ -104,13 +104,16 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
 | GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
 | GET | `/auctions` | H | `?status&page` (także `DRAFT`) | `200 { items: [auctionSummary + payment?], page, pageSize, total }` (tylko własne; sprzedawca widzi stan płatności, DES-8) |
-| POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` | `201 { application }` / `409 APPLICATION_OPEN` |
+| POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` powstaje w E3, `/auctions`
 w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
+
+`application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
+`backend/src/breeder-applications/` (E3).
 
 Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 
@@ -160,9 +163,9 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/users` | `?q&role&status&page` | `200 { items: [{ id, email, displayName, role, status, mfaEnabled, createdAt }], page, pageSize, total }` |
 | POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` (także gdy już zablokowany, bez skutków ubocznych) / `403 FORBIDDEN` dla siebie i innego admina / `404` |
 | POST | `/users/:id/unblock` | - | `200` (konto bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`) / `403 FORBIDDEN` jak wyżej / `404` |
-| GET | `/breeder-applications` | `?status&page` | `200 { items, page, pageSize, total }` |
-| POST | `/breeder-applications/:id/approve` | - | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
-| POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
+| GET | `/breeder-applications` | `?status=PENDING\|APPROVED\|REJECTED&page` | `200 { items: [application + applicant: { id, email, displayName }], page, pageSize, total }` (od najnowszych) |
+| POST | `/breeder-applications/:id/approve` | - | `200 application + applicant` (wnioskodawca `BUYER` → `BREEDER` w tej samej transakcji) / `409 APPLICATION_NOT_PENDING` / `404` |
+| POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200 application + applicant` / `409 APPLICATION_NOT_PENDING` / `404` |
 | GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |
 | GET | `/auctions/:id/revisions` | - | `200 { items: [{ actor, changes, createdAt }], page, pageSize, total }` |
 | POST | `/auctions/:id/block` | `{ reason }` | `200` |

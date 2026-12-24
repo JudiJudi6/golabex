@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from './auth/auth.module.js';
+import { BreederApplicationsModule } from './breeder-applications/breeder-applications.module.js';
 import { IpThrottlerGuard } from './common/auth/ip-throttler.guard.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { OriginGuard } from './common/auth/origin.guard.js';
@@ -28,6 +29,7 @@ export class AppModule implements NestModule {
         PrismaModule,
         SecurityEventsModule,
         AuthModule,
+        BreederApplicationsModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({
           throttlers: [{ name: 'default', ttl: GLOBAL_THROTTLE.ttlMs, limit: GLOBAL_THROTTLE.limit }],
