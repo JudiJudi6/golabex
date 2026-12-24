@@ -223,10 +223,13 @@ function UsersContent() {
                         <Button
                           type="button"
                           variant="secondary"
-                          disabled={unblockingId === user.id}
+                          aria-disabled={unblockingId === user.id}
                           aria-label={`${user.status === 'BLOCKED' ? 'Unblock' : 'Block'} ${user.email}`}
-                          className={user.status === 'BLOCKED' ? '' : 'text-danger'}
+                          className={`aria-disabled:opacity-60 ${user.status === 'BLOCKED' ? '' : 'text-danger'}`}
                           onClick={() => {
+                            if (unblockingId !== null) {
+                              return;
+                            }
                             setNotice(null);
                             setActionFailure(null);
                             if (user.status === 'BLOCKED') {
