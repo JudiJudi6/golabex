@@ -228,7 +228,7 @@ export function TableScroll({ label, children }: { label: string; children: Reac
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface"
+      className="relative overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface"
     >
       {children}
     </div>
