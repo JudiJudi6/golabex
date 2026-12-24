@@ -126,10 +126,10 @@ T10 → T11 → T12.
   lista `?q&role&status&page` (szukanie po e-mailu i nazwie, `contains` + `mode: insensitive`, jawne mapowanie bez
   hasha i sekretów MFA, V05), `block` z `reason` (status, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail
   `account-blocked`), `unblock` (reguła `email_verified_at` z §1). Test VE32.
-- [ ] **T9 (P2)** rejestry: `APPLICATION_NOT_PENDING` (409) w `error-codes.ts`, `06` §1.1 i `frontend/lib/error-messages.ts`
+- [x] **T9 (P2)** rejestry: `APPLICATION_NOT_PENDING` (409) w `error-codes.ts`, `06` §1.1 i `frontend/lib/error-messages.ts`
   (VX09); typy zdarzeń `ADMIN_ACTION`, `PASSWORD_CHANGED`, `BREEDER_APPLICATION_SUBMITTED`; szablony `account-blocked`,
   `breeder-application-decided`, wariant `password-changed` (`notifications.md`).
-- [ ] **T10 (P2)** `backend/src/cli/seed-dev.ts`, część E3 (§3.2) z testem VX03.
+- [x] **T10 (P2)** `backend/src/cli/seed-dev.ts`, część E3 (§3.2) z testem VX03.
 - [ ] **T11 (P2)** frontend: `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application`
   (stany z `ui.md` §9), `/admin` → `/admin/users` (do E7), `/admin/users`, `/admin/applications`; po zmianie roli
   odświeżenie `/me`. Przed kodem `/plan-design-review`, po kodzie `/design-review` i `/qa`.

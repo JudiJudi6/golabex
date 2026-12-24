@@ -44,14 +44,16 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T8 zrobione: `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32) | T9 (domknięcie rejestrów), T10 (`seed-dev`) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11 (frontend, najpierw `/plan-design-review`) |
 
 ## Następny krok
 
-**E3 implementacja na gałęzi `feat/e3-rbac`, zadania T9-T10** z `docs/design/admin.md` §7: T9 w części już jest
-(kod `APPLICATION_NOT_PENDING`, typy zdarzeń, szablony e-maili); zostaje sprawdzenie `notifications.md` i opisów
-zdarzeń w `07`/`05`; T10 to część E3 w `backend/src/cli/seed-dev.ts` (§3.2) z testem VX03. Potem T11 (frontend, przed
-nim `/plan-design-review`) i T12 (`/review` + `/cso`, dokumenty). T1-T8 gotowe; przy T8 dopisać do
+**E3 na gałęzi `feat/e3-rbac`, zadanie T11 (frontend)** z `docs/design/admin.md` §7: najpierw `/plan-design-review`
+dla ekranów `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application` (stany z
+`ui.md` §9), `/admin` → `/admin/users`, `/admin/users`, `/admin/applications` (modal z powodem 5-500, `ui.md` §9);
+potem implementacja w `frontend/` (komunikaty z `frontend/lib/error-messages.ts`), `/design-review` i `/qa` na 375 i
+1280 px z kontami z `pnpm cli:seed-dev`. Potem T12 (`/review` + `/cso`, `08`, `09`, `raport.md`,
+`scenariusz-obrony.md`, `/document-release`). Backend T1-T10 gotowy; przy T8 dopisać do
 `backend/test/roles.e2e-spec.ts` asercję VE31 na `/admin/users` (admin bez MFA → 403 `MFA_REQUIRED`, kupujący → 403
 `FORBIDDEN`). Szablony `account-blocked`, `breeder-application-decided` i typy zdarzeń `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`
 już są (T9 w części); `account-blocked` czeka na użycie w T8. Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
@@ -96,7 +98,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (T1-T8 zrobione, dalej T9-T10) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (backend T1-T10 zrobiony, dalej T11 frontend) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -108,6 +110,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |
 | 2026-12-24 | E3 T8: `/admin/users` (lista z `q`/`role`/`status`, jawne pola), `block` (warunkowy `UPDATE` z pominięciem adminów, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail `account-blocked` bez powodu), `unblock` (`ACTIVE` albo `PENDING_VERIFICATION`), idempotencja bez zdarzeń; `06` naprawione (znak `\|` w kolumnie żądania psuł inwentarz tras) |
 | 2026-12-24 | E3 T6-T7: moduł `breeder-applications` (wniosek `BUYER`, częściowy `UNIQUE` → 409, odczyt ostatniego wniosku; lista admina, `approve`/`reject` warunkowym `UPDATE … status = 'PENDING'` w jednej transakcji ze zmianą roli, `ADMIN_ACTION`, e-mail po commicie); wspólne `common/http/admin.dto.ts` (`IdParamDto`, `ReasonDto`), wzorce zwykłego tekstu w `security.constants.ts`; szablony `account-blocked`, `breeder-application-decided` |
 | 2026-12-24 | E3 T2-T5: `StepUpService` wydzielony z `MfaService`; `common/http/pagination.ts` (strona 1-1000, 20 wierszy); `PATCH /account/profile` (`DISPLAY_NAME_PATTERN` w `auth.constants.ts`, inne pola → 400); `POST /account/password` (step-up liczony do blokady, polityka D5, jedna transakcja: hash + unieważnienie innych sesji + `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie „others”, 5/min/IP); `assertPasswordPolicy` wspólne w `password-policy.ts`; test V20 w `mfa.e2e-spec.ts` używa dokładnie kodu z `enable` (wcześniej padał na granicy 30-sekundowego kroku) |

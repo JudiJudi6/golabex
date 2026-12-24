@@ -207,7 +207,11 @@ zaloguje się hasłem admina, ten podpina swój TOTP) to SD32 w `13`.
 `REFRESH_TOKEN_REUSE` (HIGH), `REFRESH_TOKEN_REUSE_UNCONFIRMED` (WARN), `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET`,
 `PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`, `MFA_FAILED`, `MFA_RECOVERY_CODE_USED`, `ADMIN_CREATED` (HIGH, E2), `ORIGIN_REJECTED`
 (agregowane), `ACCESS_DENIED` (403 i zły podpis JWT, nie brak/wygaśnięcie tokenu; zły podpis agregowany per IP
-jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz), `LOGIN_FAILED` (agregowane per IP).
+jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz; odmowa `RolesGuard` z `details: { reason,
+route }`, E3), `LOGIN_FAILED` (agregowane per IP). Od E3 także `BREEDER_APPLICATION_SUBMITTED` (INFO) i `ADMIN_ACTION`
+(`details.action`: `block_user` WARN, `unblock_user`, `approve_application`, `reject_application` INFO; `userId` =
+admin, cel w `details.targetUserId`) oraz
+`SEED_EXECUTED` (INFO, `seed-dev`, gdy coś dodał).
 
 ## 6. Frontend
 
