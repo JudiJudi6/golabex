@@ -135,7 +135,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
     adres → bez dodatkowego originu, czyli placeholdery zamiast zdjęć, nigdy szersza polityka) + test funkcji polityki;
     komponenty §12.11.
   - [x] **T10c** katalog `/` (§12.3) i nagłówek wg DE3.
-  - [ ] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
+  - [x] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
   - [ ] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
   - [ ] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
   - [ ] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta z `seed-dev`, zdjęcia gołębi CC z katalogu
