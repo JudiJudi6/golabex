@@ -24,7 +24,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
-`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, E2 zamknięty).
+`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, E2 zamknięty),
+`feat/e3-rbac` (od `feat/e2-mfa`, E3 zamknięty).
 E1 działa: rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja refresh z wykrywaniem reuse,
 wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail` (Mailpit lokalnie); frontend: klient API,
 `AuthProvider`, ekrany auth. Testy 2026-12-23: backend unit 29, e2e 64, frontend 26, lint i typecheck czyste.
@@ -39,21 +40,31 @@ i typecheck czyste. Przeszły `/qa`, `/review`, `/cso` (partial; dwie podatnośc
 i `/document-release`.
 W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@example.test`, `qa-buyer-26061@example.test`
 (syntetyczne).
+E3 działa: `RolesGuard` z jawnymi `@Roles` i serwerowym wymuszeniem MFA admina (D34), profil i zmiana hasła ze
+step-upem, wnioski hodowcy z decyzją admina, blokada i odblokowanie użytkowników, `seed-dev` (konta), tekst wolny
+przycinany na serwerze przed walidacją (D35); frontend `/account`, `/account/breeder-application`, `/admin/users`,
+`/admin/applications`. Testy 2026-12-24: backend unit 54, e2e 156, frontend 44, lint i typecheck czyste. Przeszły
+`/qa`, `/design-review`, `/review` (1 defekt naprawiony: D35, VX17), `/cso` (partial, bez dalszych podatności)
+i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`, `qa-page-4..6`, `qa-fill-1..9`
+`@example.test` (syntetyczne; `qa-buyer-1` ma otwarty wniosek).
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11a-T11f zrobione (commit `de8df8d`), T11g zrobione: lint, typecheck, testy frontendu (44/44), `/qa` (3 błędy, ocena 95 → 99, `12` §3.3) i `/design-review` (6 ustaleń poprawionych, `12` §3.4); zostaje T12 |
+| - | | | |
 
 ## Następny krok
 
-**E3 na gałęzi `feat/e3-rbac`, T12 (domknięcie etapu)**: backend i ekrany E3 są gotowe i przeszły `/qa` oraz
-`/design-review` (`docs/12-weryfikacja.md` §3.3 i §3.4). Teraz T12 z `docs/design/admin.md`: `/review` + `/cso` na
-diffie E3 (`git diff feat/e2-mfa...feat/e3-rbac`), potem `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12` (statusy
-V04, V05, VX03), `raport.md`, `scenariusz-obrony.md`, `/document-release`; rozważyć odrzucanie przyczyny z samych
-spacji po stronie serwera (dziś przycina tylko klient). Sprawdzenie po każdej zmianie: `pnpm --filter frontend
-test`, lint, typecheck; przy zmianach backendu także testy backendu.
+**E4 Aukcje i zdjęcia**: utworzyć gałąź `feat/e4-auctions` od `feat/e3-rbac` i uruchomić `/plan-eng-review` na
+`docs/design/auctions.md` i `docs/design/uploads.md` (wiersz E4 w `docs/14-plan-implementacji.md`: katalog z
+filtrami, szkic `DRAFT` i publikacja, edycja do pierwszej oferty, anulowanie, historia zmian, `canViewAuction`,
+zdjęcia przez Supabase z `sharp` i signed URL, `seed-dev` część aukcji, blokada użytkownika blokuje jego aktywne
+aukcje w tej samej transakcji co blokada konta, `design/admin.md` §2). Wynik: lista zadań T1-Tn w
+`design/auctions.md`, poprawki w `docs/`, nowe decyzje przed kodem. Testy mockują Supabase na granicy modułu
+(CLAUDE.md §6 p.4), więc klucze Supabase potrzebne dopiero do pokazu na żywo; wtedy poprosić użytkownika
+(„Czeka na użytkownika”). Sprawdzenie: `pnpm --filter backend test`, `test:e2e` (wyjście do pliku, SD36),
+`pnpm --filter frontend test`, lint, typecheck.
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
@@ -80,7 +91,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); ręczne `?page=7` na `/admin/users` ląduje na stronie 1 zamiast ostatniej; przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
 | E3 UI (/design-review 2026-12-24, kosmetyka): nazwa użytkownika w nagłówku w `muted` wygląda jak nieaktywny link; znak marki 28 px wysokości; komórki tabel wyrównane do góry przy przycisku 44 px; e-mail w dialogu przeglądu łamany w środku | wygląd, bez wpływu na bezpieczeństwo; `12` §3.4 | 2026-12-24 |
 | Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, 2 razy przy E3 T8 przy bezpośrednim `node … jest` z wyjściem do pliku, w Git Bash jako exit 127; przerywa w losowym miejscu, ponowienie przechodzi) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
-| `/cso` E2 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
+| `/cso` E2 i E3 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
 | Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
@@ -95,7 +106,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (backend T1-T10 zrobiony, dalej T11 frontend) | 2026-12-24 |
+| E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, bez remote) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -107,6 +118,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E3 zamknięty (T12): `/review` (tekst wolny przycinany na serwerze, D35, VX17, P63), `/cso --diff` (partial, bez dalszych podatności), `08` (A01 #2, #3, #5, #7, #11, #12, #17, A05 #4), `09` (P63, indeks P41-P63), `fragmenty-kodu.md` (F41, F42, indeks F38-F42), `12` (V02, V20, VX17), `raport.md` §E3, `scenariusz-obrony.md` (osoba C: RBAC, MFA admina, blokada, wnioski, VX17); `/document-release`; e2e 156/156 |
 | 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |
 | 2026-12-24 | E3 T8: `/admin/users` (lista z `q`/`role`/`status`, jawne pola), `block` (warunkowy `UPDATE` z pominięciem adminów, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail `account-blocked` bez powodu), `unblock` (`ACTIVE` albo `PENDING_VERIFICATION`), idempotencja bez zdarzeń; `06` naprawione (znak `\|` w kolumnie żądania psuł inwentarz tras) |
 | 2026-12-24 | E3 T6-T7: moduł `breeder-applications` (wniosek `BUYER`, częściowy `UNIQUE` → 409, odczyt ostatniego wniosku; lista admina, `approve`/`reject` warunkowym `UPDATE … status = 'PENDING'` w jednej transakcji ze zmianą roli, `ADMIN_ACTION`, e-mail po commicie); wspólne `common/http/admin.dto.ts` (`IdParamDto`, `ReasonDto`), wzorce zwykłego tekstu w `security.constants.ts`; szablony `account-blocked`, `breeder-application-decided` |
@@ -121,18 +133,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-24 | E2 T2-T4, T6: szyfrowanie sekretu TOTP i HMAC kodów (V21), `LockoutService` (blokada z logowania nie rusza sesji), `/account/mfa/setup`, `enable`, `disable` z licznikiem blokady i unieważnianiem sesji, `otplib` 13.6.0 i `qrcode` 1.5.4 (`pnpm audit --prod` czysty), szablony maili MFA |
 | 2026-12-24 | `/office-hours` + `/plan-eng-review` E2: wymuszenie MFA admina w `RolesGuard` (E3) zamiast `MfaGuard`, błędy step-up liczone do blokady, licznik zerowany po `mfa/verify`, `create-admin --reset-mfa`, e-maile o MFA, otplib 13 API (D6 p.8-13, P52-P53, VE25-VE28, SD32-SD34) |
 | 2026-12-23 | E1 zamknięty: `/document-release` (README: pierwsze konto i Mailpit, `06` stan tras auth, `08` VX14, `02` moduł `mail`); wszystkie testy zielone |
-| 2026-12-23 | E1 `/cso --diff` (statyczny, partial): brak potwierdzonych podatności; skanery nadal tylko w CI (E0b) |
-| 2026-12-23 | E1 `/review`: wylogowanie po wygaśnięciu access tokenu kończy sesję (klient odświeża i powtarza logout, VX14, P51); SD27 uzupełniony o kanał czasowy forgot/resend |
-| 2026-12-23 | E1 dokumentacja: statusy w `08`, `09`, `12`, `10` §2.4 i §4 (`pnpm audit`), F08-F13 i F25-F29, pokaz osoby A, SD26-SD31, `design/auth.md` §9 |
-| 2026-12-23 | E1 `/qa` w przeglądarce (10 scenariuszy): naprawione gubienie e-maila wpisanego przed hydratacją (formularze niekontrolowane) i surowy błąd przy zniekształconym tokenie (VX13) |
-| 2026-12-23 | E1 kod: `security-events` z agregacją, `AfterCommit`, `mail` przez `fetch`, `auth` (T1-T9), frontend auth; 64 e2e zielone |
-| 2026-12-23 | `/plan-eng-review` E1: agregacja zdarzeń bez `UPDATE` (D15 p.3), e-mail przez `fetch` bez SDK Resend (D22), blokada zamraża tokeny e-mail (D29 p.3), próg części lokalnej e-maila w haśle (D5 p.2), Jest we froncie, kolejność retencji w `11` |
-| 2026-12-23 | E0a `/review`: IP klienta w logach zamiast IP Caddy, `.env` z prawami 0600 (test VX02 na Linuksie), log awarii bazy w health, lint tylko kodu projektu, doprecyzowany V44; `/cso` statyczny bez podatności |
-| 2026-12-23 | E0a kod: spike CSP (D18 p.5, P50), compose z segmentacją sieci, Prisma 7.9.1 (provenance), baza bezpieczeństwa API, ESLint, testy (9 unit, 13 e2e HTTP, 4 `env:init`) |
-| 2026-12-23 | `/autoplan` na planie: 94 zobowiązania przeglądu wprowadzone do `docs/`, nowe D31-D32, P41-P49, VE/VX, SD15-SD25, `scenariusz-obrony.md` |
-| 2026-12-23 | `git init` lokalnie, dokumentacja na gałęzi `docs/project-plan` |
-| 2026-12-23 | dokumentacja projektowa (`docs/01`-`14`, `design/`, `zrodla/`), `CLAUDE.md`, `README.md`, `.env.example`, `.env` z sekretami lokalnymi |
-| 2026-12-23 | decyzje użytkownika: MFA obowiązkowe dla admina i opcjonalne dla reszty (D6), UI po angielsku (D7), przebicie + anti-sniping (D8), prywatny bucket + signed URL (D11), Caddy jako reverse proxy |
 
 ## Mapa repo
 
@@ -146,8 +146,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `docs/diagrams/` | źródła PlantUML (`przypadki-uzycia.puml`) |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
 | `BAW_zadanie_projektowe.pdf`, `GołąbEx_opis_projektu.docx` | treść zadania i opis tematu |
-| `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy, błędy, nagłówki, logi, `after-commit.ts`), `src/auth` (kontroler, serwisy haseł i sesji, tokeny, polityka haseł, lista popularnych haseł), `src/security-events` (zapis i agregacja), `src/mail` (transport `fetch`, szablony, limity), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e, inwentarz tras) |
-| `frontend/` | Next.js: `app/` (layout, strony błędów, `login`, `register`, `verify-email`, `forgot-password`, `reset-password`), `components/` (nagłówek, UI, ponowna weryfikacja), `lib/` (klient API, `AuthProvider`, `useSubmit`, `safeNextPath`, `url-token`; testy Jest), `proxy.ts` (CSP z nonce) |
+| `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy z `RolesGuard`, błędy, nagłówki, logi, `after-commit.ts`, `http/` ze stronicowaniem, DTO admina i `@Trim()`), `src/auth` (kontrolery auth, MFA, konta i admina użytkowników, serwisy haseł, sesji, blokady i step-upu, tokeny, polityka haseł), `src/breeder-applications` (wnioski hodowcy, obie strony), `src/cli` (`create-admin`, `seed-dev`), `src/security-events` (zapis i agregacja), `src/mail` (transport `fetch`, szablony, limity), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e, inwentarz tras) |
+| `frontend/` | Next.js: `app/` (layout, strony błędów, `login`, `login/mfa`, `register`, `verify-email`, `forgot-password`, `reset-password`, `account/` z profilem, bezpieczeństwem i wnioskiem hodowcy, `admin/users`, `admin/applications`), `components/` (nagłówek, UI, ponowna weryfikacja), `lib/` (klient API, `AuthProvider`, `useSubmit`, `safeNextPath`, `url-token`; testy Jest), `proxy.ts` (CSP z nonce) |
 | `db/init/01-roles.sh` | role `golabex_migrator`/`golabex_app`, bazy test/shadow |
 | `caddy/Caddyfile` | routing, limity ciała, nagłówki |
 | `scripts/init-env.mjs` | generowanie lokalnych sekretów (`pnpm env:init`) |

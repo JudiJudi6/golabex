@@ -15,6 +15,7 @@ porównuje listę tras aplikacji z tym dokumentem.
 | Uwierzytelnianie | ciasteczka `__Host-gx_access` (JWT 15 min) i `__Secure-gx_refresh` (D3) |
 | CSRF | metody zmieniające stan wymagają `Origin = APP_ORIGIN` (D4) |
 | Identyfikatory | UUID; zły format → 400 |
+| Tekst wolny | nazwa wyświetlana, powody decyzji admina, pola wniosku i wyszukiwanie przycinane z okalających białych znaków przed walidacją; długość liczona po przycięciu, pusty po przycięciu → 400 (D35); hasła bez przycinania |
 | Kwoty | grosze (`int`), np. `12500` = 125,00 zł |
 | Czas | ISO 8601 UTC, np. `2026-12-23T18:00:00.000Z`; odpowiedzi z licznikiem czasu mają `serverNow` (tylko do wyświetlania, D9) |
 | Stronicowanie | `?page=1&pageSize=20` (maks. 50); **każda lista** zwraca `{ items, page, pageSize, total }` |
@@ -109,7 +110,7 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
-`/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` powstaje w E3, `/auctions`
+`/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
 w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
@@ -175,8 +176,8 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/security-events` | `?type&severity&userId&from&to&page` | `200 { items: [{ id, createdAt, type, severity, userId, ip, requestId, details }], page, pageSize, total }` |
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
-`:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` i `/breeder-applications*` powstają w E3
-(`design/admin.md` §7), `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+`:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` (`backend/src/auth/admin-users.controller.ts`) i `/breeder-applications*`
+(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
 sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe

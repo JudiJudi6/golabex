@@ -130,7 +130,7 @@ T10 → T11 → T12.
   (VX09); typy zdarzeń `ADMIN_ACTION`, `PASSWORD_CHANGED`, `BREEDER_APPLICATION_SUBMITTED`; szablony `account-blocked`,
   `breeder-application-decided`, wariant `password-changed` (`notifications.md`).
 - [x] **T10 (P2)** `backend/src/cli/seed-dev.ts`, część E3 (§3.2) z testem VX03.
-- [ ] **T11 (P2)** frontend: `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application`
+- [x] **T11 (P2)** frontend: `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application`
   (stany z `ui.md` §9), `/admin` → `/admin/users` (do E7), `/admin/users`, `/admin/applications`; po zmianie roli
   odświeżenie `/me`. `/plan-design-review` zrobiony (§11, projekt w `ui.md` §9.1); po kodzie `/design-review` i `/qa`.
   Podzadania:
@@ -150,8 +150,10 @@ T10 → T11 → T12.
     kontami z `pnpm cli:seed-dev` (stany z tabeli `ui.md` §9.1, BUYER na `/admin/users` bez mignięcia treści).
     Zrobione 2026-12-24 kontami syntetycznymi zamiast seed (hasło seed jest w `.env`): lint, typecheck, testy
     (44/44), `/qa` (3 błędy, `12` §3.3) i `/design-review` (6 ustaleń, `12` §3.4).
-- [ ] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
+- [x] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
   `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`.
+  Zrobione 2026-12-24: `/review` (D35, VX17), `/cso --diff` (partial, bez dalszych podatności), dokumentacja
+  i `/document-release`; E3 zamknięty.
 
 ## 8. Tryby awarii (E3)
 

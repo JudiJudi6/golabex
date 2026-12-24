@@ -51,6 +51,29 @@ Szybki indeks:
 | P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
 | P39 | wywołanie zewnętrznego API w transakcji | A10 | PLAN |
 | P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | ZROBIONE |
+| P41 | Czas startu transakcji zamiast czasu po blokadzie | A06 | PLAN |
+| P42 | Odczyt, potem zapis przy jednorazowym sekrecie | A07 | ZROBIONE |
+| P43 | Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia | A09, A10 | ZROBIONE |
+| P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | PLAN |
+| P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
+| P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
+| P47 | Reguła widoczności powielona w kilku miejscach | A01 | PLAN |
+| P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
+| P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
+| P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
+| P51 | Wylogowanie, które po wygaśnięciu access tokenu nic nie robi | A07 | ZROBIONE |
+| P52 | Trasa step-up jako wyrocznia hasła | A07 | ZROBIONE |
+| P53 | Licznik prób zerowany przez pierwszy składnik | A07 | ZROBIONE |
+| P54 | Sekret TOTP jawnie w bazie albo szyfrowany bez uwierzytelnienia | A04 | ZROBIONE |
+| P55 | Kody zapasowe: hash bez klucza, wyszukanie bez `user_id`, odczyt przed zużyciem | A04, A07 | ZROBIONE |
+| P56 | Wyzwanie MFA jako przepustka bez ponownego sprawdzenia konta | A07 | ZROBIONE |
+| P57 | Klient ponawia każde 401 po odświeżeniu sesji | A07 | ZROBIONE |
+| P58 | Administrator wyłącza własne MFA; odzyskanie ręcznym SQL | A07 | ZROBIONE |
+| P59 | Blokada konta sprawdzana przed weryfikacją, a porażka zapisywana po niej | A07 | ZROBIONE |
+| P60 | Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras | A01, A07 | ZROBIONE |
+| P61 | Odblokowanie konta, które omija weryfikację e-maila | A01 | ZROBIONE |
+| P62 | Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany” | A01 | ZROBIONE |
+| P63 | Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu | A06, A09 | ZROBIONE |
 
 ---
 
