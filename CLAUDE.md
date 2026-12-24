@@ -148,7 +148,8 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
 5. Każdy test bezpieczeństwa ma wiersz w `docs/12-weryfikacja.md`, a jego nazwa zaczyna się od identyfikatora
    wiersza (np. `VE01 rejects bid that acquired lock after ends_at`).
 6. Uruchamianie: `pnpm --filter backend test` (unit), `pnpm --filter backend test:e2e` (e2e na bazie
-   `golabex_test` z compose, `--runInBand`), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
+   `golabex_test` z compose; jeden plik naraz, każdy w świeżym procesie: `maxWorkers: 1` + `workerIdleMemoryLimit` w
+   `test/jest-e2e.config.cjs`, SD36), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
 7. Testy nie wyłączają throttlera ani limitów: magazyn limitów resetowany między testami, osobne testy sprawdzają 429.
 
 ---
