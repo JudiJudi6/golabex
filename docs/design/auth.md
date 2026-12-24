@@ -1,6 +1,6 @@
 # Design: uwierzytelnianie, sesje, MFA
 
-Status: E1 ZROBIONE na gałęzi `feat/e1-auth` (stan faktyczny i różnice wobec projektu: §9); E2 (MFA) PROJEKT po /plan-eng-review 2026-12-24 (§4.2-§4.10, rejestr M1-M4 i ustalenia A1-A5, Q1-Q3 na końcu pliku). Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
+Status: E1 ZROBIONE na gałęzi `feat/e1-auth` (stan faktyczny i różnice wobec projektu: §9); E2 (MFA) ZROBIONE na gałęzi `feat/e2-mfa` po /plan-eng-review, /qa, /review i /cso 2026-12-24 (§4.2-§4.10, rejestr M1-M4 i ustalenia A1-A5, Q1-Q3 na końcu pliku; poprawki z /cso: D33). Decyzje: D3, D4, D5, D6, D13, D15, D19, D22, D29,
 D30. Zagrożenia: T01-T07, T31, T33, T35.
 
 ## 1. Stałe (`backend/src/auth/auth.constants.ts`)
@@ -22,7 +22,7 @@ D30. Zagrożenia: T01-T07, T31, T33, T35.
 | `RECOVERY_CODES_COUNT` | 10 |
 | `RECOVERY_CODE_FORMAT` | 4 grupy po 5 znaków base32 (`xxxxx-xxxxx-xxxxx-xxxxx`, 100 bitów) |
 | `PENDING_ACCOUNT_RETENTION` | 7 dni (skrypt konserwacyjny, D15 p.6) |
-| `JWT_ISSUER` / `JWT_AUDIENCE` / `JWT_MFA_AUDIENCE` | `golabex` / `golabex-api` / `golabex-mfa` |
+| `JWT_ISSUER` / `JWT_AUDIENCE` / `MFA_CHALLENGE_AUDIENCE` | `golabex` / `golabex-api` / `golabex-mfa` |
 
 ## 2. Ciasteczka
 
@@ -108,7 +108,8 @@ i wysyła token `POST`em. To samo dla `/reset-password#token=…`.
 
 ### 4.3. Weryfikacja MFA
 1. Ciasteczko wyzwania zweryfikowane (`aud=golabex-mfa`). Wygasłe → 401 `UNAUTHENTICATED`.
-2. **`locked_until > now()` → 401** (blokada obejmuje też drugi krok, ENG-25). Użytkownik musi być `ACTIVE`
+2. **`locked_until > now()` → 401** (blokada obejmuje też drugi krok, ENG-25), sprawdzane pod `SELECT … FOR UPDATE`
+   w tej samej transakcji co kroki 3-6 (`LockoutService.attempt()`, D33). Użytkownik musi być `ACTIVE`
    i mieć `mfa_enabled = true` (konto zablokowane albo MFA zresetowane w ciągu 5 min wyzwania → 401, A1).
 3. Kod 6 cyfr: odszyfrowanie sekretu, `otplib` 13 `verify({ secret, token, epochTolerance: 30 })` (±1 krok;
    v13 nie ma `window`, wynik `{ valid, timeStep }`); zapis `timeStep` warunkowym `UPDATE` (3.1), 0 wierszy =
@@ -116,7 +117,11 @@ i wysyła token `POST`em. To samo dla `/reset-password#token=…`.
 4. Albo kod zapasowy (`xxxxx-xxxxx-xxxxx-xxxxx`): `HMAC-SHA-256(klucz z MFA_ENCRYPTION_KEY, kod)` → warunkowe
    zużycie z `user_id` (ENG-28) → zdarzenie `MFA_RECOVERY_CODE_USED`, po commicie e-mail
    `mfa-recovery-code-used` z liczbą pozostałych kodów (wykrycie przejęcia, P2 z /office-hours).
-5. Porażka liczona do tego samego licznika co hasło (blokada), zapis commitowany osobno.
+5. Porażka liczona do tego samego licznika co hasło (blokada), w tej samej transakcji co sprawdzenie blokady (D33):
+   równoległe kody na jedno konto są szeregowane, więc ocenianych jest najwyżej 5 w cyklu blokady. Blokada osiągnięta
+   tą ścieżką nie unieważnia sesji (jak z `/auth/login`). Kod spoza formatu (6 cyfr albo 20-40 znaków alfabetu kodu
+   zapasowego) → 400 `VALIDATION_FAILED` bez liczenia. Logika: `auth.service.ts` `verifyMfa` +
+   `mfa.service.ts` `consumeSecondFactor`.
 6. Sukces: usunięcie ciasteczka wyzwania, reset licznika i okna (M2), sesja z `mfa=true`, w jednej transakcji. Ciasteczko wyzwania może być użyte kilka razy w ciągu
    5 min (akceptowane, `13`, ENG-29).
 
@@ -155,7 +160,7 @@ nadpisuje hasło atakującego.
 ### 4.8. MFA: konfiguracja (ENG-12)
 Wspólne dla trzech tras (M1): throttling 5/min/IP (`AUTH_THROTTLE_LIMITS.mfaSetup/mfaEnable/mfaDisable`); `locked_until >
 now()` → 401; złe `currentPassword` albo zły kod → 401 `INVALID_CREDENTIALS` i ten sam licznik co logowanie
-(`LockoutService`, reguły 3.1 i 3.2); blokada osiągnięta z tej ścieżki unieważnia **wszystkie** sesje (złodziej sesji
+(`LockoutService.attempt()`, reguły 3.1 i 3.2; sprawdzenie blokady i zapis porażki atomowo, D33); blokada osiągnięta z tej ścieżki unieważnia **wszystkie** sesje (złodziej sesji
 traci ją od razu) i wysyła `account-locked`. Blokada z `/auth/login` sesji nie rusza (inaczej każdy znający e-mail
 wylogowywałby właściciela).
 
@@ -192,7 +197,8 @@ argumentu, bo argumenty zostają w historii powłoki i w `ps`), polityka haseł 
 → kod wyjścia 1 bez żadnej zmiany (rola nie jest nadawana istniejącemu kontu); zdarzenie `ADMIN_CREATED` (`HIGH`).
 `--reset-mfa --email <e-mail>`: w jednej transakcji czyści sekrety, `mfa_last_step` i kody, `mfa_enabled = false`,
 unieważnia wszystkie sesje, zdarzenie `MFA_DISABLED` (`WARN`, `details.actor = 'cli'`); po commicie e-mail
-`mfa-disabled`. Zastępuje ręczny SQL z ENG-30 (`design/admin.md` §4). Okno pierwszej konfiguracji (kto pierwszy
+`mfa-disabled`. Działa dla konta o dowolnej roli (operator odzyskuje też konto kupującego); przy wyłączonym MFA
+odmawia (kod 1) bez zmian, zdarzenia i e-maila. Zastępuje ręczny SQL z ENG-30 (`design/admin.md` §4). Okno pierwszej konfiguracji (kto pierwszy
 zaloguje się hasłem admina, ten podpina swój TOTP) to SD32 w `13`.
 
 ## 5. Zdarzenia bezpieczeństwa
@@ -208,7 +214,10 @@ jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz)
 Trasy i ich role: autorytatywna tabela w `design/ui.md` §5. Strony auth: `/login`, `/login/mfa`, `/register`,
 `/verify-email`, `/forgot-password`, `/reset-password`, `/account/security`. Stany ekranów: `ui.md` §6 (DES-9).
 Klient API: przy 401 jedno odświeżenie (`POST /auth/refresh` pod Web Lock), potem powtórzenie żądania; druga 401 →
-`/login?next=<ścieżka względna>` (walidacja `next`: tylko ścieżka zaczynająca się od jednego `/`, P34). 403
+`/login?next=<ścieżka względna>` (walidacja `next`: tylko ścieżka zaczynająca się od jednego `/`, P34). Odświeżenie
+tylko po kodzie `UNAUTHENTICATED`; `INVALID_CREDENTIALS` (step-up, zły kod) nigdy nie jest ponawiane, a
+`/auth/mfa/verify` nie odświeża wcale (wygasłe wyzwanie → `/login?expired=1&next=…`), bo każda próba to jedno
+zliczenie w blokadzie (VX15). 403
 `MFA_REQUIRED` → `/account/security?setup=required`.
 
 ## 7. Testy (wiersze w `12-weryfikacja.md`)
@@ -932,7 +941,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
 
 ## Implementation Tasks E2
 
-- [ ] **T1 (P1, human: ~3 h / CC: ~10 min)** — docs — poprawki planu (ten przegląd): D6 p.8-13, §4.2-§4.10, `04`, `06`, `09`, `10`, `12`, `13`, `14`, `admin.md`
+- [x] **T1 (P1, human: ~3 h / CC: ~10 min)** — docs — poprawki planu (ten przegląd): D6 p.8-13, §4.2-§4.10, `04`, `06`, `09`, `10`, `12`, `13`, `14`, `admin.md`
   - Surfaced by: Scope Challenge, A3
   - Files: `docs/` (zrobione w tym przeglądzie)
   - Verify: rozjazd docs ↔ kod = 0 przy `/review`
@@ -964,7 +973,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: Testy (przepływy), `design/ui.md` §6
   - Files: `frontend/app/login/mfa/`, `frontend/app/account/security/`, `frontend/lib/`
   - Verify: `pnpm --filter frontend test` (VX15), `/qa` na 375 i 1280 px
-- [ ] **T9 (P2, human: ~2 h / CC: ~10 min)** — docs — zamknięcie: `08`, `fragmenty-kodu.md`, `scenariusz-obrony.md` (trzy pokazy), `state.md`
+- [x] **T9 (P2, human: ~2 h / CC: ~10 min)** — docs — zamknięcie: `08`, `fragmenty-kodu.md`, `scenariusz-obrony.md` (trzy pokazy), `state.md`
   - Surfaced by: Definition of Done
   - Files: `docs/`
   - Verify: `/document-release`

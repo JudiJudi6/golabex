@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a i E1 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i część A01, A04, A09 po E1) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P58) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a, E1 i E2 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i część A01, A04, A09 po E1 i E2; wymuszenie MFA admina na serwerze w E3) |
 | 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E1, `pnpm audit` z 2026-12-23 (9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce) |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE29, VX15, `/qa` 2026-12-24) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -88,3 +88,41 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   niezależnego agenta). Kanały czasowe opisane jako dług (SD27).
 - **Ograniczenia:** pomiar czasu odpowiedzi (V14, P49) nie wykonany; alert e-mail o zdarzeniu `HIGH` dopiero
   w E7; build frontendu zależy od Google Fonts (SD27-SD29).
+
+### E2 MFA (2026-12-24, ZROBIONE)
+
+- **Zrealizowane:** opcjonalne MFA TOTP dla każdego konta i obowiązkowe dla admina w interfejsie. Logowanie jest
+  dwuetapowe: poprawne hasło konta z MFA daje tylko krótkie wyzwanie (JWT z osobnym `aud`, osobne ciasteczko,
+  5 min), sesja z `mfa = true` powstaje dopiero po kodzie TOTP albo kodzie zapasowym (F32, F33). Sekret TOTP jest
+  w bazie zaszyfrowany AES-256-GCM z losowym IV i bajtem wersji, kody zapasowe tylko jako HMAC-SHA-256 z kluczem
+  wyprowadzonym HKDF (F14, F30). Kod TOTP i kod zapasowy są jednorazowe dzięki warunkowemu `UPDATE` z kontrolą
+  liczby wierszy; testy na prawdziwym Postgresie pokazują jeden sukces z dwóch równoległych prób (F15, F31, VE03).
+  Konfiguracja (`setup`, `enable`, `disable`) wymaga hasła, a złe hasło i zły kod liczą się do tej samej blokady co
+  logowanie; blokada z tej ścieżki wylogowuje wszystkie sesje (F34, P52). Licznik prób konta z MFA zeruje dopiero
+  drugi składnik (P53). Admin nie wyłączy MFA przez API; odzyskanie tylko `create-admin --reset-mfa` z dostępem do
+  kontenera, ze zdarzeniem i e-mailem (F36). Włączenie i wyłączenie MFA oraz użycie kodu zapasowego wysyłają e-mail
+  do właściciela. Ekrany `/login/mfa` i `/account/security`; klient API nie ponawia odrzuconej próby, więc jedna
+  próba to jedna porażka w liczniku (F37, P57).
+- **Proponowane, nie zrealizowane:** odmowa trasy admina bez sesji po MFA (403 `MFA_REQUIRED`) to reguła
+  w `RolesGuard` w E3, bo w E2 nie ma jeszcze żadnej trasy admina (D6 p.8); do tego czasu przekierowanie admina
+  bez MFA jest tylko UX (A01 #17). WebAuthn/passkeys jako silniejszy drugi składnik: kierunek w `13` (D6).
+- **Świadome ograniczenia (dług):** okno pierwszej konfiguracji MFA admina między `create-admin` a pierwszym
+  logowaniem (SD32); szyfrowanie sekretu chroni przed odczytem bazy, nie przed zapisem (SD33); wyzwanie MFA
+  przeżywa reset hasła wykonany w ciągu 5 minut, drugi krok nadal wymaga kodu (SD34).
+- **Trudniejsze niż w planie:** `otplib` 13 ma inne API niż zakładał plan (asynchroniczne `verify`, `epochTolerance`
+  zamiast `window`), a ochrona przed powtórzeniem musiała zostać w bazie, nie w bibliotece; claim `mfa` w access
+  JWT okazał się nieczytany i nieaktualny po `enable`, więc go usunęliśmy (stan sesji MFA tylko z `sessions.mfa`).
+  Licznik blokady trzeba było wyciągnąć do `LockoutService`, bo te same reguły obsługuje pięć ścieżek.
+- **`/qa` w przeglądarce (375 i 1280 px):** 12 kart, trzy poprawki UI (zablokowany schowek przy kodach zapasowych
+  nie dawał komunikatu, nagłówek i siatka kodów na wąskim ekranie); dwie drobne sprawy UX odłożone (`state.md`).
+  Ponowne użycie kodów i blokadę sprawdzają testy e2e, nie przeglądarka.
+- **Przegląd `/review` + audyt `/cso`:** jedna podatność średnia i jedna niska, obie zamknięte w D33.
+  (1) Wyścig check-then-act na blokadzie konta: logowanie, `mfa/verify` i step-up czytały `locked_until` przed
+  weryfikacją, a porażkę zapisywały po niej, więc seria równoległych prób z wielu IP oceniała setki kodów TOTP w jednym
+  cyklu blokady zamiast 5; w step-upie trafione hasło z kolejki Argon2 dostawało sekret mimo blokady. Poprawka:
+  `LockoutService.attempt()` z `SELECT … FOR UPDATE`, test VE30 (20 równoległych prób → dokładnie 5 ocenionych, F34,
+  P59). (2) Reset hasła zerował licznik obejmujący porażki MFA, więc dostęp do skrzynki ofiary odnawiał próby kodu;
+  teraz reset konta z MFA blokady nie zdejmuje. Drobne poprawki z `/review`: kod spoza formatu → 400 bez liczenia
+  próby, `--reset-mfa` przy wyłączonym MFA odmawia bez fałszywego zdarzenia, właściwy błąd przy wyścigu `enable`
+  z `setup`, opóźnione zwolnienie URL pobieranego pliku kodów. `/cso` pracował w trybie częściowym (limit czasu
+  przebiegu); nieprzejrzane: zależności (OSV), skanery, frontend w głąb. Obserwacja bez podatności: SD35.

@@ -32,8 +32,8 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 |---|---|---|---|
 | <a id="VALIDATION_FAILED"></a>`VALIDATION_FAILED` | 400 | pole ma zły typ, zakres, format albo nie istnieje w DTO; `fields: [{ field, code }]` | błąd pod polem, focus na pierwszym |
 | <a id="INVALID_TOKEN"></a>`INVALID_TOKEN` | 400 | token weryfikacji albo resetu nieważny, wygasły lub użyty | formularz ponownego wysłania |
-| <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=` |
-| <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny |
+| <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=`; wyjątek `/auth/mfa/verify`: bez odświeżenia, od razu `/login?expired=1&next=` (wygasłe wyzwanie, VX15) |
+| <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny, bez odświeżenia i ponowienia (jedna próba = jedno zliczenie blokady, D33) |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
 | <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | trasa z `@Roles('ADMIN')` bez sesji po MFA (reguła w `RolesGuard`, od E3, D6 p.8) | `/account/security?setup=required` |
 | <a id="ORIGIN_REJECTED"></a>`ORIGIN_REJECTED` | 403 | „Origin header missing or not equal to the application origin” | błąd ogólny z `requestId` |
@@ -78,7 +78,7 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | POST | `/verify-email` | P | `{ token }` | `204` / `400 INVALID_TOKEN` | 10/min/IP |
 | POST | `/resend-verification` | P | `{ email }` | `202` zawsze | 3/min/IP |
 | POST | `/login` | P | `{ email, password }` | `200 { mfaRequired: boolean }` + ciasteczka sesji albo wyzwania MFA / `401 INVALID_CREDENTIALS` / `403 EMAIL_NOT_VERIFIED` | 5/min/IP + blokada konta |
-| POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` | 5/min/IP + blokada konta |
+| POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` / `400` (kod spoza formatu, bez liczenia) | 5/min/IP + atomowa blokada konta (D33) |
 | POST | `/refresh` | P (ciasteczko refresh) | - | `204` + nowe ciasteczka / `401` | 30/min/IP |
 | POST | `/logout` | U | - | `204`, ciasteczka wyczyszczone, sesja unieważniona / `401` (klient odświeża sesję i ponawia, VX14) | - |
 | POST | `/forgot-password` | P | `{ email }` | `202` zawsze (także dla konta `PENDING_VERIFICATION`, ENG-11) | 3/min/IP |

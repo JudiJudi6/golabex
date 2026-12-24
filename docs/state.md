@@ -24,28 +24,34 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
-`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, plan E2 po przeglądzie, kodu MFA brak).
+`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, E2 MFA zrobione, przed `/document-release`).
 E1 działa: rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja refresh z wykrywaniem reuse,
 wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail` (Mailpit lokalnie); frontend: klient API,
 `AuthProvider`, ekrany auth. Testy 2026-12-23: backend unit 29, e2e 64, frontend 26, lint i typecheck czyste.
 Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partial, bez podatności) i `/document-release`.
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste. W bazie dev zostaje konto testowe `/qa`
 `qa-1@example.test` (dane syntetyczne).
+E2 działa: TOTP z szyfrowanym sekretem (AES-256-GCM) i ochroną przed powtórzeniem, kody zapasowe (HMAC),
+logowanie dwuetapowe z wyzwaniem `__Host-gx_mfa`, step-up hasłem dla `setup`/`enable`/`disable`, atomowa blokada
+konta wspólna dla hasła i kodu (D33), admin bez wyłączania MFA, CLI `create-admin` z `--reset-mfa`; frontend
+`/login/mfa`, `/account/security`, `AdminMfaGate`. Testy 2026-12-24: backend unit 35, e2e 104, frontend 31, lint
+i typecheck czyste. Przeszły `/qa`, `/review` i `/cso` (partial; dwie podatności z blokady zamknięte w D33).
+W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@example.test`, `qa-buyer-26061@example.test`
+(syntetyczne).
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2-T8 (backend i frontend MFA); testy 2026-12-24: backend unit 35, e2e 97, frontend 31; `/qa` 2026-12-24 przeszedł (3 poprawki UI) | `/review` + `/cso` na całym E2, potem T9 i `/document-release` |
+| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 | T1-T9 zrobione; `/review` + `/cso` zamknięte (D33, VE30, P59) | `/document-release`, potem zamknięcie E2 i start E3 |
 
 ## Następny krok
 
-**E2 MFA: `/review` + `/cso` na całym diffie `feat/e2-mfa` względem `feat/e1-auth`** (obowiązkowe dla MFA, CLAUDE.md
-§2). Zakres: `backend/src/auth/` (`mfa.service.ts`, `mfa.crypto.ts`, `lockout.service.ts`, `auth.service.ts`
-`verifyMfa`, `sessions.service.ts` wyzwanie MFA), `backend/src/cli/create-admin.ts`, `frontend/lib/api-client.ts`
-(ponowienie tylko po `UNAUTHENTICATED`), `frontend/app/login/mfa/`, `frontend/app/account/security/`. Zastrzeżenia
-zamknąć poprawką z testem albo decyzją w `decisions.md`. Potem T9 (docs `08`, `09` P52/P53, `fragmenty-kodu.md`,
-`scenariusz-obrony.md`, `raport.md`) i `/document-release`. Sprawdzenie: `pnpm --filter backend test`,
+**Zamknięcie E2: `/document-release` na `feat/e2-mfa` względem `feat/e1-auth`** (README: konto administratora
+i `--reset-mfa`, logowanie z MFA; `06` stan tras MFA; `02` moduł `auth` z `LockoutService`; spójność `state.md`).
+Potem `E2 MFA` w tabeli etapów na ZROBIONE i start **E3 RBAC i konto**: `/plan-eng-review` na
+`docs/design/admin.md` + części E3 z `docs/14-plan-implementacji.md` (w tym reguła `RolesGuard`: admin bez sesji po MFA
+→ 403 `MFA_REQUIRED`, V20 druga połowa, A01 #17 w `08`). Sprawdzenie po każdej zmianie: `pnpm --filter backend test`,
 `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint, typecheck. Pytania do użytkownika tylko
 krytyczne (preferencja z 2026-12-24).
 
@@ -71,6 +77,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
 | `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
+| Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, potem 5 przebiegów zielonych) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
+| `/cso` E2 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
 | Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
@@ -84,7 +92,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
-| E2 MFA | W TOKU (plan po przeglądzie) | 2026-12-24 |
+| E2 MFA | W TOKU (kod, testy, przeglądy i docs zrobione; zostaje `/document-release`) | 2026-12-24 |
 | E3 RBAC i konto | - | |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
@@ -97,6 +105,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E2 `/review` + `/cso` (agenty w tle, na prośbę użytkownika): atomowa blokada konta `LockoutService.attempt()` z `SELECT … FOR UPDATE` dla logowania, `mfa/verify` i step-upu, reset hasła konta z MFA nie zdejmuje blokady (D33, VE30, P59); kod spoza formatu → 400, `--reset-mfa` przy wyłączonym MFA odmawia, właściwy błąd przy wyścigu `enable`/`setup`; testy A2/A4/A5 → VE29; T9: `08`, `09` (P54-P59), `fragmenty-kodu.md` (F30-F37), `scenariusz-obrony.md`, `raport.md`, `12`; rozjazdy D3, D13, `admin.md`, `06`, `auth.md` poprawione; SD35, SD36 |
 | 2026-12-24 | E2 T8: `/login/mfa` (TOTP albo kod zapasowy), `/account/security` (setup z QR, enable, kody raz z Copy/Download, disable; admin bez wyłączania), `AdminMfaGate`, klient API ponawia tylko po `UNAUTHENTICATED` (VX15); `/qa` na 375 i 1280 px: poprawione schowek, nagłówek i siatka kodów |
 | 2026-12-24 | E2 T7: `backend/src/cli/create-admin.ts` (hasło ze stdin, `--reset-mfa`), `AdminAccountsService`, README „Konto administratora” |
 | 2026-12-24 | E2 T5: logowanie dwuetapowe (wyzwanie `__Host-gx_mfa`, `POST /auth/mfa/verify` z TOTP albo kodem zapasowym, licznik zerowany dopiero po drugim składniku), claim `mfa` usunięty z access JWT; helper e2e `uniqueIp` z losowym początkiem (kolizja IP między plikami testów) |

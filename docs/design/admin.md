@@ -30,9 +30,9 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
 `pnpm cli:create-admin`, `pnpm cli:seed-dev`.
 
 ### 3.1. `create-admin --email <e-mail>` (DX-7)
-- Przy TTY pyta o hasło dwukrotnie bez echa; z `--password-stdin` czyta jeden wiersz ze stdin; bez TTY i bez flagi
-  kończy się natychmiast exit 2 i stderr „create-admin: stdin is not a TTY; pipe the password and pass
-  --password-stdin”. Opcji `--password` w argumentach nie ma (historia powłoki, `ps`).
+- Przy TTY pyta o hasło dwukrotnie bez echa; bez TTY czyta pierwszą linię stdin (potok). Flagi `--password-stdin`
+  nie ma (poprawka E2, D13 p.5); nieznana flaga albo brak `--email` → exit 2 z linią „Usage: …”. Opcji `--password`
+  w argumentach nie ma (historia powłoki, `ps`).
 - Polityka haseł D5; naruszenie nazywa regułę (długość 12-128, lista popularnych haseł, zawiera e-mail).
 - Istniejący e-mail → exit 1 „email already registered”, konto i rola bez zmian (D13).
 - Konto `ACTIVE`, rola `ADMIN`, bez MFA (pierwsze logowanie wymusza konfigurację), zdarzenie `ADMIN_CREATED` (`HIGH`).
