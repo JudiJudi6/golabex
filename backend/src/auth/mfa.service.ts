@@ -12,7 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { MFA_ISSUER, MFA_SECRET_BYTES, TOTP_CODE_PATTERN, TOTP_EPOCH_TOLERANCE_SECONDS } from './auth.constants.js';
 import type { CurrentPasswordDto, MfaDisableDto, MfaEnableDto } from './auth.dto.js';
-import { type FailureEvent, LockoutService } from './lockout.service.js';
+import { type AttemptOutcome, LockoutService } from './lockout.service.js';
 import {
   decryptSecret,
   deriveRecoveryCodeKey,
@@ -34,7 +34,6 @@ type StepUpUser = {
   id: string;
   email: string;
   passwordHash: string;
-  lockedUntil: Date | null;
   mfaEnabled: boolean;
   mfaSecretEnc: Uint8Array<ArrayBuffer> | null;
   mfaPendingSecretEnc: Uint8Array<ArrayBuffer> | null;
@@ -82,10 +81,12 @@ export class MfaService {
       throw new ApiError('MFA_SETUP_REQUIRED');
     }
     const pending = user.mfaPendingSecretEnc;
-    const timeStep = await this.matchTotp(pending, dto.code);
-    if (timeStep === null) {
-      return this.fail(user, context, 'MFA_FAILED', 'enable');
-    }
+    const timeStep = await this.settle(
+      user,
+      await this.lockout.attempt(user, context, { type: 'MFA_FAILED', reason: 'enable' }, () =>
+        this.matchTotp(pending, dto.code),
+      ),
+    );
     const recoveryCodes = generateRecoveryCodes();
     const enabled = await this.prisma.$transaction(async (tx) => {
       const moved = await tx.user.updateMany({
@@ -113,7 +114,8 @@ export class MfaService {
       return true;
     });
     if (!enabled) {
-      throw new ApiError('MFA_ALREADY_ENABLED');
+      const current = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { mfaEnabled: true } });
+      throw new ApiError(current.mfaEnabled ? 'MFA_ALREADY_ENABLED' : 'MFA_SETUP_REQUIRED');
     }
     this.afterCommit.run('mfa-enabled-email', () => this.mail.send({ to: user.email, template: 'mfa-enabled', data: {} }));
     return { recoveryCodes };
@@ -127,7 +129,7 @@ export class MfaService {
     if (!user.mfaEnabled) {
       throw new ApiError('MFA_NOT_ENABLED');
     }
-    const disabled = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.lockout.attempt(user, context, { type: 'MFA_FAILED', reason: 'disable' }, async (tx) => {
       const factor = await this.consumeSecondFactor(tx, user, dto.code);
       if (factor === null) {
         return null;
@@ -148,9 +150,7 @@ export class MfaService {
       await this.events.record({ type: 'MFA_DISABLED', severity: 'WARN', userId: user.id, context }, tx);
       return factor;
     });
-    if (disabled === null) {
-      return this.fail(user, context, 'MFA_FAILED', 'disable');
-    }
+    await this.settle(user, outcome);
     this.afterCommit.run('mfa-disabled-email', () => this.mail.send({ to: user.email, template: 'mfa-disabled', data: {} }));
   }
 
@@ -201,29 +201,26 @@ export class MfaService {
         id: true,
         email: true,
         passwordHash: true,
-        lockedUntil: true,
         mfaEnabled: true,
         mfaSecretEnc: true,
         mfaPendingSecretEnc: true,
       },
     });
     const valid = await this.passwords.verify(user.passwordHash, password);
-    if (this.lockout.isLocked(user.lockedUntil)) {
-      throw new ApiError('INVALID_CREDENTIALS');
-    }
-    if (!valid) {
-      return this.fail(user, context, 'LOGIN_FAILED', 'step_up');
-    }
+    await this.settle(
+      user,
+      await this.lockout.attempt(user, context, { type: 'LOGIN_FAILED', reason: 'step_up' }, () =>
+        Promise.resolve(valid ? true : null),
+      ),
+    );
     return user;
   }
 
-  private async fail(
-    user: { id: string; email: string },
-    context: RequestContext,
-    type: FailureEvent,
-    reason: string,
-  ): Promise<never> {
-    if (await this.lockout.registerFailure(user, context, type, reason)) {
+  private async settle<T>(user: { id: string }, outcome: AttemptOutcome<T>): Promise<T> {
+    if (outcome.status === 'passed') {
+      return outcome.value;
+    }
+    if (outcome.status === 'failed' && outcome.locked) {
       await this.prisma.$transaction((tx) => this.sessions.revokeAll(user.id, 'lockout', tx));
     }
     throw new ApiError('INVALID_CREDENTIALS');

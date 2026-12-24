@@ -231,6 +231,19 @@ describe('Authentication', () => {
       expect(await eventsOf(app, { userId: user.id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
     });
 
+    it('VE30 evaluates at most five passwords when twenty wrong ones arrive in parallel', async () => {
+      const user = await createUser(app);
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, (_, attempt) =>
+          client().post('/auth/login', { email: user.email, password: `wrong passphrase ${attempt}` }),
+        ),
+      );
+      expect(responses.every((response) => response.status === 401)).toBe(true);
+      expect(await eventsOf(app, { userId: user.id, type: 'LOGIN_FAILED' })).toHaveLength(5);
+      expect(await eventsOf(app, { userId: user.id, type: 'LOGIN_LOCKED' })).toHaveLength(15);
+      expect(await eventsOf(app, { userId: user.id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
+    });
+
     it('VE04 keeps the owner signed in when strangers lock the account through login', async () => {
       const user = await createUser(app);
       const session = await login(app, user.email);

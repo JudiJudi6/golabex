@@ -58,9 +58,15 @@ export class AdminAccountsService {
   }
 
   async resetMfa(email: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, mfaEnabled: true },
+    });
     if (user === null) {
       throw new AdminAccountError('No account with this email');
+    }
+    if (!user.mfaEnabled) {
+      throw new AdminAccountError('Two-factor authentication is not enabled for this account');
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({

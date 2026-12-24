@@ -70,6 +70,15 @@ describe('create-admin CLI services', () => {
     ]);
   });
 
+  it('VE27 refuses to reset MFA that is not enabled and changes nothing', async () => {
+    const user = await createUser(app);
+    const session = await login(app, user.email);
+    await expect(accounts.resetMfa(user.email)).rejects.toThrow('Two-factor authentication is not enabled for this account');
+    expect((await new Client(app).get('/auth/me', accessCookie(session))).status).toBe(200);
+    expect(await eventsOf(app, { userId: user.id, type: 'MFA_DISABLED' })).toHaveLength(0);
+    expect((await mails.sent()).filter((mail) => mail.to === user.email)).toHaveLength(0);
+  });
+
   it('VE27 refuses to reset MFA of an unknown email', async () => {
     await expect(accounts.resetMfa(uniqueEmail())).rejects.toThrow('No account with this email');
   });

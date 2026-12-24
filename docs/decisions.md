@@ -77,8 +77,9 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
 
 **Decyzja.**
 1. **Access token**: JWT, HS256, ważny 15 min, w ciasteczku `__Host-gx_access` (`HttpOnly`, `Secure`,
-   `SameSite=Strict`, `Path=/`). Claimy: `sub` (UUID użytkownika), `sid` (id sesji), `mfa` (czy sesja przeszła
-   MFA), `iss`, `aud`, `iat`, `exp`. **Bez roli w tokenie.**
+   `SameSite=Strict`, `Path=/`). Claimy: `sub` (UUID użytkownika), `sid` (id sesji), `iss`, `aud`, `iat`, `exp`.
+   **Bez roli w tokenie.** (Poprawka E2, Q3: claim `mfa` usunięty; o MFA sesji decyduje wyłącznie `sessions.mfa`
+   w bazie, p.6.)
 2. Weryfikacja: algorytm przypięty (`algorithms: ['HS256']`), sprawdzane `iss` i `aud`, sekret ≥ 256 bitów
    z `.env`, walidowany przy starcie (D19).
 3. **Guard przy każdym żądaniu pobiera użytkownika i sesję z bazy** (`status`, `role`, sesja nie unieważniona).
@@ -93,8 +94,9 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
    wierszy (ENG-3). Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request`),
    bez nowej zależności (CEO-11).
 5. Wylogowanie unieważnia sesję w bazie. Zmiana i reset hasła unieważniają wszystkie sesje użytkownika.
-6. Claim `mfa` w JWT nie decyduje o dostępie: `MfaGuard` czyta `sessions.mfa` z bazy, więc po `mfa/enable` bieżąca
-   sesja od razu ma dostęp do tras admina (ENG-29).
+6. O MFA sesji decyduje `sessions.mfa` z bazy, czytane przez guard przy każdym żądaniu (`request.user.mfa`), więc po
+   `mfa/enable` bieżąca sesja od razu ma dostęp do tras admina (ENG-29). Regułę „admin bez MFA → 403 `MFA_REQUIRED`”
+   egzekwuje `RolesGuard` od E3 (poprawka E2: zamiast osobnego `MfaGuard`, D6 p.8).
 
 **Uwaga środowiskowa.** `Secure` jest ustawiane zawsze. Chrome, Edge i Firefox traktują `http://localhost` jako
 bezpieczny kontekst i przyjmują takie ciasteczka; Safari może nie przyjąć. Lokalnie używamy Chrome/Firefox.
@@ -351,13 +353,17 @@ podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty
 4. **Rolę `ADMIN` nadaje wyłącznie komenda CLI** uruchamiana na serwerze (`create-admin`). API nie ma endpointu,
    który nadaje rolę `ADMIN`; administrator nie może zmienić własnej roli ani statusu. Przejęta sesja admina nie
    wytworzy kolejnego admina.
-5. Brak kont domyślnych. Konto admina powstaje z hasłem podanym przy uruchomieniu CLI (TTY bez echa albo
-   `--password-stdin`; opcji `--password` w argumentach nie ma, DX-7). CLI `seed-dev` działa tylko przy `NODE_ENV`
+5. Brak kont domyślnych. Konto admina powstaje z hasłem podanym przy uruchomieniu CLI (TTY: bez echa i dwukrotnie;
+   bez TTY: pierwsza linia stdin; opcji `--password` w argumentach nie ma, DX-7). Poprawka E2: flaga
+   `--password-stdin` z projektu odpadła, bo brak TTY jednoznacznie oznacza potok, a hasło i tak nigdy nie jest
+   argumentem; nieznana flaga kończy się kodem 2 (`parseArgs` w trybie `strict`). CLI `seed-dev` działa tylko przy `NODE_ENV`
    z listy {`development`, `test`}, nie tworzy administratora (wymaga istniejącego z `create-admin`), rolę `BREEDER`
    nadaje wyłącznie przez wstawiony wniosek `APPROVED` z `decided_by` = istniejący admin, a hasło kont demo bierze
    z `SEED_DEMO_PASSWORD` generowanego lokalnie (CEO-2, D32).
-6. Odzyskanie konta admina (utracony TOTP, przejęte konto) to udokumentowane polecenia SQL superusera na serwerze
-   (`11-scenariusz-wdrozenia.md`), bez dodatkowego CLI (ENG-30).
+6. Odzyskanie konta admina po utracie TOTP: `create-admin --email <e-mail> --reset-mfa` (poprawka E2, D6 p.11,
+   zastępuje pierwotne „polecenia SQL superusera” z ENG-30): jedna transakcja, zdarzenie `MFA_DISABLED` z
+   `actor = cli`, unieważnienie sesji, e-mail. Przejęte konto: blokada przez SQL superusera
+   (`11-scenariusz-wdrozenia.md`), do czasu panelu admina z E3.
 
 **OWASP.** A01 (CWE-269, CWE-285), A07 (CWE-798 brak domyślnych poświadczeń), API5:2023.
 
@@ -762,3 +768,38 @@ dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego 
 konta demo z hasłem zapisanym w repo; seed tworzący administratora (omijałby D13).
 
 **OWASP.** A02 (CWE-1188 bezpieczne wartości domyślne), A07 (CWE-798), A04 (CWE-330 losowość sekretów).
+
+---
+
+## D33 - Blokada konta: sprawdzenie i zapis porażki atomowo; reset hasła nie zdejmuje blokady konta z MFA -> PRZYJĘTE (2026-12-24, przegląd /cso E2)
+
+**Problem.** Logowanie, `/auth/mfa/verify` i step-up czytały `locked_until` jednym zapytaniem, a porażkę zapisywały
+osobnym `UPDATE` dopiero po weryfikacji (D30 p.4). Napastnik znający hasło, z challenge MFA (JWT ważny 5 min) i wieloma
+adresami IP (limit 5/min jest per IP), wysyła naraz setki kodów: każde żądanie przechodzi sprawdzenie blokady, zanim
+pierwsza porażka się zapisze, więc w jednym cyklu blokady zgaduje setki kodów TOTP zamiast 5 (CSO-E2-01, CWE-367,
+CWE-307). Drugi problem: reset hasła zerował licznik i `locked_until`, a porażki MFA liczą się do tego samego
+licznika, więc ktoś z dostępem do skrzynki ofiary mógł po każdej blokadzie zrobić reset i zgadywać dalej
+(CSO-E2-02). To dokładnie ten scenariusz, przed którym MFA ma chronić.
+
+**Decyzja.**
+1. `LockoutService.attempt()` wykonuje w jednej transakcji: `SELECT … FROM users … FOR UPDATE` (blokada wiersza
+   użytkownika), sprawdzenie `locked_until`, właściwą weryfikację (przekazaną jako funkcja) i, przy porażce,
+   inkrementację licznika oraz ewentualne ustawienie blokady. Równoległe próby na tym samym koncie są szeregowane
+   przez Postgresa, więc po piątej porażce każda następna widzi blokadę i nie jest oceniana.
+2. Argon2id hasła liczy się **przed** transakcją (blokada wiersza nie trwa przez kosztowne hashowanie, a stały czas
+   odpowiedzi z D5 p.3 zostaje); weryfikacja TOTP i kodu zapasowego, krótka, dzieje się w transakcji, bo musi być
+   atomowa razem ze zużyciem kodu.
+3. Z `attempt()` korzystają wszystkie ścieżki liczące porażki: logowanie, `/auth/mfa/verify`, step-up
+   (setup/enable/disable) oraz kod TOTP przy `enable`/`disable`. Mail o blokadzie idzie po zakończeniu transakcji.
+4. Reset hasła konta z włączonym MFA zmienia hasło i unieważnia sesje, ale nie zeruje licznika ani `locked_until`.
+   Konto bez MFA zachowuje dotychczasowe zachowanie (reset jest drogą wyjścia z blokady hasła, D30).
+
+**Odrzucone.**
+- Challenge MFA jednorazowy i zapisany w bazie (`jti` + licznik prób): domyka też ponowne użycie challenge, ale
+  wymaga nowej tabeli i endpointowej logiki, a limit prób na konto i tak daje atomowa blokada z p.1. Ryzyko
+  resztkowe opisane w `13`.
+- Rezerwacja próby przez inkrementację przed weryfikacją i cofanie przy sukcesie: działa bez blokady wiersza, ale
+  miesza „próba” z „porażką” i zmienia semantykę okna z D30.
+- Osobny licznik porażek MFA: zmiana schematu przy tym samym efekcie co p.4.
+
+**OWASP.** A07 (CWE-307, CWE-367), A06 Insecure Design (wyścig check-then-act).

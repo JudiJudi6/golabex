@@ -93,7 +93,7 @@ export class AuthService {
   async login(dto: LoginDto, context: RequestContext): Promise<LoginResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
-      select: { id: true, email: true, passwordHash: true, status: true, lockedUntil: true, mfaEnabled: true },
+      select: { id: true, email: true, passwordHash: true, status: true, mfaEnabled: true },
     });
     if (user === null) {
       await this.passwords.verifyAgainstDummy(dto.password);
@@ -101,12 +101,12 @@ export class AuthService {
       throw new ApiError('INVALID_CREDENTIALS');
     }
     const valid = await this.passwords.verify(user.passwordHash, dto.password);
-    if (this.lockout.isLocked(user.lockedUntil)) {
+    const attempt = await this.lockout.attempt(user, context, { type: 'LOGIN_FAILED' }, () => Promise.resolve(valid ? true : null));
+    if (attempt.status === 'locked') {
       await this.events.record({ type: 'LOGIN_LOCKED', severity: 'WARN', userId: user.id, context });
       throw new ApiError('INVALID_CREDENTIALS');
     }
-    if (!valid) {
-      await this.lockout.registerFailure(user, context);
+    if (attempt.status === 'failed') {
       throw new ApiError('INVALID_CREDENTIALS');
     }
     if (user.status === 'BLOCKED') {
@@ -147,16 +147,12 @@ export class AuthService {
     const userId = await this.sessions.verifyMfaChallenge(challenge);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, status: true, lockedUntil: true, mfaEnabled: true, mfaSecretEnc: true },
+      select: { id: true, email: true, status: true, mfaEnabled: true, mfaSecretEnc: true },
     });
     if (user === null || user.status !== 'ACTIVE' || !user.mfaEnabled) {
       throw new ApiError('UNAUTHENTICATED');
     }
-    if (this.lockout.isLocked(user.lockedUntil)) {
-      await this.events.record({ type: 'LOGIN_LOCKED', severity: 'WARN', userId: user.id, context });
-      throw new ApiError('INVALID_CREDENTIALS');
-    }
-    const verified = await this.prisma.$transaction(async (tx) => {
+    const attempt = await this.lockout.attempt(user, context, { type: 'MFA_FAILED', reason: 'verify' }, async (tx) => {
       const factor = await this.mfa.consumeSecondFactor(tx, user, code);
       if (factor === null) {
         return null;
@@ -169,10 +165,14 @@ export class AuthService {
       await this.events.record({ type: 'MFA_RECOVERY_CODE_USED', severity: 'WARN', userId: user.id, context }, tx);
       return { session, remainingCodes: await tx.mfaRecoveryCode.count({ where: { userId: user.id, usedAt: null } }) };
     });
-    if (verified === null) {
-      await this.lockout.registerFailure(user, context, 'MFA_FAILED', 'verify');
+    if (attempt.status === 'locked') {
+      await this.events.record({ type: 'LOGIN_LOCKED', severity: 'WARN', userId: user.id, context });
       throw new ApiError('INVALID_CREDENTIALS');
     }
+    if (attempt.status === 'failed') {
+      throw new ApiError('INVALID_CREDENTIALS');
+    }
+    const verified = attempt.value;
     const { remainingCodes } = verified;
     if (remainingCodes !== null) {
       this.afterCommit.run('mfa-recovery-code-used-email', () =>
@@ -214,7 +214,9 @@ export class AuthService {
       }
       const updated = await tx.user.updateMany({
         where: { id: record.userId, status: { not: 'BLOCKED' } },
-        data: { passwordHash, failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null },
+        data: record.user.mfaEnabled
+          ? { passwordHash }
+          : { passwordHash, failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null },
       });
       if (updated.count === 0) {
         return false;
@@ -288,7 +290,7 @@ export class AuthService {
         purpose: true,
         expiresAt: true,
         usedAt: true,
-        user: { select: { email: true, status: true } },
+        user: { select: { email: true, status: true, mfaEnabled: true } },
       },
     });
     if (

@@ -131,7 +131,7 @@ describe('MFA configuration', () => {
       expect(Buffer.from(after.mfaPendingSecretEnc ?? []).equals(Buffer.from(before.mfaPendingSecretEnc ?? []))).toBe(true);
     });
 
-    it('A5 answers enable without setup with MFA_SETUP_REQUIRED', async () => {
+    it('VE29 answers enable without setup with MFA_SETUP_REQUIRED', async () => {
       const { session } = await signedInUser();
       const response = await client().post(
         '/account/mfa/enable',
@@ -142,7 +142,7 @@ describe('MFA configuration', () => {
       expect(errorOf(response).code).toBe('MFA_SETUP_REQUIRED');
     });
 
-    it('A2 enables MFA, records the used time step, signs out other sessions and mails the owner', async () => {
+    it('VE29 enables MFA, records the used time step, signs out other sessions and mails the owner', async () => {
       const { id, email, session } = await signedInUser();
       const other = await login(app, email);
       const stepBefore = BigInt(Math.floor(Date.now() / 30_000));
@@ -167,7 +167,7 @@ describe('MFA configuration', () => {
       ]);
     });
 
-    it('A2 does not accept the code used by enable a second time', async () => {
+    it('VE29 does not accept the code used by enable a second time', async () => {
       const { session } = await signedInUser();
       const secret = await setup(session);
       const code = await generate({ secret });
@@ -179,7 +179,7 @@ describe('MFA configuration', () => {
   });
 
   describe('disable', () => {
-    it('A5 answers disable with MFA off with MFA_NOT_ENABLED and an admin with FORBIDDEN', async () => {
+    it('VE29 answers disable with MFA off with MFA_NOT_ENABLED and an admin with FORBIDDEN', async () => {
       const { session } = await signedInUser();
       const off = await disable(session, '123456');
       expect(off.status).toBe(409);
@@ -192,7 +192,7 @@ describe('MFA configuration', () => {
       expect(errorOf(forbidden).code).toBe('FORBIDDEN');
     });
 
-    it('A4 disables MFA with a TOTP code, clears secrets and codes and keeps only the current session', async () => {
+    it('VE29 disables MFA with a TOTP code, clears secrets and codes and keeps only the current session', async () => {
       const { id, email, session, secret, recoveryCodes } = await mfaUser();
       const other = await mfaLogin(email, recoveryCodes[0] ?? '');
       expect((await disable(session, await nextStepCode(secret))).status).toBe(204);
@@ -308,6 +308,19 @@ describe('MFA configuration', () => {
       expect(response.status).toBe(401);
       expect(errorOf(response).code).toBe('INVALID_CREDENTIALS');
       expect((await sessionOf(id)).revokedAt).toBeNull();
+    });
+
+    it('VE30 evaluates at most five step-up passwords when twenty arrive in parallel', async () => {
+      const { id, session } = await signedInUser();
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, (_, attempt) =>
+          client().post('/account/mfa/setup', { currentPassword: `wrong passphrase ${attempt}` }, accessCookie(session)),
+        ),
+      );
+      expect(responses.every((response) => response.status === 401)).toBe(true);
+      expect(await eventsOf(app, { userId: id, type: 'LOGIN_FAILED' })).toHaveLength(5);
+      expect(await eventsOf(app, { userId: id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id } })).mfaPendingSecretEnc).toBeNull();
     });
   });
 
@@ -426,6 +439,54 @@ describe('MFA configuration', () => {
       const stored = await prisma.user.findUniqueOrThrow({ where: { id } });
       expect(stored.failedLoginCount).toBe(0);
       expect(stored.failedLoginWindowStart).toBeNull();
+    });
+
+    it('VE30 evaluates at most five codes when twenty wrong codes arrive in parallel', async () => {
+      const { id, email } = await mfaUser();
+      const challenge = await startLogin(email);
+      const responses = await Promise.all(Array.from({ length: 20 }, () => verify(challenge, '000000')));
+      expect(responses.every((response) => response.status === 401)).toBe(true);
+      expect(await eventsOf(app, { userId: id, type: 'MFA_FAILED' })).toHaveLength(5);
+      expect(await eventsOf(app, { userId: id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
+      expect(await eventsOf(app, { userId: id, type: 'LOGIN_LOCKED' })).toHaveLength(15);
+    });
+
+    it('VE30 keeps the owner signed in when a password holder locks the account through mfa/verify', async () => {
+      const { id, email, session } = await mfaUser();
+      const challenge = await startLogin(email);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        expect((await verify(challenge, '000000')).status).toBe(401);
+      }
+      expect((await prisma.user.findUniqueOrThrow({ where: { id } })).lockedUntil).not.toBeNull();
+      expect((await client().get('/auth/me', accessCookie(session))).status).toBe(200);
+    });
+
+    it('VE30 keeps the lock of an MFA account after a password reset', async () => {
+      const { id, email } = await mfaUser();
+      const challenge = await startLogin(email);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await verify(challenge, '000000');
+      }
+      expect((await client().post('/auth/forgot-password', { email })).status).toBe(202);
+      const newPassword = 'a brand new racing passphrase';
+      expect((await client().post('/auth/reset-password', { token: await mails.tokenFor(email), newPassword })).status).toBe(204);
+      const stored = await prisma.user.findUniqueOrThrow({ where: { id } });
+      expect(stored.lockedUntil).not.toBeNull();
+      expect(stored.failedLoginCount).toBe(5);
+      const loginAttempt = await client().post('/auth/login', { email, password: newPassword });
+      expect(loginAttempt.status).toBe(401);
+      expect(errorOf(loginAttempt).code).toBe('INVALID_CREDENTIALS');
+    });
+
+    it('VE30 rejects an empty or malformed code with 400 without counting it', async () => {
+      const { id, email } = await mfaUser();
+      const challenge = await startLogin(email);
+      for (const code of ['', '12345', 'not a code!']) {
+        const response = await verify(challenge, code);
+        expect(response.status).toBe(400);
+        expect(errorOf(response).code).toBe('VALIDATION_FAILED');
+      }
+      expect((await prisma.user.findUniqueOrThrow({ where: { id } })).failedLoginCount).toBe(0);
     });
   });
 });

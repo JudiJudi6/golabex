@@ -11,6 +11,10 @@ export type LockoutSubject = { id: string; email: string };
 
 export type FailureEvent = 'LOGIN_FAILED' | 'MFA_FAILED';
 
+export type AttemptFailure = { type: FailureEvent; reason?: string };
+
+export type AttemptOutcome<T> = { status: 'locked' } | { status: 'failed'; locked: boolean } | { status: 'passed'; value: T };
+
 @Injectable()
 export class LockoutService {
   constructor(
@@ -20,17 +24,40 @@ export class LockoutService {
     private readonly afterCommit: AfterCommit,
   ) {}
 
-  isLocked(lockedUntil: Date | null): boolean {
-    return lockedUntil !== null && lockedUntil > new Date();
+  async attempt<T>(
+    subject: LockoutSubject,
+    context: RequestContext,
+    failure: AttemptFailure,
+    check: (tx: Prisma.TransactionClient) => Promise<T | null>,
+  ): Promise<AttemptOutcome<T>> {
+    const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcome<T>> => {
+      const rows = await tx.$queryRaw<{ locked_until: Date | null }[]>`
+        SELECT locked_until FROM users WHERE id = ${subject.id}::uuid FOR UPDATE`;
+      const lockedUntil = rows[0]?.locked_until ?? null;
+      if (lockedUntil !== null && lockedUntil > new Date()) {
+        return { status: 'locked' };
+      }
+      const value = await check(tx);
+      if (value !== null) {
+        return { status: 'passed', value };
+      }
+      return { status: 'failed', locked: await this.registerFailure(tx, subject, context, failure) };
+    });
+    if (outcome.status === 'failed' && outcome.locked) {
+      this.afterCommit.run('account-locked-email', () =>
+        this.mail.send({ to: subject.email, template: 'account-locked', data: { minutes: LOCKOUT_DURATION_MINUTES } }),
+      );
+    }
+    return outcome;
   }
 
-  async registerFailure(
-    user: LockoutSubject,
+  private async registerFailure(
+    tx: Prisma.TransactionClient,
+    subject: LockoutSubject,
     context: RequestContext,
-    type: FailureEvent = 'LOGIN_FAILED',
-    reason?: string,
+    failure: AttemptFailure,
   ): Promise<boolean> {
-    const rows = await this.prisma.$queryRaw<{ failed_login_count: number }[]>`
+    const rows = await tx.$queryRaw<{ failed_login_count: number }[]>`
       UPDATE users SET
         failed_login_count = CASE
           WHEN failed_login_window_start IS NULL
@@ -40,30 +67,26 @@ export class LockoutService {
           WHEN failed_login_window_start IS NULL
             OR failed_login_window_start < now() - make_interval(mins => ${FAILED_LOGIN_WINDOW_MINUTES}::int)
           THEN now() ELSE failed_login_window_start END
-      WHERE id = ${user.id}::uuid
+      WHERE id = ${subject.id}::uuid
       RETURNING failed_login_count`;
-    await this.events.record({
-      type,
-      severity: 'INFO',
-      userId: user.id,
-      context,
-      ...(reason === undefined ? {} : { details: { reason } }),
-    });
+    await this.events.record(
+      {
+        type: failure.type,
+        severity: 'INFO',
+        userId: subject.id,
+        context,
+        ...(failure.reason === undefined ? {} : { details: { reason: failure.reason } }),
+      },
+      tx,
+    );
     if ((rows[0]?.failed_login_count ?? 0) < MAX_FAILED_LOGINS) {
       return false;
     }
-    const now = new Date();
-    const locked = await this.prisma.user.updateMany({
-      where: { id: user.id, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] },
-      data: { lockedUntil: new Date(now.getTime() + LOCKOUT_DURATION_MINUTES * 60_000) },
+    await tx.user.update({
+      where: { id: subject.id },
+      data: { lockedUntil: new Date(Date.now() + LOCKOUT_DURATION_MINUTES * 60_000) },
     });
-    if (locked.count === 0) {
-      return false;
-    }
-    await this.events.record({ type: 'ACCOUNT_LOCKED', severity: 'WARN', userId: user.id, context });
-    this.afterCommit.run('account-locked-email', () =>
-      this.mail.send({ to: user.email, template: 'account-locked', data: { minutes: LOCKOUT_DURATION_MINUTES } }),
-    );
+    await this.events.record({ type: 'ACCOUNT_LOCKED', severity: 'WARN', userId: subject.id, context }, tx);
     return true;
   }
 

@@ -109,7 +109,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
     link.href = url;
     link.download = CODES_FILE;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   return (

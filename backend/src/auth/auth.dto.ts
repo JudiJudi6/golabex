@@ -3,6 +3,7 @@ import {
   EMAIL_MAX_LENGTH,
   PASSWORD_INPUT_MAX_LENGTH,
   SECOND_FACTOR_INPUT_MAX_LENGTH,
+  SECOND_FACTOR_INPUT_PATTERN,
   TOKEN_PATTERN,
   TOTP_CODE_PATTERN,
 } from './auth.constants.js';
@@ -58,11 +59,13 @@ export class MfaEnableDto extends CurrentPasswordDto {
 export class MfaDisableDto extends CurrentPasswordDto {
   @IsString()
   @MaxLength(SECOND_FACTOR_INPUT_MAX_LENGTH)
+  @Matches(SECOND_FACTOR_INPUT_PATTERN)
   code!: string;
 }
 
 export class MfaVerifyDto {
   @IsString()
   @MaxLength(SECOND_FACTOR_INPUT_MAX_LENGTH)
+  @Matches(SECOND_FACTOR_INPUT_PATTERN)
   code!: string;
 }

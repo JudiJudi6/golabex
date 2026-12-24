@@ -31,6 +31,7 @@ export const MFA_SECRET_BYTES = 20;
 export const TOTP_EPOCH_TOLERANCE_SECONDS = 30;
 export const TOTP_CODE_PATTERN = /^\d{6}$/;
 export const SECOND_FACTOR_INPUT_MAX_LENGTH = 40;
+export const SECOND_FACTOR_INPUT_PATTERN = /^(\d{6}|[A-Za-z2-7\s-]{20,40})$/;
 export const JWT_ISSUER = 'golabex';
 export const JWT_AUDIENCE = 'golabex-api';
 export const ACCESS_COOKIE = '__Host-gx_access';
