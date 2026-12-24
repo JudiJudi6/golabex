@@ -960,7 +960,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: M3, §4.10
   - Files: `backend/src/cli/create-admin.ts`, `backend/src/security-events/`, `README.md`
   - Verify: e2e VE27; ręcznie `docker compose exec backend node dist/cli/create-admin.js`
-- [ ] **T8 (P1, human: ~1 d / CC: ~30 min)** — frontend — `/login/mfa`, `/account/security` (setup, enable, kody raz, disable), przekierowanie admina
+- [x] **T8 (P1, human: ~1 d / CC: ~30 min)** — frontend — `/login/mfa`, `/account/security` (setup, enable, kody raz, disable), przekierowanie admina
   - Surfaced by: Testy (przepływy), `design/ui.md` §6
   - Files: `frontend/app/login/mfa/`, `frontend/app/account/security/`, `frontend/lib/`
   - Verify: `pnpm --filter frontend test` (VX15), `/qa` na 375 i 1280 px

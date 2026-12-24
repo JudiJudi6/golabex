@@ -36,20 +36,18 @@ Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partia
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2 (`mfa.crypto.ts`), T3 (`LockoutService`), T4 (`/account/mfa/setup`, `enable`, `disable`), T5 (wyzwanie MFA w `/auth/login`, `/auth/mfa/verify`, JWT `{ sub, sid }`), T6 (3 szablony maili), T7 (`create-admin`, `--reset-mfa`); testy 2026-12-24: unit 35, e2e 97 | T8, potem `/review` + `/cso`, T9 |
+| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2-T8 (backend i frontend MFA); testy 2026-12-24: backend unit 35, e2e 97, frontend 31; `/qa` 2026-12-24 przeszedł (3 poprawki UI) | `/review` + `/cso` na całym E2, potem T9 i `/document-release` |
 
 ## Następny krok
 
-**E2 MFA (frontend), zadanie T8:** na `feat/e2-mfa` ekrany według `docs/design/ui.md` (§5 trasy, §6 stany) i
-`docs/design/auth.md` §6: `/login` po `{ mfaRequired: true }` przechodzi na `/login/mfa` (pole na 6 cyfr albo kod
-zapasowy, `POST /auth/mfa/verify`, 401 → komunikat, wygasłe wyzwanie → powrót do `/login`); `/account/security`
-(stan MFA z `/auth/me`; `setup` z hasłem → QR z `qrDataUrl` i sekret do ręcznego wpisania; `enable` z hasłem i kodem
-→ 10 kodów zapasowych pokazanych raz; `disable` z hasłem i kodem, ukryte dla admina); admin z `mfaEnabled = false`
-przekierowany na `/account/security?setup=required`; klient API: 403 `MFA_REQUIRED` → ta sama ścieżka. Test
-`frontend/lib` VX15 (przekierowanie admina i `mfaRequired`), potem `/qa` na stosie Docker (konto admina z
-`create-admin`, kody TOTP z aplikacji albo z `otplib` w skrypcie QA). Sprawdzenie: `pnpm --filter frontend test`,
-lint, typecheck; potem `/review` + `/cso` na całym E2 i T9 (docs 08, `fragmenty-kodu.md`, `scenariusz-obrony.md`).
-Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
+**E2 MFA: `/review` + `/cso` na całym diffie `feat/e2-mfa` względem `feat/e1-auth`** (obowiązkowe dla MFA, CLAUDE.md
+§2). Zakres: `backend/src/auth/` (`mfa.service.ts`, `mfa.crypto.ts`, `lockout.service.ts`, `auth.service.ts`
+`verifyMfa`, `sessions.service.ts` wyzwanie MFA), `backend/src/cli/create-admin.ts`, `frontend/lib/api-client.ts`
+(ponowienie tylko po `UNAUTHENTICATED`), `frontend/app/login/mfa/`, `frontend/app/account/security/`. Zastrzeżenia
+zamknąć poprawką z testem albo decyzją w `decisions.md`. Potem T9 (docs `08`, `09` P52/P53, `fragmenty-kodu.md`,
+`scenariusz-obrony.md`, `raport.md`) i `/document-release`. Sprawdzenie: `pnpm --filter backend test`,
+`pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint, typecheck. Pytania do użytkownika tylko
+krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 
@@ -72,6 +70,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
+| `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
 | Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
@@ -98,6 +97,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E2 T8: `/login/mfa` (TOTP albo kod zapasowy), `/account/security` (setup z QR, enable, kody raz z Copy/Download, disable; admin bez wyłączania), `AdminMfaGate`, klient API ponawia tylko po `UNAUTHENTICATED` (VX15); `/qa` na 375 i 1280 px: poprawione schowek, nagłówek i siatka kodów |
 | 2026-12-24 | E2 T7: `backend/src/cli/create-admin.ts` (hasło ze stdin, `--reset-mfa`), `AdminAccountsService`, README „Konto administratora” |
 | 2026-12-24 | E2 T5: logowanie dwuetapowe (wyzwanie `__Host-gx_mfa`, `POST /auth/mfa/verify` z TOTP albo kodem zapasowym, licznik zerowany dopiero po drugim składniku), claim `mfa` usunięty z access JWT; helper e2e `uniqueIp` z losowym początkiem (kolizja IP między plikami testów) |
 | 2026-12-24 | E2 T2-T4, T6: szyfrowanie sekretu TOTP i HMAC kodów (V21), `LockoutService` (blokada z logowania nie rusza sesji), `/account/mfa/setup`, `enable`, `disable` z licznikiem blokady i unieważnianiem sesji, `otplib` 13.6.0 i `qrcode` 1.5.4 (`pnpm audit --prod` czysty), szablony maili MFA |

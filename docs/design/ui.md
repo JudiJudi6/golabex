@@ -103,11 +103,14 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
   serwera, a kontrolowany `<input value>` przy hydratacji nadpisywał tekst wpisany przed załadowaniem JS (/qa E1,
   ISSUE-001). Ostatnio wysłane wartości są dostępne jako `values` (np. e-mail w „Check your inbox”).
 - Konfiguracja MFA (wymaga hasła): QR jako `<img src="data:…">`, sekret tekstem, pole kodu; po włączeniu pełnoekranowe
-  kody odzyskiwania w siatce Plex Mono, „Copy” i „Download .txt” (Blob po stronie klienta; jeśli CSP zablokuje,
-  zostaje „Copy”), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.
+  kody odzyskiwania w siatce Plex Mono (jedna kolumna poniżej `sm`, dwie od `sm`), „Copy” i „Download .txt” (Blob po
+  stronie klienta); gdy przeglądarka odmówi zapisu do schowka, komunikat „The browser blocked copying…” (/qa
+  2026-12-24, ISSUE-001), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.
 - Po zmianie hasła i włączeniu MFA: „Other devices were signed out”.
-- Admin bez MFA: zamknięta powłoka (logo, Log out), „Administrators must enable two-factor authentication”, po
-  zapisaniu kodów przejście do `/admin`.
+- Admin bez MFA: zamknięta powłoka (logo, „Set up MFA”, Log out), „Administrators must enable two-factor
+  authentication”; po zapisaniu kodów zostaje na `/account/security` z pełnym nagłówkiem, przejście do `/admin`
+  dochodzi w E3 razem z panelem.
+- Nagłówek na wąskim ekranie: nazwa użytkownika ukryta poniżej `sm`, linki nie zawijają się (/qa 2026-12-24).
 
 ## 7. Strona aukcji (DES-2, DES-3, DES-5, DES-6)
 
