@@ -55,7 +55,6 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
 | `sharp` | 0.35.x | dekodowanie i przekodowanie zdjęć |
 | `stripe` | 23.x | Stripe API (Checkout, webhook) |
-| `resend` | 6.x | e-mail |
 | `@supabase/supabase-js` | 2.x | Supabase Storage |
 | `jest`, `supertest`, `ts-jest` | 30.x | testy |
 
@@ -70,6 +69,20 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `typescript` | 6.0.x | typy (oba pakiety); 7.x odrzucone przy scaffoldzie: `ts-jest` wymaga `<7`, `@nestjs/cli` `~6.0` (2026-12-23) |
 | `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
 
+### 2.4. Dodane w E1 (wersje z `pnpm-lock.yaml`, 2026-12-23)
+
+| Komponent | Wersja | Rola | Uwagi |
+|---|---|---|---|
+| `@nestjs/jwt` (→ `jsonwebtoken` 9.0.3) | 12.0.5 | podpis i weryfikacja access JWT | algorytm, `iss`, `aud` przypięte (D3) |
+| `argon2` | 0.45.3 | hash Argon2id | natywny dodatek: jedyny pakiet z `allowBuilds` w `pnpm-workspace.yaml` (D21), budowany przy instalacji |
+| `cookie-parser` (→ `cookie` 0.7.2) | 1.4.7 | odczyt ciasteczek sesji | bez podpisu ciasteczek: wartości to losowe tokeny i JWT |
+| `@types/cookie-parser` | 1.4.10 | typy (dev) | - |
+| `jest`, `ts-jest`, `@types/jest` w `frontend` | 30.5.x / 29.4.x / 30.0.x | testy `frontend/lib` (R5) | tylko dev, ta sama linia co backend |
+| lista haseł SecLists `Passwords/Common-Credentials/10k-most-common.txt` | 10 001 wierszy, sha256 `68782d6a4a19a4768d5f15dd66bd534e7a33055cc755411e33f16d18c50fdcce` | polityka haseł (D5) | licencja MIT; plik w repo (`backend/src/auth/common-passwords.txt`), bez pobierania w czasie działania; tylko 10 wpisów ma ≥ 12 znaków (`13`) |
+
+Bez nowych zależności: transport e-mail przez `fetch` (R1), agregacja zdarzeń i semafor Argon2 we własnym kodzie,
+serializacja odświeżania przez Web Locks API przeglądarki.
+
 ## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)
 
 Lista **kandydatów do analizy**, znanych z historii tych komponentów. Przy analizie dla każdego potwierdzamy
@@ -83,9 +96,9 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE-2025-47935, CVE-2025-47944 | multer (przez `@nestjs/platform-express`) | DoS: wyciek pamięci / błąd przy zniekształconym multipart | multer 2.0.x | sprawdzić wersję multera w drzewie zależności; upload jest naszym punktem wejścia plików |
 | CVE-2024-45296 | path-to-regexp (Express) | ReDoS w dopasowaniu tras | 0.1.10, 8.0.0 | sprawdzić wersję przechodnią |
 | CVE-2024-45590 | body-parser (Express) | DoS przy kodowaniu URL | 1.20.3 | API przyjmuje JSON; sprawdzić wersję |
-| CVE-2024-47764 | cookie | wstrzyknięcie znaków w nazwę/ścieżkę/domenę ciasteczka | 0.7.0 | nasze ciasteczka mają stałe nazwy i wartości z serwera; sprawdzić wersję |
+| CVE-2024-47764 | cookie | wstrzyknięcie znaków w nazwę/ścieżkę/domenę ciasteczka | 0.7.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `cookie` 0.7.2 (przez `cookie-parser` 1.4.7 i Express); nazwy i ścieżki ciasteczek są stałymi w `auth.constants.ts` |
 | CVE-2024-37890 | ws (Socket.IO) | DoS przez żądanie z wieloma nagłówkami | ws 8.17.1 | WebSocket publiczny: dotyczy, jeśli wersja podatna |
-| CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | przypinamy algorytm (P02); sprawdzić wersję |
+| CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `jsonwebtoken` 9.0.3; dodatkowo `algorithms: ['HS256']`, `issuer` i `audience` przypięte w `JwtModule` (P02, test V07) |
 | CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
 | CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | sharp 0.32.6 | dekodujemy WebP od użytkownika, więc klasa podatności nas dotyczy; wersja 0.35.x do potwierdzenia; ograniczenie skutków: 25 Mpx, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
 | - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
@@ -97,6 +110,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 
 | Data | Narzędzie | Wynik | Działanie |
 |---|---|---|---|
-| - | `pnpm audit --audit-level=low` | - | - |
+| 2026-12-23 (E1) | `pnpm audit --audit-level=low` | 9 ostrzeżeń (4 high, 5 moderate), wszystkie przechodnie przez narzędzia: `prisma` CLI → `mysql2` (GHSA-3f6p-5ww8-9rcr, GHSA-rgwj-5xj2-c3m3, GHSA-f763-mv98-7rv9), `@prisma/config` → `deepmerge-ts` (GHSA-ggr8-5vv4-36mx) i `effect` (GHSA-7589-6fvf-x4pw); `jest` → `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) i `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) | **NIE DOTYCZY UŻYCIA**: `mysql2` to sterownik MySQL dołączony do CLI Prismy, a używamy wyłącznie PostgreSQL przez `@prisma/adapter-pg`; `deepmerge-ts` i `effect` przetwarzają tylko nasz `prisma.config.ts` w czasie migracji, bez danych od użytkownika; `glob`/`minimatch` działają tylko w runnerze testów na naszych wzorcach. Aktualizacja wymaga nowszej Prismy, przypiętej na 7.9.1 z powodu provenance (§2): **ZAAKCEPTOWANE** do E8, sprawdzić ponownie przy aktualizacji Prismy |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |

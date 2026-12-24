@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a wpisane (A02, A05, A10 w większości ZROBIONE) |
-| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po scaffoldzie E0a; CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a i E1 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i część A01, A04, A09 po E1) |
+| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E1, `pnpm audit` z 2026-12-23 (9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -64,3 +64,27 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 - **Audyt `/cso`:** statyczny, bez potwierdzonych podatności; automatyczne skanery wymagają hosta Linux,
   więc skan sekretów i zależności przechodzi do CI (E0b).
 - **Ograniczenie:** brak limitu ciała w Caddy dla `/socket.io/*` i stron frontu, do decyzji w E5.
+
+### E1 Uwierzytelnianie (2026-12-23)
+
+- **Zadziałało:** sesja to para krótki JWT + rekord w bazie. Guard sprawdza sesję i status konta przy każdym
+  żądaniu, więc wylogowanie, reset hasła i blokada działają natychmiast, a rola nigdy nie pochodzi z tokenu.
+  Jednorazowe sekrety (tokeny e-mail, refresh) zużywa warunkowy `UPDATE`; testy z prawdziwym Postgresem
+  pokazują, że z dwóch równoległych użyć przechodzi dokładnie jedno (VE03).
+- **Trudniejsze niż w planie:** wyjątek HTTP rzucony w transakcji cofał licznik nieudanych logowań, więc blokada
+  konta by nie zadziałała; zapisy ścieżki odrzucenia są teraz commitowane osobno (P43, VE04). Agregacja zdarzeń
+  musiała uwzględnić kolejność zamykania modułów Nest, żeby podsumowania zdążyły się zapisać przed rozłączeniem
+  bazy. Lista 10k popularnych haseł okazała się prawie bezużyteczna przy minimum 12 znaków (SD26).
+- **`/qa` w przeglądarce:** testy jednostkowe i e2e przechodziły, a mimo to logowanie gubiło e-mail wpisany przed
+  hydratacją Reacta, a zniekształcony token resetu dawał niezrozumiały błąd walidacji. Oba błędy naprawione
+  (formularze niekontrolowane, sprawdzanie kształtu tokenu, VX13). Wniosek: przepływ auth trzeba przejść
+  w prawdziwej przeglądarce, testy API tego nie wyłapią.
+- **Przegląd `/review`:** jeden błąd krytyczny. Po 15 min bezczynności „Log out” nie kończył sesji: wylogowanie
+  wymaga ważnego access tokenu, a klient nie odświeżał go dla tej ścieżki i połykał 401, więc sesja i ciasteczko
+  refresh przeżywały. Klient odświeża teraz i powtarza wylogowanie (VX14, P51). Testy jednostkowe nie łapały tego,
+  bo sprawdzały tylko pojedyncze żądanie, a nie stan po wygaśnięciu tokenu.
+- **Audyt `/cso`** (diff względem E0a): statyczny, bez potwierdzonych podatności. Model aplikacji i powierzchnia
+  ataku ocenione; sekrety, zależności i OWASP częściowo (skanery wymagają hosta Linux, przegląd sekwencyjny bez
+  niezależnego agenta). Kanały czasowe opisane jako dług (SD27).
+- **Ograniczenia:** pomiar czasu odpowiedzi (V14, P49) nie wykonany; alert e-mail o zdarzeniu `HIGH` dopiero
+  w E7; build frontendu zależy od Google Fonts (SD27-SD29).

@@ -2,6 +2,7 @@ import { type DynamicModule, type MiddlewareConsumer, Module, type NestModule, V
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthModule } from './auth/auth.module.js';
 import { IpThrottlerGuard } from './common/auth/ip-throttler.guard.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { OriginGuard } from './common/auth/origin.guard.js';
@@ -14,6 +15,7 @@ import { AppConfig } from './config/app-config.js';
 import { ConfigModule } from './config/config.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SecurityEventsModule } from './security-events/security-events.module.js';
 
 @Module({})
 export class AppModule implements NestModule {
@@ -23,6 +25,8 @@ export class AppModule implements NestModule {
       imports: [
         ConfigModule.register(config),
         PrismaModule,
+        SecurityEventsModule,
+        AuthModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({
           throttlers: [{ name: 'default', ttl: GLOBAL_THROTTLE.ttlMs, limit: GLOBAL_THROTTLE.limit }],

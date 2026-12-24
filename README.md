@@ -7,7 +7,8 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etap E0a (szkielet) zamknięty, następny E1 (uwierzytelnianie). Działa pusta aplikacja za Caddy, API `/api/v1/health`, baza z rolami i migracjami.
+> Status: etapy E0a (szkielet) i E1 (uwierzytelnianie) zamknięte, następny E2 (MFA). Działa rejestracja z potwierdzeniem
+> e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie i reset hasła; e-maile lokalnie trafiają do Mailpit.
 > Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania
@@ -39,6 +40,15 @@ musisz uzupełnić sam. `.env` nigdy nie trafia do repozytorium ani do obrazów 
 Kolejność startu: `postgres` (zdrowy) → `migrate` (`prisma migrate deploy` jako `golabex_migrator`) → `backend`
 i `frontend` (zdrowe) → `caddy`.
 
+## Pierwsze konto
+
+1. http://localhost:8080/register: e-mail (dowolny, np. `ja@example.test`), nazwa, hasło min. 12 znaków.
+2. http://127.0.0.1:8025 (Mailpit): otwórz „Confirm your GolabEx email address” i kliknij link.
+3. http://localhost:8080/login. Po 5 nieudanych próbach w 15 min konto jest zablokowane na 15 min (`docs/design/auth.md`).
+
+„Forgot password?” działa tak samo: link resetu przychodzi do Mailpit i jest ważny 30 min. Na jeden adres idą
+najwyżej 3 e-maile weryfikacyjne i 3 resetu na godzinę (D22).
+
 ## Klucze usług zewnętrznych (per etap)
 
 | Zmienna | Od etapu | Skąd |
@@ -61,7 +71,7 @@ pnpm test
 pnpm --filter backend test:e2e
 ```
 
-- `pnpm test`: testy skryptu `env:init` (`node --test`) i testy jednostkowe backendu, bez Dockera.
+- `pnpm test`: testy skryptu `env:init` (`node --test`), testy jednostkowe backendu i logiki `frontend/lib`, bez Dockera.
 - `pnpm --filter backend test:e2e`: e2e na bazie `golabex_test`. Wymaga Postgresa dostępnego z hosta:
   `cp docker-compose.override.example.yml docker-compose.override.yml`, potem `docker compose up -d postgres`.
   Override publikuje port wyłącznie na `127.0.0.1:5432`; gdy port jest zajęty (np. lokalny Postgres), ustaw w `.env`
@@ -79,4 +89,6 @@ pnpm --filter backend test:e2e
 | `High-risk trust downgrade` przy `pnpm install` | wersja pakietu opublikowana z niższym poziomem zaufania niż poprzednie; wybierz wersję z provenance (D21), nie wyłączaj polityki |
 | logowanie nie działa w Safari na `http://localhost` | ciasteczka `__Host-`/`Secure` (D3): użyj Chrome, Firefox albo Edge |
 | e2e: `ECONNREFUSED 127.0.0.1:5432` | brak `docker-compose.override.yml` albo Postgres nie działa |
+| `docker compose build frontend` pada na pobieraniu fontów | build pobiera IBM Plex z Google Fonts (`next/font/google`): potrzebny dostęp do sieci (SD29) |
+| e-mail z linkiem nie przychodzi do Mailpit | limit na odbiorcę (3/h dla weryfikacji i resetu) albo konto już potwierdzone; sprawdź `docker compose logs backend` |
 | `Ports are not available: … 127.0.0.1:5432` | port zajęty przez lokalnego Postgresa: `DEV_DB_PORT=5433` w `.env` |

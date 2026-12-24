@@ -205,7 +205,7 @@ GolabEx/
       reports/              zgłoszenia
       admin/                endpointy administratora
       security-events/      dziennik, alerty
-      mail/                 Resend, szablony
+      mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
       storage/              Supabase, przetwarzanie zdjęć
       scheduler/            zamykanie aukcji, wygasanie płatności
       cli/                  create-admin, seed-dev

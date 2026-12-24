@@ -20,18 +20,18 @@ funkcje administratora. Od 2025 obejmuje też SSRF (CWE-918) i CSRF (CWE-352).
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | deny by default: globalny `JwtAuthGuard`, wyjątki tylko przez `@Public()` | K | D14 | ZROBIONE (E0a: odmowa bez `@Public()`; sesja w E1) | `backend/src/common/auth/jwt-auth.guard.ts`, `app.module.ts`; `backend/test/http-baseline.e2e-spec.ts` D14 |
+| 1 | deny by default: globalny `JwtAuthGuard`, wyjątki tylko przez `@Public()` | K | D14 | ZROBIONE | `backend/src/common/auth/jwt-auth.guard.ts` (JWT → sesja z użytkownikiem jednym zapytaniem), `app.module.ts`; `http-baseline.e2e-spec.ts` D14, `route-inventory.e2e-spec.ts` D14 (każda niepubliczna trasa → 401) |
 | 2 | `RolesGuard`: brak `@Roles` na chronionym endpoincie = 403 | K | D14 | PLAN | |
-| 3 | rola i status z bazy przy każdym żądaniu (zmiana działa natychmiast) | P/K | D3 | PLAN | |
+| 3 | rola i status z bazy przy każdym żądaniu (zmiana działa natychmiast) | P/K | D3 | ZROBIONE (status i sesja; rola używana od E3) | `jwt-auth.guard.ts` (`session.user.status === 'ACTIVE'`); `backend/test/auth.e2e-spec.ts` V08 |
 | 4 | warunek właściciela w zapytaniu (`where: { id, sellerId }`), 404 dla cudzego | K | D14 | PLAN | |
-| 5 | tożsamość tylko z sesji (`@CurrentUser()`), brak `userId` w DTO | K | D14, D17 | PLAN | |
+| 5 | tożsamość tylko z sesji (`@CurrentUser()`), brak `userId` w DTO | K | D14, D17 | ZROBIONE (trasy E1) | `backend/src/common/auth/auth-user.ts` (`CurrentUser`); DTO auth bez `userId`; kolejne moduły w E3+ |
 | 6 | reguły biznesowe jako kontrola dostępu: hodowca nie licytuje swoich, admin nie handluje | P/K | D8, D13 | PLAN | |
 | 7 | brak nadawania roli `ADMIN` przez API; admin nie zmienia siebie | P | D13 | PLAN | |
-| 8 | CSRF: `SameSite=Strict`, OriginGuard, tylko JSON | K/C | D4 | PLAN | E0a ZROBIONE: `origin.guard.ts`, `json-only.middleware.ts`, `backend/test/http-baseline.e2e-spec.ts` D4, VE17; `SameSite` w E1 |
-| 9 | brak CORS (jeden origin przez Caddy) | C | D2 | PLAN | |
+| 8 | CSRF: `SameSite=Strict`, OriginGuard, tylko JSON | K/C | D4 | ZROBIONE | `origin.guard.ts`, `json-only.middleware.ts`, `auth.cookies.ts` (`SameSite=Strict`); `http-baseline.e2e-spec.ts` D4, VE17; `backend/test/auth.e2e-spec.ts` V06 |
+| 9 | brak CORS (jeden origin przez Caddy) | C | D2 | ZROBIONE | brak `enableCors`; `backend/test/auth.e2e-spec.ts` V12 |
 | 10 | zdjęcia przez signed URL tylko dla aukcji widocznych dla żądającego | K | D11 | PLAN | |
-| 11 | test e2e: każda trasa bez `@Public()` zwraca 401 bez sesji; macierz ról z `04-rbac.md` | K | D14 | PLAN | |
-| 12 | odmowy dostępu logowane jako `ACCESS_DENIED` | K | D15 | PLAN | |
+| 11 | test e2e: każda trasa bez `@Public()` zwraca 401 bez sesji; macierz ról z `04-rbac.md` | K | D14 | ZROBIONE (część 401; macierz ról w E3) | `backend/test/route-inventory.e2e-spec.ts` D14 (trasy ↔ `06`, 401 bez sesji) |
+| 12 | odmowy dostępu logowane jako `ACCESS_DENIED` | K | D15 | ZROBIONE (zły podpis JWT, agregowane per IP; 403 z RBAC w E3) | `jwt-auth.guard.ts`; `backend/test/auth.e2e-spec.ts` V07 |
 | 13 | throttling API (ogranicza automatyczne zgadywanie zasobów) | C | D30 | ZROBIONE (globalny 100/min/IP; limity tras w E1+) | `ip-throttler.guard.ts`, `security.constants.ts`; `backend/test/http-baseline.e2e-spec.ts` VX09 |
 | 14 | SSRF (CWE-918) | - | - | NIE DOTYCZY | aplikacja nie pobiera zasobów z adresów od użytkownika; hosty Stripe/Resend/Supabase stałe z konfiguracji; uzasadnienie do potwierdzenia przeglądem kodu (`grep` po `fetch`, `axios`, `http.request`) |
 | 15 | path traversal (CWE-22) | K | D11 | PLAN | nazwy obiektów w storage generowane przez serwer; brak odczytu plików po nazwie od klienta |
@@ -47,7 +47,7 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 |---|---|---|---|---|---|
 | 1 | walidacja `.env` przy starcie, brak wartości domyślnych dla sekretów | K | D19 | ZROBIONE | `backend/src/config/app-config.ts`, `main.ts`; `app-config.spec.ts` V38, VX01 |
 | 2 | nagłówki: helmet w API, CSP z nonce w Next, wspólne w Caddy; brak `X-Powered-By` | C | D18, D2 | ZROBIONE | `security-headers.ts`, `frontend/proxy.ts`, `caddy/Caddyfile`; `backend/test/http-baseline.e2e-spec.ts` V41; spike CSP `/browse` (D18 p.5) |
-| 3 | ciasteczka `HttpOnly`, `Secure`, `SameSite=Strict`, prefiksy `__Host-`/`__Secure-` | C | D3 | PLAN | |
+| 3 | ciasteczka `HttpOnly`, `Secure`, `SameSite=Strict`, prefiksy `__Host-`/`__Secure-` | C | D3 | ZROBIONE | `backend/src/auth/auth.cookies.ts`, `auth.constants.ts`; `backend/test/auth.e2e-spec.ts` V06 |
 | 4 | Swagger tylko poza produkcją | C | D20 | ZROBIONE | `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39 |
 | 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
 | 6 | kontenery: non-root, read-only, `cap_drop: ALL`, `no-new-privileges`, limity | C | D25 | ZROBIONE | `docker-compose.yml` (`x-hardening`), Dockerfile; V44 ręcznie |
@@ -57,7 +57,7 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 | 10 | brak kont domyślnych, seed dev zablokowany w produkcji | P | D13 | PLAN | |
 | 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | ZROBIONE | `backend/Dockerfile`, `frontend/Dockerfile` (standalone, `pnpm deploy --prod`) |
 | 12 | XXE (CWE-611, CWE-776) | - | - | NIE DOTYCZY | aplikacja nie przyjmuje ani nie parsuje XML; SVG odrzucane przy uploadzie |
-| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | PLAN | E0a: nagłówki API w `backend/test/http-baseline.e2e-spec.ts` V41; ciasteczka w E1 |
+| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API; skan nagłówków Caddy w E8) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
 
 ## A03:2025 - Software Supply Chain Failures
 
@@ -84,10 +84,10 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | hasła: Argon2id (19 MiB, t=2, p=1) | K | D5 | PLAN | |
-| 2 | tokeny refresh, e-mail, kody zapasowe: 32 B z `crypto.randomBytes`, w bazie SHA-256 | K | D3 | PLAN | |
+| 1 | hasła: Argon2id (19 MiB, t=2, p=1) | K | D5 | ZROBIONE | `backend/src/auth/passwords.service.ts`, `auth.constants.ts` (`ARGON2_OPTIONS`); `passwords.service.spec.ts` V17 |
+| 2 | tokeny refresh, e-mail, kody zapasowe: 32 B z `crypto.randomBytes`, w bazie SHA-256 | K | D3 | ZROBIONE (refresh i e-mail; kody zapasowe w E2) | `backend/src/auth/tokens.ts` (`randomBytes(32)`, SHA-256); `backend/test/auth.e2e-spec.ts` V18 |
 | 3 | sekret TOTP: AES-256-GCM, losowy IV, tag uwierzytelniający | K | D6 | PLAN | |
-| 4 | JWT: HS256 przypięty, sekret ≥ 256 bitów, `iss`/`aud` | K | D3 | PLAN | |
+| 4 | JWT: HS256 przypięty, sekret ≥ 256 bitów, `iss`/`aud` | K | D3 | ZROBIONE | `backend/src/auth/auth.module.ts` (`algorithms: ['HS256']`, `issuer`, `audience`), długość sekretu w `app-config.ts`; `backend/test/auth.e2e-spec.ts` V07 |
 | 5 | porównania sekretów w czasie stałym (`timingSafeEqual`) | K | - | PLAN | |
 | 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2 | PLAN | `11-scenariusz-wdrozenia.md` |
 | 7 | `Cache-Control: no-store` dla odpowiedzi z danymi użytkownika | C | - | ZROBIONE | `security-headers.ts`; `backend/test/http-baseline.e2e-spec.ts` V41 |
@@ -108,7 +108,7 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 4 | walidacja DTO: typ, długość, format, enum | K | D17 | ZROBIONE (globalny `ValidationPipe`; DTO tras od E1) | `app.module.ts`, `validation-exception.factory.ts`; `backend/test/http-baseline.e2e-spec.ts` D17 |
 | 5 | XSS: zwykły tekst, escaping Reacta, zakaz `dangerouslySetInnerHTML` | K | D18 | ZROBIONE (reguła lint) | `eslint.config.mjs` (`dangerouslySetInnerHTML`, atrybut `style`) |
 | 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
-| 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | PLAN | |
+| 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | ZROBIONE | `backend/src/mail/mail.templates.ts` (`escapeHtml`, linki tylko z `APP_ORIGIN`); `mail.service.spec.ts` |
 | 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | ZROBIONE | `logger.options.ts` (pino JSON, wartości jako pola) |
 | 9 | OS command injection (CWE-78) | - | - | NIE DOTYCZY | brak wywołań powłoki (`child_process`) w kodzie aplikacji; do potwierdzenia testem grep |
 | 10 | LDAP, XPath, EL/OGNL injection | - | - | NIE DOTYCZY | brak tych interpreterów w stacku |
@@ -132,7 +132,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 8 | weryfikacja hodowców, unikalny numer obrączki | P | D27 | PLAN | |
 | 9 | upload: sygnatura bajtów, przekodowanie, limity (CWE-434) | P/K | D11 | PLAN | |
 | 10 | płatność: status tylko z webhooka, kwota z serwera | P | D12 | PLAN | |
-| 11 | brak pytań pomocniczych w odzyskiwaniu konta (tylko e-mail z tokenem) | P | D30 | PLAN | |
+| 11 | brak pytań pomocniczych w odzyskiwaniu konta (tylko e-mail z tokenem) | P | D30 | ZROBIONE | reset tylko tokenem z e-maila: `auth.service.ts` (`forgotPassword`, `resetPassword`); `backend/test/auth.e2e-spec.ts` V10, VE11 |
 | 12 | separacja warstw sieciowych (edge / data) | P/C | D25 | ZROBIONE | `docker-compose.yml`; VX12 ręcznie |
 | 13 | testy przypadków nadużyć (misuse cases) obok przypadków użycia | K | CLAUDE.md §6 | PLAN | |
 
@@ -144,15 +144,15 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
 | 1 | MFA TOTP: obowiązkowe dla admina, opcjonalne dla pozostałych | P/K | D6 | PLAN | |
-| 2 | polityka haseł NIST: 12-128 znaków, lista 10k słabych haseł, bez rotacji | K | D5 | PLAN | |
-| 3 | jednakowe komunikaty (rejestracja, logowanie, reset) | K | D30 | PLAN | |
-| 4 | throttling IP + blokada konta czasowa | K/C | D30 | PLAN | |
-| 5 | krótki access token, rotowany refresh z wykrywaniem reuse | K | D3 | PLAN | |
-| 6 | unieważnianie sesji: wylogowanie, zmiana/reset hasła, blokada konta | K | D3, D29 | PLAN | |
+| 2 | polityka haseł NIST: 12-128 znaków, lista 10k słabych haseł, bez rotacji | K | D5 | ZROBIONE | `backend/src/auth/password-policy.ts`, `common-passwords.txt`; `password-policy.spec.ts` V16, `backend/test/auth.e2e-spec.ts` V16 |
+| 3 | jednakowe komunikaty (rejestracja, logowanie, reset) | K | D30 | ZROBIONE | `auth.constants.ts` (`REGISTER_ACCEPTED_MESSAGE`, `EMAIL_ACCEPTED_MESSAGE`), `auth.service.ts`; `backend/test/auth.e2e-spec.ts` V13; /qa 2026-12-23 |
+| 4 | throttling IP + blokada konta czasowa | K/C | D30 | ZROBIONE | `auth.controller.ts` (`@Throttle`), `auth.service.ts` (`registerFailedLogin`); `backend/test/auth.e2e-spec.ts` V15, VE04 |
+| 5 | krótki access token, rotowany refresh z wykrywaniem reuse | K | D3 | ZROBIONE | `backend/src/auth/sessions.service.ts` (`refresh`, `handleReuse`); `backend/test/auth.e2e-spec.ts` V09, VE20, VE03 |
+| 6 | unieważnianie sesji: wylogowanie, zmiana/reset hasła, blokada konta | K | D3, D29 | ZROBIONE (wylogowanie, reset, blokada; zmiana hasła w E3) | `sessions.service.ts` (`revoke`, `revokeAll`), `jwt-auth.guard.ts`, `frontend/lib/api-client.ts` (wylogowanie po wygaśnięciu access tokenu: refresh i ponowienie, P51); `backend/test/auth.e2e-spec.ts` V10, V08; `frontend/lib/api-client.test.ts` VX14 |
 | 7 | brak poświadczeń domyślnych i zaszytych w kodzie | P | D13 | PLAN | |
-| 8 | weryfikacja `aud`/`iss` JWT; osobne `aud` dla wyzwania MFA | K | D3, D6 | PLAN | |
-| 9 | potwierdzenie e-maila przed pierwszym logowaniem | P | D29 | PLAN | |
-| 10 | e-mail o blokadzie konta i zmianie hasła | K | D22 | PLAN | |
+| 8 | weryfikacja `aud`/`iss` JWT; osobne `aud` dla wyzwania MFA | K | D3, D6 | ZROBIONE dla sesji (`aud` wyzwania MFA w E2) | `auth.module.ts`; `backend/test/auth.e2e-spec.ts` V07 |
+| 9 | potwierdzenie e-maila przed pierwszym logowaniem | P | D29 | ZROBIONE | `auth.service.ts` (`EMAIL_NOT_VERIFIED` po poprawnym haśle, `verifyEmail`); `backend/test/auth.e2e-spec.ts` V13, V18 |
+| 10 | e-mail o blokadzie konta i zmianie hasła | K | D22 | ZROBIONE | `mail.templates.ts` (`account-locked`, `password-changed`), `MAIL_LIMITS_PER_HOUR`; `mail.service.spec.ts` VE19; `backend/test/auth.e2e-spec.ts` V10 |
 | 11 | sprawdzanie haseł w wyciekach (HIBP) | - | D5 | DŁUG | |
 
 ## A08:2025 - Software or Data Integrity Failures
@@ -178,10 +178,10 @@ w końcówce aukcji przejdzie niezauważony.
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | tabela `security_events` z typem, poziomem, użytkownikiem, IP, `requestId` | K | D15 | PLAN | |
+| 1 | tabela `security_events` z typem, poziomem, użytkownikiem, IP, `requestId` | K | D15 | ZROBIONE | `backend/src/security-events/security-events.service.ts`; `security-events.e2e-spec.ts` VE18 |
 | 2 | append-only wymuszone w bazie (trigger + uprawnienia) | C | D15, D16 | ZROBIONE | migracja `grants` (trigger + REVOKE); `backend/test/database-roles.e2e-spec.ts` V36, VX11 |
-| 3 | logowane: auth, MFA, reset, odmowy dostępu, CSRF, odrzucone/podejrzane oferty, webhook, akcje admina | K | D15 | PLAN | |
-| 4 | logi aplikacji JSON (pino) z redakcją sekretów (CWE-532) | K/C | D15 | PLAN | E0a: `logger.options.ts` (redakcja, serializery tylko id/metoda/ścieżka/IP); test redakcji w E1 |
+| 3 | logowane: auth, MFA, reset, odmowy dostępu, CSRF, odrzucone/podejrzane oferty, webhook, akcje admina | K | D15 | ZROBIONE dla auth, resetu, odmów i CSRF (MFA, oferty, webhook, admin w kolejnych etapach) | `security-events.service.ts` (`SecurityEventType`), agregacja R2; `backend/test/auth.e2e-spec.ts`, `security-events.e2e-spec.ts` VE18; V37 W TOKU |
+| 4 | logi aplikacji JSON (pino) z redakcją sekretów (CWE-532) | K/C | D15 | ZROBIONE | `logger.options.ts`; `backend/test/auth.e2e-spec.ts` V35 (hasło-kanarek nie trafia do logu) |
 | 5 | alert e-mail dla zdarzeń `HIGH` z ograniczeniem częstotliwości | K | D15 | PLAN | |
 | 6 | panel admina z filtrami dziennika | K | D15 | PLAN | |
 | 7 | `requestId` w logach i odpowiedziach błędów (korelacja) | K | D19 | ZROBIONE | `request-id.ts`, `logger.options.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34, D17 |
@@ -199,11 +199,11 @@ w końcówce aukcji przejdzie niezauważony.
 | 1 | globalny filtr wyjątków jako ostatnia linia, bezpieczny komunikat + `requestId` | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
 | 2 | fail closed: brak konfiguracji = brak startu; błąd weryfikacji = odmowa | K | D19 | ZROBIONE (konfiguracja; weryfikacje od E1) | `app-config.ts`, `main.ts`; `app-config.spec.ts` V38 |
 | 3 | transakcje z pełnym rollbackiem (oferta, zamknięcie, webhook) | K | D9, D12, D28 | PLAN | |
-| 4 | timeouty i obsługa błędów usług zewnętrznych; e-mail poza transakcją | K | D22 | PLAN | |
+| 4 | timeouty i obsługa błędów usług zewnętrznych; e-mail poza transakcją | K | D22 | ZROBIONE dla e-maila (Stripe, Supabase w E4/E6) | `backend/src/mail/mail.service.ts` (`AbortSignal.timeout`, jedno ponowienie), `backend/src/common/after-commit.ts`; `mail.service.spec.ts` VE14, `after-commit.spec.ts` VE14, A3 |
 | 5 | limity zasobów: ciało żądania, pliki, piksele, throttling | C | D11, D30 | PLAN | E0a: ciało 100 KB (Caddy + Express, `backend/test/http-baseline.e2e-spec.ts` D17 413), throttling VX09; pliki i piksele w E4 |
 | 6 | `unhandledRejection`/`uncaughtException` → log i restart procesu | K | D19 | ZROBIONE (bez testu automatycznego) | `backend/src/main.ts` (log i `exit(1)`, restart przez `restart: unless-stopped`) |
 | 7 | brakujące/nieprawidłowe parametry (CWE-234) → 400 z walidacji, nie 500 | K | D17 | ZROBIONE | `validation-exception.factory.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` D17 |
-| 8 | błąd zapisu zdarzenia bezpieczeństwa nie przepuszcza operacji chronionej | K | D19 | PLAN | |
+| 8 | błąd zapisu zdarzenia bezpieczeństwa nie przepuszcza operacji chronionej | K | D19 | ZROBIONE dla auth | zdarzenie sukcesu w transakcji skutku (`auth.service.ts`, `sessions.service.ts`); `backend/test/auth.e2e-spec.ts` A3, C1 |
 
 ---
 

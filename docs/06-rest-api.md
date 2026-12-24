@@ -78,10 +78,13 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | POST | `/login` | P | `{ email, password }` | `200 { mfaRequired: boolean }` + ciasteczka sesji albo wyzwania MFA / `401 INVALID_CREDENTIALS` / `403 EMAIL_NOT_VERIFIED` | 5/min/IP + blokada konta |
 | POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` | 5/min/IP + blokada konta |
 | POST | `/refresh` | P (ciasteczko refresh) | - | `204` + nowe ciasteczka / `401` | 30/min/IP |
-| POST | `/logout` | U | - | `204`, ciasteczka wyczyszczone, sesja unieważniona | - |
+| POST | `/logout` | U | - | `204`, ciasteczka wyczyszczone, sesja unieważniona / `401` (klient odświeża sesję i ponawia, VX14) | - |
 | POST | `/forgot-password` | P | `{ email }` | `202` zawsze (także dla konta `PENDING_VERIFICATION`, ENG-11) | 3/min/IP |
 | POST | `/reset-password` | P | `{ token, newPassword }` | `204`, wszystkie sesje unieważnione / `400 INVALID_TOKEN` | 5/min/IP |
 | GET | `/me` | U | - | `200 { id, email, displayName, role, mfaEnabled, mfaSession }` | - |
+
+Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `/login` zawsze zwraca
+`mfaRequired: false`. Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
 
 ## 3. Konto `/api/v1/account`
 
@@ -191,7 +194,8 @@ curl -i -c cookies.txt -H 'Origin: http://localhost:8080' -H 'Content-Type: appl
 curl -b cookies.txt http://localhost:8080/api/v1/auth/me
 ```
 
-Ciasteczka mają atrybut `Secure`; curl wysyła je do `http://localhost`, przeglądarki Chrome i Firefox też (D3).
+Konto `buyer1` powstaje przez `seed-dev` (E3); wcześniej użyj konta założonego przez `/register` i potwierdzonego
+linkiem z Mailpit. Ciasteczka mają atrybut `Secure`; curl wysyła je do `http://localhost`, przeglądarki Chrome i Firefox też (D3).
 Bez nagłówka `Origin` każde żądanie zmieniające stan kończy się 403 `ORIGIN_REJECTED`.
 
 ### 9.2. Złożenie oferty

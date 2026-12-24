@@ -1,0 +1,100 @@
+import { ApiFailure, createApiClient } from './api-client';
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+const unauthenticated = () => json(401, { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r1' } });
+
+describe('api client', () => {
+  it('refreshes once after a 401 and repeats the request', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json(200, { id: 'u1' }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.get('/auth/me')).resolves.toEqual({ id: 'u1' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/me', '/api/v1/auth/refresh', '/api/v1/auth/me']);
+  });
+
+  it('shares one refresh between parallel requests and runs it under the gx-refresh lock', async () => {
+    const lockNames: string[] = [];
+    const locks = {
+      request: <T>(name: string, callback: () => Promise<T>) => {
+        lockNames.push(name);
+        return callback();
+      },
+    };
+    let refreshes = 0;
+    const fetchMock = jest.fn((url: RequestInfo | URL) => {
+      if (url === '/api/v1/auth/refresh') {
+        refreshes += 1;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(refreshes === 0 ? unauthenticated() : json(200, { ok: true }));
+    });
+    const client = createApiClient({ fetch: fetchMock, locks });
+    await Promise.all([client.get('/auth/me'), client.get('/auth/me')]);
+    expect(refreshes).toBe(1);
+    expect(lockNames).toEqual(['gx-refresh']);
+  });
+
+  it('gives up with UNAUTHENTICATED when the refresh fails', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(unauthenticated());
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.get('/auth/me')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not refresh after a failed login', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValue(json(401, { error: { code: 'INVALID_CREDENTIALS', message: 'x', requestId: 'r2' } }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.post('/auth/login', { email: 'a@b.c', password: 'x' })).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      requestId: 'r2',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('VX14 refreshes and repeats logout after the access token expired', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.post('/auth/logout')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/logout', '/api/v1/auth/refresh', '/api/v1/auth/logout']);
+  });
+
+  it('exposes fields, details and an unknown code as INTERNAL_ERROR', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(
+        json(429, { error: { code: 'TOO_MANY_REQUESTS', message: 'x', requestId: 'r3', details: { retryAfterSeconds: 30 } } }),
+      )
+      .mockResolvedValueOnce(json(500, { error: { code: 'NOT_A_CODE', requestId: 'r4' } }))
+      .mockResolvedValueOnce(new Response('<html>', { status: 502 }));
+    const client = createApiClient({ fetch: fetchMock });
+    const throttled = await client.post('/auth/register', {}).catch((error: unknown) => error);
+    expect(throttled).toBeInstanceOf(ApiFailure);
+    expect((throttled as ApiFailure).retryAfterSeconds).toBe(30);
+    await expect(client.get('/x')).rejects.toMatchObject({ code: 'INTERNAL_ERROR', requestId: 'r4' });
+    await expect(client.get('/y')).rejects.toMatchObject({ code: 'INTERNAL_ERROR', status: 502, requestId: null });
+  });
+
+  it('sends JSON with same-origin credentials', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockResolvedValue(new Response(null, { status: 204 }));
+    await createApiClient({ fetch: fetchMock }).post('/auth/logout');
+    await createApiClient({ fetch: fetchMock }).post('/auth/verify-email', { token: 't' });
+    const init = fetchMock.mock.calls[1]?.[1];
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', body: '{"token":"t"}' });
+    expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json' });
+  });
+});

@@ -1,6 +1,6 @@
 # Design: wygląd interfejsu
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a). Decyzje: D7 (UI po angielsku), D18 (CSP, brak
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a); ekrany auth z §6 (bez MFA) ZROBIONE w E1. Decyzje: D7 (UI po angielsku), D18 (CSP, brak
 zewnętrznych zasobów), D31 (szkic aukcji).
 
 Wygląd nie jest przedmiotem oceny, ale aplikacja ma wyglądać spójnie i czytelnie na obronie. Zasada: prosto,
@@ -96,6 +96,12 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
 - Rejestracja: ekran „Check your inbox” identyczny dla nowego i istniejącego adresu, z ponownym wysłaniem.
 - `/verify-email`, `/reset-password`: token z `location.hash` (ENG-20), stany verifying → sukces → nieważny/wygasły
   token z formularzem ponownego wysłania; podpowiedź „12-128 characters”, błędy `fields` pod polami.
+- Token z hasha ma ściśle sprawdzany kształt (43 znaki base64url, `frontend/lib/url-token.ts`); zły kształt to od
+  razu ekran „Link not valid”, bez żądania do API (VX13, /qa E1).
+- **Formularze są niekontrolowane** (stan E1): pola mają `name` i ewentualnie `defaultValue`, a `useSubmit`
+  (`frontend/lib/use-submit.ts`) czyta wartości z `FormData` w chwili wysłania. Powód: strona renderuje się po stronie
+  serwera, a kontrolowany `<input value>` przy hydratacji nadpisywał tekst wpisany przed załadowaniem JS (/qa E1,
+  ISSUE-001). Ostatnio wysłane wartości są dostępne jako `values` (np. e-mail w „Check your inbox”).
 - Konfiguracja MFA (wymaga hasła): QR jako `<img src="data:…">`, sekret tekstem, pole kodu; po włączeniu pełnoekranowe
   kody odzyskiwania w siatce Plex Mono, „Copy” i „Download .txt” (Blob po stronie klienta; jeśli CSP zablokuje,
   zostaje „Copy”), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.

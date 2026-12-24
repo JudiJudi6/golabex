@@ -114,6 +114,9 @@ flowchart TB
    konta `PENDING_VERIFICATION` starsze niż 7 dni. Skrypt konserwacyjny `db/maintenance/retention.sql` uruchamiany
    przez administratora systemu rolą superusera (trigger append-only wyłączany tylko w tej transakcji i włączany
    z powrotem), nie przez aplikację; każde uruchomienie odnotowane w dzienniku administracyjnym serwera.
+   Kolejność dla kont niepotwierdzonych (przegląd E1, R6): `email_tokens`, `refresh_tokens` i `sessions` tych kont,
+   potem `UPDATE security_events SET user_id = NULL` dla nich (klucz obcy `ON DELETE RESTRICT`, a skasowanie zdarzeń
+   skróciłoby ich 90-dniową retencję), na końcu `DELETE FROM users`.
 8. **Odzyskiwanie konta administratora** (ENG-30, D13 p.6), jako superuser bazy na serwerze, w jednej transakcji.
    Utracony TOTP (MFA wyczyszczone, admin skonfiguruje je przy następnym logowaniu):
    ```sql
