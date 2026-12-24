@@ -527,7 +527,8 @@ rola, potem MFA. D34. Status: ZROBIONE (`backend/src/common/auth/roles.guard.ts`
 **Źle:** `unblock` ustawia zawsze `status = 'ACTIVE'`. Konto zablokowane przed potwierdzeniem adresu (np. zajęcie
 cudzego e-maila, D29 p.1) staje się aktywne bez kliknięcia linku.
 **Dobrze:** `ACTIVE` tylko przy `email_verified_at IS NOT NULL`, w przeciwnym razie `PENDING_VERIFICATION`; warunek
-w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: PLAN (E3 T8, VE32).
+w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: ZROBIONE (`backend/src/auth/admin-accounts.service.ts`
+`unblock`; test `backend/test/admin-users.e2e-spec.ts` VE32).
 
 ### P62 - Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany”
 **Źle:** `RolesGuard` przepuszcza trasę bez metadanych. Zapomniany dekorator na nowym kontrolerze admina daje dostęp

@@ -921,3 +921,32 @@ znajomości obecnego, a zgadywanie kończy się blokadą (A07, D6 p.9). Po zmian
 wylogowane (D5).
 
 **Test:** `backend/test/account.e2e-spec.ts`: VE34 ×4.
+
+### F40 - Blokada użytkownika przez admina: warunkowy `UPDATE`, idempotencja, bez adminów
+
+**Plik i wiersze:** `backend/src/auth/admin-accounts.service.ts:L135-L191`
+
+```ts
+const moved = await tx.user.updateMany({
+  where: { id, role: { not: 'ADMIN' }, status: { not: 'BLOCKED' } },
+  data: { status: 'BLOCKED' },
+});
+if (moved.count === 0) {
+  return null;
+}
+await this.sessions.revokeAll(id, 'admin_block', tx);
+await this.events.record({ type: 'ADMIN_ACTION', severity: 'WARN', userId: admin.id, context,
+  details: { action: 'block_user', targetUserId: id, reason } }, tx);
+```
+
+**Co robi:** zmiana stanu, unieważnienie wszystkich sesji celu i zdarzenie w jednej transakcji. Warunek w `WHERE`
+wyklucza adminów (także samego siebie) i konta już zablokowane, więc dwa kliknięcia albo dwóch adminów naraz dają
+jedną zmianę i jedno zdarzenie. Gdy nic się nie zmieniło, `unchangedTarget` rozróżnia 404 (brak celu), 403 (cel jest
+adminem) i 200 bez skutków (już zablokowany). `unblock` dwoma warunkowymi `UPDATE` przywraca `ACTIVE` tylko kontu z
+potwierdzonym e-mailem, inne wracają do `PENDING_VERIFICATION` (P61). E-mail `account-blocked` po commicie, bez
+treści uzasadnienia.
+
+**Dlaczego ważne:** decyzja admina działa od razu (następne żądanie celu → 401, `JwtAuthGuard` czyta status i sesję z
+bazy), nie da się nią wyłączyć innego admina (D13), a powtórka nie produkuje fałszywych wpisów w dzienniku (A01, A09).
+
+**Test:** `backend/test/admin-users.e2e-spec.ts`: VE32 ×6, V05.

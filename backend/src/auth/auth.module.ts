@@ -6,6 +6,7 @@ import { AccountController } from './account.controller.js';
 import { AccountService } from './account.service.js';
 import { ACCESS_TOKEN_TTL_SECONDS, JWT_AUDIENCE, JWT_ISSUER } from './auth.constants.js';
 import { AdminAccountsService } from './admin-accounts.service.js';
+import { AdminUsersController } from './admin-users.controller.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LockoutService } from './lockout.service.js';
@@ -33,7 +34,7 @@ import { StepUpService } from './step-up.service.js';
       }),
     }),
   ],
-  controllers: [AccountController, AuthController, MfaController],
+  controllers: [AccountController, AdminUsersController, AuthController, MfaController],
   providers: [AccountService, AdminAccountsService, AuthService, LockoutService, MfaService, PasswordsService, SessionsService, StepUpService],
   exports: [AdminAccountsService],
 })

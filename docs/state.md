@@ -44,13 +44,14 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T7 zrobione: `RolesGuard`, VX16, VE31; `StepUpService`; `pagination.ts`; profil, zmiana hasła (VE34); wnioski hodowcy z decyzjami admina (VE33) | T8 (admin użytkowników) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T8 zrobione: `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32) | T9 (domknięcie rejestrów), T10 (`seed-dev`) |
 
 ## Następny krok
 
-**E3 implementacja na gałęzi `feat/e3-rbac`, zadanie T8** z `docs/design/admin.md` §7 (admin użytkowników w
-`auth/admin-users.controller.ts` + `AdminAccountsService`, VE32; lista przez `common/http/pagination.ts`, `:id` przez
-`common/http/admin.dto.ts`), potem T9-T12. T1-T7 gotowe; przy T8 dopisać do
+**E3 implementacja na gałęzi `feat/e3-rbac`, zadania T9-T10** z `docs/design/admin.md` §7: T9 w części już jest
+(kod `APPLICATION_NOT_PENDING`, typy zdarzeń, szablony e-maili); zostaje sprawdzenie `notifications.md` i opisów
+zdarzeń w `07`/`05`; T10 to część E3 w `backend/src/cli/seed-dev.ts` (§3.2) z testem VX03. Potem T11 (frontend, przed
+nim `/plan-design-review`) i T12 (`/review` + `/cso`, dokumenty). T1-T8 gotowe; przy T8 dopisać do
 `backend/test/roles.e2e-spec.ts` asercję VE31 na `/admin/users` (admin bez MFA → 403 `MFA_REQUIRED`, kupujący → 403
 `FORBIDDEN`). Szablony `account-blocked`, `breeder-application-decided` i typy zdarzeń `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`
 już są (T9 w części); `account-blocked` czeka na użycie w T8. Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
@@ -79,7 +80,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
 | `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
-| Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, potem 5 przebiegów zielonych) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
+| Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, 2 razy przy E3 T8 przy bezpośrednim `node … jest` z wyjściem do pliku, w Git Bash jako exit 127; przerywa w losowym miejscu, ponowienie przechodzi) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
 | `/cso` E2 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
@@ -95,7 +96,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (T1-T7 zrobione, dalej T8) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (T1-T8 zrobione, dalej T9-T10) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -107,6 +108,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E3 T8: `/admin/users` (lista z `q`/`role`/`status`, jawne pola), `block` (warunkowy `UPDATE` z pominięciem adminów, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail `account-blocked` bez powodu), `unblock` (`ACTIVE` albo `PENDING_VERIFICATION`), idempotencja bez zdarzeń; `06` naprawione (znak `\|` w kolumnie żądania psuł inwentarz tras) |
 | 2026-12-24 | E3 T6-T7: moduł `breeder-applications` (wniosek `BUYER`, częściowy `UNIQUE` → 409, odczyt ostatniego wniosku; lista admina, `approve`/`reject` warunkowym `UPDATE … status = 'PENDING'` w jednej transakcji ze zmianą roli, `ADMIN_ACTION`, e-mail po commicie); wspólne `common/http/admin.dto.ts` (`IdParamDto`, `ReasonDto`), wzorce zwykłego tekstu w `security.constants.ts`; szablony `account-blocked`, `breeder-application-decided` |
 | 2026-12-24 | E3 T2-T5: `StepUpService` wydzielony z `MfaService`; `common/http/pagination.ts` (strona 1-1000, 20 wierszy); `PATCH /account/profile` (`DISPLAY_NAME_PATTERN` w `auth.constants.ts`, inne pola → 400); `POST /account/password` (step-up liczony do blokady, polityka D5, jedna transakcja: hash + unieważnienie innych sesji + `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie „others”, 5/min/IP); `assertPasswordPolicy` wspólne w `password-policy.ts`; test V20 w `mfa.e2e-spec.ts` używa dokładnie kodu z `enable` (wcześniej padał na granicy 30-sekundowego kroku) |
 | 2026-12-24 | E3 T1: `RolesGuard` jako czwarty `APP_GUARD` (`common/auth/roles.guard.ts`, `roles.decorator.ts`): brak `@Roles` → 403, zła rola → 403, admin bez sesji MFA → 403 `MFA_REQUIRED` poza czterema trasami `@AllowWithoutMfa`; każde 403 → `ACCESS_DENIED`; `@Roles` na `/auth/me`, `/auth/logout`, `/account/mfa/*`; VX16 (metadane tras ↔ kolumna „Upr.” w `06`) i VE31 (`roles.e2e-spec.ts`); z T9 wcześniej: `APPLICATION_NOT_PENDING` w rejestrach (VX09 pilnował rozjazdu z `06`) |

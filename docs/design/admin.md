@@ -122,7 +122,7 @@ T10 → T11 → T12.
 - [x] **T7 (P1)** admin wniosków (`breeder-applications/admin-breeder-applications.controller.ts`): lista
   `?status&page`, `approve`, `reject` z `reason`; reguły §1 (warunkowe `UPDATE`, 409 `APPLICATION_NOT_PENDING`),
   zdarzenie `ADMIN_ACTION`, e-mail `breeder-application-decided` po commicie. Test VE33.
-- [ ] **T8 (P1)** admin użytkowników (`auth/admin-users.controller.ts`, `AdminAccountsService.block/unblock/list`):
+- [x] **T8 (P1)** admin użytkowników (`auth/admin-users.controller.ts`, `AdminAccountsService.block/unblock/list`):
   lista `?q&role&status&page` (szukanie po e-mailu i nazwie, `contains` + `mode: insensitive`, jawne mapowanie bez
   hasha i sekretów MFA, V05), `block` z `reason` (status, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail
   `account-blocked`), `unblock` (reguła `email_verified_at` z §1). Test VE32.

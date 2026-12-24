@@ -103,6 +103,17 @@ describe('RolesGuard', () => {
     expect((await client().get('/e2e-roles/any', accessCookie(admin.session))).status).toBe(200);
   });
 
+  it('VE31 closes /admin/users to buyers with FORBIDDEN and to admins without MFA with MFA_REQUIRED', async () => {
+    const buyer = await signedIn('BUYER');
+    const admin = await signedIn('ADMIN');
+    const asBuyer = await client().get('/admin/users', accessCookie(buyer.session));
+    expect({ status: asBuyer.status, code: errorOf(asBuyer).code }).toEqual({ status: 403, code: 'FORBIDDEN' });
+    const asAdmin = await client().get('/admin/users', accessCookie(admin.session));
+    expect({ status: asAdmin.status, code: errorOf(asAdmin).code }).toEqual({ status: 403, code: 'MFA_REQUIRED' });
+    expect((await enableMfa(admin.session)).status).toBe(200);
+    expect((await client().get('/admin/users', accessCookie(admin.session))).status).toBe(200);
+  });
+
   it('VE31 lets an admin without MFA sign out', async () => {
     const admin = await signedIn('ADMIN');
     const response = await client().post('/auth/logout', undefined, accessCookie(admin.session));

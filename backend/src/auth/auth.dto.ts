@@ -1,4 +1,7 @@
-import { IsEmail, IsString, Matches, MaxLength } from 'class-validator';
+import { IsEmail, IsEnum, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { PageQueryDto } from '../common/http/pagination.js';
+import { SINGLE_LINE_TEXT_PATTERN } from '../common/security.constants.js';
+import { UserRole, UserStatus } from '../generated/prisma/client.js';
 import {
   DISPLAY_NAME_PATTERN,
   EMAIL_MAX_LENGTH,
@@ -7,6 +10,7 @@ import {
   SECOND_FACTOR_INPUT_PATTERN,
   TOKEN_PATTERN,
   TOTP_CODE_PATTERN,
+  USER_SEARCH_MAX_LENGTH,
 } from './auth.constants.js';
 
 export class EmailDto {
@@ -79,4 +83,20 @@ export class MfaVerifyDto {
   @MaxLength(SECOND_FACTOR_INPUT_MAX_LENGTH)
   @Matches(SECOND_FACTOR_INPUT_PATTERN)
   code!: string;
+}
+
+export class UsersQueryDto extends PageQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(USER_SEARCH_MAX_LENGTH)
+  @Matches(SINGLE_LINE_TEXT_PATTERN)
+  q?: string;
+
+  @IsOptional()
+  @IsEnum(UserRole)
+  role?: UserRole;
+
+  @IsOptional()
+  @IsEnum(UserStatus)
+  status?: UserStatus;
 }

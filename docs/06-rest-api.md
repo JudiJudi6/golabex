@@ -161,9 +161,9 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | Metoda | Ścieżka | Żądanie | Odpowiedź |
 |---|---|---|---|
 | GET | `/users` | `?q&role&status&page` | `200 { items: [{ id, email, displayName, role, status, mfaEnabled, createdAt }], page, pageSize, total }` |
-| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` (także gdy już zablokowany, bez skutków ubocznych) / `403 FORBIDDEN` dla siebie i innego admina / `404` |
-| POST | `/users/:id/unblock` | - | `200` (konto bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`) / `403 FORBIDDEN` jak wyżej / `404` |
-| GET | `/breeder-applications` | `?status=PENDING\|APPROVED\|REJECTED&page` | `200 { items: [application + applicant: { id, email, displayName }], page, pageSize, total }` (od najnowszych) |
+| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` element listy (także gdy już zablokowany, bez skutków ubocznych) / `403 FORBIDDEN` dla siebie i innego admina / `404` |
+| POST | `/users/:id/unblock` | - | `200` element listy (konto bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`) / `403 FORBIDDEN` jak wyżej / `404` |
+| GET | `/breeder-applications` | `?status&page` (`status`: `PENDING`, `APPROVED`, `REJECTED`) | `200 { items: [application + applicant: { id, email, displayName }], page, pageSize, total }` (od najnowszych) |
 | POST | `/breeder-applications/:id/approve` | - | `200 application + applicant` (wnioskodawca `BUYER` → `BREEDER` w tej samej transakcji) / `409 APPLICATION_NOT_PENDING` / `404` |
 | POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200 application + applicant` / `409 APPLICATION_NOT_PENDING` / `404` |
 | GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |

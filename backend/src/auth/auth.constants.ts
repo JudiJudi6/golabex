@@ -28,6 +28,7 @@ export const MFA_ISSUER = 'GolabEx';
 export const EMAIL_MAX_LENGTH = 254;
 export const DISPLAY_NAME_PATTERN = /^[\p{L}\p{N} _.-]{3,40}$/u;
 export const ADMIN_DISPLAY_NAME = 'Administrator';
+export const USER_SEARCH_MAX_LENGTH = 100;
 export const MFA_SECRET_BYTES = 20;
 export const TOTP_EPOCH_TOLERANCE_SECONDS = 30;
 export const TOTP_CODE_PATTERN = /^\d{6}$/;
