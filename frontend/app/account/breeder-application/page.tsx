@@ -106,13 +106,19 @@ function ApplicationState({ application, onApplyAgain }: { application: Applicat
   }
   return (
     <>
-      <Notice tone="error">
-        <span className="whitespace-pre-wrap break-words">Not approved: {application.decisionReason}</span>
-      </Notice>
+      <RejectionNotice reason={application.decisionReason} />
       <Button type="button" variant="secondary" onClick={onApplyAgain} className="self-start">
         Apply again
       </Button>
     </>
+  );
+}
+
+function RejectionNotice({ reason }: { reason: string | null }) {
+  return (
+    <Notice tone="error">
+      <span className="whitespace-pre-wrap break-words">Not approved: {reason}</span>
+    </Notice>
   );
 }
 
@@ -170,7 +176,11 @@ export default function BreederApplicationPage() {
       ) : null}
       {load.phase === 'ready' && (load.application === null || applyingAgain) ? (
         <>
-          <p>Breeders can list pigeons for auction. An administrator reviews each application.</p>
+          {load.application?.status === 'REJECTED' ? (
+            <RejectionNotice reason={load.application.decisionReason} />
+          ) : (
+            <p>Breeders can list pigeons for auction. An administrator reviews each application.</p>
+          )}
           <ApplicationForm previous={load.application} onSubmitted={onSubmitted} />
         </>
       ) : null}
