@@ -1,6 +1,7 @@
 # Design: aukcje i katalog
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 i /plan-eng-review E4 2026-12-24 (§8-§12). Decyzje: D8, D11, D14, D17,
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23, /plan-eng-review E4 2026-12-24 (§8-§11) i /plan-design-review E4
+2026-12-24 (§12, ekrany). Decyzje: D8, D11, D14, D17,
 D26, D27, D28, D31, D36, D37.
 Zagrożenia: T08, T12, T13, T20, T37, T38.
 
@@ -126,9 +127,19 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   Stan: `DevSeedService.seedAuctions` (siedem aukcji, obrączki `PL-0420-…-9001`…`9007`, rewizje z czasami zgodnymi z
   przebiegiem, blokada moderacyjna z powodem `Misleading description (seed-dev)`), wołane przez `seed-dev.ts` po kontach;
   testy `dev-seed.service.spec.ts` i `backend/test/seed-dev.e2e-spec.ts`.
-- [ ] **T10 (P1)** frontend po `/plan-design-review`: katalog (`/`), szczegóły (`/auctions/[id]`), szkic i edycja ze zdjęciami,
-  „moje aukcje”; `api-client` z `delete` i wysyłką `FormData`; CSP `img-src` z originem `SUPABASE_URL` (env frontu); `<img>`
-  z jednym ponownym pobraniem przy błędzie. Testy `frontend/lib` + `/qa` + V32.
+- [ ] **T10 (P1)** frontend wg §12 (po `/plan-design-review` 2026-12-24, DE1-DE16), jeden commit na podzadanie:
+  - [ ] **T10a** `frontend/lib`: `formatPln`, `parsePln`, `formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`,
+    etykiety w `models.ts`, kody E4 w `codeToMessage`; `api-client` z `delete` i `postForm` (`FormData` bez nagłówka
+    `Content-Type`); testy Jest.
+  - [ ] **T10b** CSP: `img-src` z originem `SUPABASE_URL` (env kontenera frontu, tylko origin `https:`; brak albo zły
+    adres → bez dodatkowego originu, czyli placeholdery zamiast zdjęć, nigdy szersza polityka) + test funkcji polityki;
+    komponenty §12.11.
+  - [ ] **T10c** katalog `/` (§12.3) i nagłówek wg DE3.
+  - [ ] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
+  - [ ] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
+  - [ ] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
+  - [ ] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta z `seed-dev`, zdjęcia gołębi CC z katalogu
+    tymczasowego): V32 (`<script>` w tytule i opisie), Caddy 27 MB → 413 (VE24), każdy stan z §12.9.
 - [ ] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
   `state.md`, `/document-release`.
 
@@ -281,6 +292,265 @@ użytkownika ani wycieku: bucket prywatny, klucz obiektu losowy).
 Testy nie wołają Supabase: `StorageService` podmieniany przez `overrideProvider` (CLAUDE.md §6 p.4); `sharp` działa
 naprawdę (to biblioteka lokalna), obrazy testowe generowane w teście, bez plików binarnych w repo.
 
+## 12. Ekrany E4 (po /plan-design-review 2026-12-24)
+
+Tryb: katalog i strona aukcji to przeglądanie towaru (karta jest tu interakcją: cała karta to jeden link), ekrany
+hodowcy i admina to aplikacja (tabele, formularze, język użytkowy). Bez hero, bez sekcji marketingowych. Tokeny,
+komponenty i zasady z `ui.md` §1-§4, §9.1 obowiązują bez zmian. Generator makiet gstack bez klucza OpenAI, więc
+przegląd tekstowy; żywe ekrany sprawdza `/design-review` w T11. Decyzje DE1-DE16 niżej.
+
+### 12.1. Zakres E4 strony aukcji (DE1)
+
+E4 nie ma ofert ani WebSocketu. Strona aukcji w E4 pokazuje tylko to, co serwer naprawdę robi (zasada DR6): bez
+bloku oferty, bez odznaki LIVE, bez historii. Blok oferty, historia, pasek mobilny i stany połączenia z `ui.md` §7
+dochodzą w E5. Licznik czasu działa już w E4 (liczony z `serverNow`, bez WS).
+
+### 12.2. Trasy i nawigacja (DE2, DE3)
+
+| Ścieżka | Ekran | Kto | API |
+|---|---|---|---|
+| `/` | katalog | wszyscy | `GET /auctions` |
+| `/auctions/[id]` | strona aukcji (wariant E4) | wszyscy (widoczność wg `canViewAuction`) | `GET /auctions/:id`, `publish`, `cancel` |
+| `/breeder/auctions` | moje aukcje | BREEDER | `GET /account/auctions` |
+| `/breeder/auctions/new` | formularz szczegółów (krok 1) | BREEDER | `POST /auctions` |
+| `/breeder/auctions/[id]/edit` | szkic albo edycja: Details, Photos, Publish | BREEDER (właściciel rozstrzyga serwer) | `GET /auctions/:id`, `PATCH`, `/photos`, `publish`, `cancel` |
+| `/admin/auctions` | lista aukcji (tylko odczyt) | ADMIN z MFA | `GET /admin/auctions` |
+| `/admin/auctions/[id]` | historia zmian | ADMIN z MFA | `GET /admin/auctions/:id/revisions`, `GET /auctions/:id` |
+
+Kreator z `ui.md` §5 to nie osobny stan w przeglądarce (DE2): `/new` zbiera tylko szczegóły, „Save draft” zapisuje
+szkic (`POST`) i przenosi na `/breeder/auctions/<id>/edit`, gdzie trzy sekcje w kolejności 1 Details, 2 Photos,
+3 Publish robią za kroki. Odświeżenie i powrót niczego nie gubią, bo szkic jest w bazie od pierwszego kroku.
+
+Nagłówek (DE3): BREEDER: Browse, My auctions, Account; BUYER bez zmian (Browse, Account); ADMIN: Users, Applications,
+Auctions, Account. „New auction” nie jest linkiem w nagłówku (zawijałby się na 375 px), tylko głównym przyciskiem na
+`/breeder/auctions` i w stanie pustym. Bieżąca sekcja jak w §9.1 (`aria-current`).
+
+```
+/  (desktop ≥ 1024 px)                                   /  (375 px)
+┌ GołąbEx                 Browse  My auctions  Account ┐  ┌ GołąbEx      Browse  My auctions … ┐
+│ Pigeon auctions                                (h1) │  │ Pigeon auctions               (h1) │
+│ [Live] [Ended]                    Sort [Ending soon▾]│  │ [Live] [Ended]                     │
+│ ┌ Filters ───────┐ 12 live auctions   (role=status) │  │ [Filters (2)]   Sort [Ending soon▾] │
+│ │ Search         │ ┌──────┐ ┌──────┐ ┌──────┐       │  │ 12 live auctions                    │
+│ │ Breed  ▾       │ │ 4:3  │ │ 4:3  │ │ 4:3  │       │  │ ┌────────────────────────────────┐ │
+│ │ Sex    ▾       │ │title │ │title │ │title │       │  │ │ 4:3                            │ │
+│ │ Hatch year     │ │breed·│ │      │ │      │       │  │ │ title (2 lines)                │ │
+│ │ Price (PLN)    │ │price │ │      │ │      │       │  │ │ Racing Homer · Male · 2023     │ │
+│ │ [Apply] Clear  │ │5h 12m│ │      │ │      │       │  │ │ 250.00 PLN        5h 12m · 3 bids│ │
+│ └────────────────┘ └──────┘ └──────┘ └──────┘       │  │ └────────────────────────────────┘ │
+│                    [Previous] Page 1 of 2 [Next]    │  │ [Previous]  Page 1 of 2   [Next]   │
+└─────────────────────────────────────────────────────┘  └────────────────────────────────────┘
+
+/auctions/[id]  (desktop)                               /breeder/auctions/[id]/edit  (szkic)
+┌──────────────────────────────┬─────────────────────┐  ┌ ← My auctions                        ┐
+│ ┌ zdjęcie 4:3 ─────────────┐ │ [Live]  (odznaka)   │  │ Draft: <title>                  (h1)│
+│ │                    ‹  ›  │ │ Current price       │  │ 1 Details                       (h2)│
+│ └──────────────────────────┘ │ 1,250.00 PLN (32px) │  │   Ring PL-0420-24-1234 · Racing …   │
+│ [▢][▢][▢][▢] miniatury       │ Ends in 5h 12m      │  │   Title [               ]           │
+│ <title>                 (h1) │ Tue 24 Dec, 18:00 CET│  │   Description [        ] 0 / 2000   │
+│ Ring   PL-0420-24-1234 (mono)│ 3 bids              │  │   [Save changes]                    │
+│ Breed  Racing Homer          │ ─────────────────── │  │ 2 Photos            3 of 5      (h2)│
+│ Sex    Male · Hatched 2023   │ blok właściciela:   │  │   [▢ Cover][▢][▢]  Remove na każdym │
+│ Seller Kowalski Loft         │ [Edit] [Cancel …]   │  │   [Choose photos] [Upload 2 photos] │
+│ Description (zwykły tekst)   │                     │  │ 3 Publish                       (h2)│
+└──────────────────────────────┴─────────────────────┘  │   Runs 72 hours from publishing.    │
+                                                         │   [Publish auction]  [Cancel draft] │
+                                                         └─────────────────────────────────────┘
+```
+
+### 12.3. Katalog `/` (DE4, DE5)
+
+- Pierwsze: h1 „Pigeon auctions”, zakładki-linki „Live” / „Ended” (`?status`), sortowanie. Drugie: wyniki. Trzecie:
+  filtry (desktop lewa kolumna 240 px, poniżej `lg` przycisk „Filters” z liczbą aktywnych filtrów otwierający
+  `Dialog` z tymi samymi polami i przyciskiem „Apply”).
+- Filtry (DE4, wzorzec DR13): „Search” (tytuł albo numer obrączki, maks. 100), „Breed” (Any breed + 11 ras),
+  „Sex” (Any, Male, Female, Unknown), „Hatch year” od/do (`inputmode="numeric"`), „Price (PLN)” od/do (parser kwot
+  z `ui.md` §10, wartości w groszach do API). Stan w adresie, `router.replace`, wysyłka przyciskiem „Apply” albo Enterem,
+  zmiana filtra zeruje stronę. „Clear filters” zostawia status i sortowanie. Sortowanie: Ending soon, Newest,
+  Price: low to high, Price: high to low (zmiana od razu, bez „Apply”).
+- Karta (DE5): cała karta jednym `<a>` (nazwa dostępna = tytuł), zdjęcie 4:3 `object-cover` albo placeholder, tytuł
+  16 px półgruby w 2 liniach (`line-clamp-2`, `break-words`), linia `muted` „Racing Homer · Male · 2023”, cena 20 px
+  `tabular-nums`, pod nią „5h 12m · 3 bids” (albo „No bids yet”). Zakładka Ended: cena z podpisem „Final price”
+  (`ENDED_NO_BIDS`: „Ended, no bids” i cena wywoławcza). Siatka 1 kolumna < 640, 2 od `sm`, 3 od `lg` (z kolumną
+  filtrów; 4 kolumny z `ui.md` §11 tylko bez filtrów, więc nie w E4). Hover: obramowanie `primary`, bez cienia i
+  bez powiększania zdjęcia.
+- Czas na karcie: zegar klienta (lista nie ma `serverNow`; rozjazd zegara zmienia tylko napis, o końcu rozstrzyga
+  serwer). Lokalne zero → „Ending…” i odświeżenie listy. Odświeżanie co 60 s i przy powrocie focusu (DES-11), bez
+  migotania: stare karty zostają do czasu nowej odpowiedzi.
+
+### 12.4. Strona aukcji `/auctions/[id]` (DE1, DE6, DE7, DE8)
+
+- Kolejność: zdjęcie, tytuł, cena i czas, potem dane gołębia i opis. Desktop: lewa kolumna 2/3 (galeria, h1, `<dl>`
+  z danymi, opis), prawa 1/3 przyklejona (`sticky top-4`): odznaka, podpis ceny („Starting price” przy 0 ofert,
+  „Current price”, po końcu „Final price”), cena 32 px, licznik („Ends in 5h 12m”, format z `ui.md` §7), pełna data z
+  strefą, liczba ofert, blok właściciela. Mobile: galeria, h1, blok ceny i właściciela, dane, opis (bez paska
+  przyklejonego w E4).
+- Galeria (DE6): główne zdjęcie 4:3, przyciski „Previous photo” / „Next photo” (44 px, tylko przy > 1 zdjęciu),
+  miniatury jako przyciski (`aria-label="Show photo 2 of 4"`, `aria-current` na bieżącej), strzałki ← → gdy fokus jest
+  w galerii. `alt` zdjęcia: „<title>, photo 2 of 4”. `onError` (DES-12): jedno ponowne pobranie szczegółów na wejście
+  na stronę; drugi błąd tego samego zdjęcia → placeholder, bez pętli.
+- Opis i tytuł zwykłym tekstem (`whitespace-pre-wrap break-words`), nigdy jako HTML (V32). Numer obrączki Plex Mono.
+- Status wyświetlany (DE7): `ACTIVE` z `endsAt` w przeszłości (wg `serverNow`) pokazuje „Ended”, jak katalog (R5);
+  akcje właściciela znikają, serwer i tak zwraca 409 `AUCTION_ENDED`. Odznaki: Live (`accent`, tekst), Draft
+  (neutralna), Ended / Ended, no bids (neutralna), Cancelled (neutralna), Blocked (`danger`). `AWAITING_PAYMENT`,
+  `PAID`, `UNPAID` pokazują „Ended” publicznie (macierz `ui.md` §8; warianty zwycięzcy i sprzedawcy w E6).
+- Blok właściciela (DE8): `DRAFT`: notka „Draft. Only you can see it.”, „Runs <n> hours from publishing.”, przyciski
+  „Edit draft” (link do edycji), „Publish auction” (primary, `Dialog`), „Cancel draft” (secondary-danger, `Dialog`).
+  `ACTIVE`, 0 ofert, przed końcem: „Edit” (link), „Cancel auction”. Z ofertami: „Locked: the auction has bids.” bez
+  przycisków. `BLOCKED`: „This auction was blocked by a moderator.” (`danger`, bez powodu w E4, DE15). `CANCELLED`:
+  „You cancelled this auction.”.
+- Dialog publikacji: tytuł „Publish this auction?”, treść „It goes live now and ends <n> hours later. You can edit the
+  title, description and photos until the first bid. Pigeon data and the starting price can't change.”, przyciski
+  „Publish auction” (primary) i „Not yet”. Dialog anulowania: „Cancel this auction?” / „It's removed from the catalog.
+  This can't be undone.”, „Cancel auction” (danger) i „Keep auction”.
+- 404 (obca szkic, `BLOCKED`, `CANCELLED`, brak): jedna karta „This auction is not available” z linkiem „Browse
+  auctions”, ten sam tekst dla każdej przyczyny (brak wycieku istnienia, D17).
+
+### 12.5. Formularz szczegółów `/breeder/auctions/new` (DE9)
+
+Jedna kolumna ≤ 640 px, sekcje „Pigeon” i „Listing”, pola niekontrolowane (`useSubmit`, `ui.md` §6):
+
+| Pole | Kontrolka | Podpowiedź / atrybuty |
+|---|---|---|
+| Ring number | `TextField`, Plex Mono, `autocapitalize="characters"`, `spellcheck=false` | „Like PL-0420-24-1234. Can't be changed later.” |
+| Breed | `SelectField` (pierwsza opcja „Choose a breed”, wymagana) | etykiety ras po angielsku: Racing Homer, King, Fantail, … Other |
+| Sex | trzy przyciski radiowe Male / Female / Unknown | - |
+| Hatch year | `TextField` `inputmode="numeric"`, `min` 1990, `max` bieżący rok | „Between 1990 and <rok>.” |
+| Title | `TextField` `maxLength` 100 | „5-100 characters.” |
+| Description | `TextArea` 2000 | „Plain text. Optional.” |
+| Starting price | `TextField` z sufiksem „PLN”, `inputmode="decimal"` | „At least 2.00 PLN.” (parser `ui.md` §10; zła kwota → błąd pod polem bez żądania) |
+| Duration | radio: 1 day, 3 days, 7 days, Custom (wtedy pole „Hours”, 1-336) | „Counts from publishing, not from now.” |
+
+Przycisk „Save draft” (primary) i link „Cancel”. Błędy: `fields` pod polami (mapa nadpisań DR10), `RING_NUMBER_TAKEN`
+pod numerem („This ring number is already listed.”), `PIGEON_DATA_MISMATCH` nad formularzem („This ring number was
+listed before with a different breed, sex or hatch year. Use the same pigeon data.”). Sukces → edycja z notką
+„Draft saved. Add photos, then publish.” (DE14).
+
+### 12.6. Edycja `/breeder/auctions/[id]/edit` (DE2, DE10, DE11)
+
+- Nagłówek: link „← My auctions”, h1 „Draft: <title>” albo „Edit: <title>”, odznaka statusu.
+- 1 Details: dane niezmienne jako `<dl>` tylko do odczytu (numer obrączki, rasa, płeć, rok, cena wywoławcza, czas),
+  pola „Title” i „Description” z wartościami z API, „Save changes”. Sukces: „Changes saved.”; bez zmian serwer nie
+  tworzy rewizji, UI i tak pokazuje „Changes saved.”.
+- 2 Photos (DE10): licznik „3 of 5 photos”, siatka miniatur 4:3 w kolejności `position`, pierwsza z etykietą „Cover”,
+  pod każdą „Remove” (secondary-danger, `aria-label="Remove photo 2"`, bez dialogu, stan „Removing…”). Pod siatką
+  natywne `<input type="file" multiple accept="image/jpeg,image/png,image/webp">` z etykietą „Choose photos”, lista
+  wybranych plików (nazwa, rozmiar) i „Upload <n> photos”. Podpowiedź: „JPEG, PNG or WebP, up to 5 MB each. The first
+  photo is the cover. Location data is removed.”. Brak zmiany kolejności (API jej nie ma): okładkę zmienia się usunięciem
+  i ponownym dodaniem. Wstępne sprawdzenie w przeglądarce (liczba wolnych miejsc, 5 MB, typ) tylko jako wygoda,
+  bez wysyłki; rozstrzyga serwer. Przy 5 zdjęciach wybór plików wyłączony z tekstem „Photo limit reached”.
+- 3 Publish (tylko `DRAFT`): „Runs <n> hours from publishing.”, „Publish auction” (ten sam dialog co na stronie
+  aukcji), „Cancel draft”. Dla `ACTIVE` bez ofert sekcja nazywa się „Auction” i ma tylko „Cancel auction”.
+- Zablokowana edycja (DE11): odpowiedź 409 `AUCTION_HAS_BIDS` / `AUCTION_ENDED` / `AUCTION_NOT_ACTIVE` na dowolną akcję,
+  albo wejście na edycję aukcji, która nie spełnia warunków (wg `GET`), daje jeden ekran „This auction can't be edited
+  anymore” z przyczyną („It has bids.” / „It has ended.” / „It's <status>.”) i linkiem do strony aukcji; formularze
+  znikają, żeby nie zostawiać martwych przycisków. 404 → karta jak w §12.4.
+
+### 12.7. Moje aukcje `/breeder/auctions` (DE12)
+
+Wzorzec listy admina (§9.1): h1 „My auctions” i obok przycisk „New auction” (primary), filtr „Status” (Any status,
+Draft, Live, Awaiting payment, Paid, Unpaid, Ended, no bids, Cancelled, Blocked; `?status`), licznik w `role="status"`,
+tabela w `TableScroll`, stronicowanie 20. Kolumny: Auction (miniatura 64×48 albo placeholder, tytuł jako link do
+strony aukcji, numer obrączki Plex Mono pod spodem), Status (odznaka wg DE7), Price, Bids, Ends (data z strefą;
+szkic: „<n> h after publishing”), Action („Edit” dla szkicu i `ACTIVE` bez ofert przed końcem, inaczej „View”).
+Puste bez filtra: „List your first pigeon” + „New auction”; z filtrem: „No auctions with this status.” + „Show all”.
+Notki po akcjach (DE14): „Auction cancelled.” po anulowaniu z edycji.
+
+### 12.8. Admin: aukcje (DE13)
+
+Odczyty z T8 dostają ekrany w E4, bo bez nich moderacja nie ma czego pokazać na obronie; blokada i odblokowanie
+aukcji w E7.
+- `/admin/auctions`: wyszukiwanie „Search title or ring number”, „Status” (Any + 8 statusów), licznik, tabela:
+  Auction (miniatura, tytuł, numer obrączki), Seller (nazwa), Status (odznaka; przy `BLOCKED` powód w jednej linii z
+  pełnym tekstem w `title`), Price, Bids, Created, Action „History”. `DRAFT` bez linku do strony publicznej
+  (`canViewAuction` go nie pokazuje adminowi), pozostałe z linkiem.
+- `/admin/auctions/[id]`: h1 „History: <title>” (tytuł z pierwszej pozycji listy aukcji albo z `GET /auctions/:id`;
+  dla szkicu z rewizji `created`), tabela When, Who („<nazwa> (Breeder)”), Change. Opis zmiany z czystej funkcji
+  `describeRevision(changes)` w `frontend/lib` (test Jest): `created` → „Created draft” + numer, tytuł, cena, czas;
+  `published` → „Published, ends <data>”; `updated` → pole: „before” → „after” (tekst zwykły, obcięty do 3 linii z
+  „Show more”); `photosAdded` → „Added <n> photos”; `photoRemoved` → „Removed a photo”; `cancelled` → „Cancelled
+  (was <status>)”; `blocked` → „Blocked (was <status>): <reason>”; nieznany klucz → „Changed <klucz>” (bez
+  renderowania JSON jako HTML). Stronicowanie 20.
+- Modal blokady użytkownika (`ui.md` §9, DR6): w E4 serwer blokuje też aktywne aukcje, więc tekst skutków staje się
+  „This signs the user out of every device, stops them from signing in and blocks their live auctions. They get an
+  email without your reason.”; komunikat po sukcesie: „Blocked <e-mail>. Their sessions were signed out and live
+  auctions blocked.” (odpowiedź `adminUser` nie niesie liczby aukcji; liczba jest w `ADMIN_ACTION.details`).
+
+### 12.9. Stany (DE14)
+
+| Ekran / akcja | Ładowanie | Pusto | Błąd | Sukces | Częściowo |
+|---|---|---|---|---|---|
+| Katalog: lista | 6 szkieletów kart (blok 4:3 + 3 linie, `animate-pulse` tylko przy `motion-safe`) | Live bez filtrów: „No live auctions yet” + dla BREEDER „New auction”, dla reszty „Check back soon.”; z filtrami: „No auctions match” + „Clear filters”; Ended: „No ended auctions yet” | „Couldn't load auctions.” + „Try again”; 429 z czasem | licznik „12 live auctions” / „1 ended auction” | odświeżenie w tle się nie udało: stare karty zostają, bez komunikatu (następna próba za 60 s) |
+| Katalog: zdjęcie | tło `primary-soft` | brak zdjęcia → placeholder | `onError` → placeholder (katalog nie pobiera ponownie) | zdjęcie | - |
+| Aukcja: odczyt | szkielet dwóch kolumn | - | 404 → karta „not available”; inne → „Couldn't load this auction.” + „Try again” | strona | zdjęcie z `url: null` → placeholder w tym slocie |
+| Aukcja: publikacja | „Publishing…” w dialogu | - | 409 `AUCTION_NOT_DRAFT` → „This draft was already published or cancelled.” i odświeżenie; inne w dialogu | dialog zamknięty, odznaka Live, notka „Your auction is live. It ends <data>.” | - |
+| Aukcja/edycja: anulowanie | „Cancelling…” | - | 409 → ekran DE11 | strona aukcji: odznaka Cancelled; z edycji → `/breeder/auctions` z notką | - |
+| Nowa: zapis | „Saving…”, pola zablokowane | - | `fields` z fokusem na pierwszym, kody jak §12.5, 429 | edycja z notką „Draft saved…” | - |
+| Edycja: Details | „Saving…” | - | `fields`; 409 → DE11 | „Changes saved.” | - |
+| Edycja: upload | „Uploading <n> photos…”, przyciski wyłączone, lista plików zostaje | 0 zdjęć: „No photos yet. Listings with photos get more bids.” | `PHOTO_LIMIT` → „You can add <limit − existing> more (limit 5). Nothing was uploaded.”; `UNSUPPORTED_IMAGE` → „<nazwa pliku> isn't a JPEG, PNG or WebP image. Nothing was uploaded.” (indeks z `fields`); 413 → „Each photo must be 5 MB or smaller. Nothing was uploaded.”; `STORAGE_UNAVAILABLE` → „Photo storage is unavailable. Nothing was uploaded. Try again in a moment.”; `SERVICE_BUSY` → „The server is busy with other uploads. Try again in a moment.”; 429 → „Upload limit reached (20 per hour). Try again in about <n> min.”; 409 stanu → DE11 | siatka z odpowiedzi 201 (wszystkie zdjęcia), wybór plików wyczyszczony, „<n> photos added.” | nie istnieje: serwer zapisuje wszystko albo nic, każdy błąd mówi „Nothing was uploaded.” |
+| Edycja: usunięcie | „Removing…” na przycisku | - | błąd pod siatką; 409 → DE11 | miniatura znika, fokus na następnym „Remove” albo na „Choose photos” | - |
+| Moje aukcje | 5 wierszy szkieletu | §12.7 | „Try again”; `FORBIDDEN` → `reload()` (rola mogła się zmienić, DR15) | licznik | - |
+| Admin: aukcje / historia | szkielet tabeli | „No auctions match.” + „Clear filters” / „No changes recorded.” | jak listy E3; 404 historii → „This auction doesn't exist.” | licznik | - |
+
+Notki po przejściu (DE14): stały klucz w adresie (`?done=created|published|cancelled`) zamieniany na tekst ze stałej
+mapy, nieznany klucz ignorowany, potem `router.replace` bez parametru; żadnej treści użytkownika w adresie.
+
+### 12.10. Podróż hodowcy (storyboard)
+
+| Krok | Użytkownik robi | Czuje | Co to wspiera |
+|---|---|---|---|
+| 1 | hodowca klika „New auction” | „ile tego jest?” | jedna strona, dwie sekcje, każde pole z przykładem; czas „liczy się od publikacji” |
+| 2 | zapisuje szkic | ulga, że nic nie przepadnie | szkic w bazie od razu, notka „Add photos, then publish” |
+| 3 | dodaje zdjęcia | niepewność, czy się wgrały | licznik 3 of 5, okładka oznaczona, każdy błąd mówi „Nothing was uploaded” |
+| 4 | publikuje | napięcie, decyzja nieodwracalna | dialog mówi, co zostaje edytowalne, a co nie, i kiedy aukcja się skończy |
+| 5 | widzi aukcję na żywo | duma | strona aukcji z odznaką Live, licznikiem i notką z datą końca |
+| 6 | wraca do „My auctions” | kontrola | tabela ze statusem i końcem, „Edit” znika po pierwszej ofercie |
+
+Horyzonty: 5 s (katalog: zdjęcie, cena, czas na każdej karcie), 5 min (szkic → zdjęcia → publikacja bez instrukcji),
+długo (te same wzorce co konto i admin z E3: jedna nauka, wszędzie).
+
+### 12.11. Komponenty i biblioteki (DE16)
+
+Nowe, w `frontend/components` (bez bibliotek UI): `AuctionCard`, `PhotoPlaceholder` (inline SVG sylwetki z jednej
+ścieżki w `primary` 40% na `primary-soft`, `role="img"`, `aria-label="No photo"`, DES-11), `AuctionImage` (`<img>` z
+jednym ponownym pobraniem przez callback, DES-12), `Gallery`, `PhotoManager`, `StatusBadge` z nowym tonem `accent`
+(Live), `FilterPanel`. Logika w `frontend/lib` z testami Jest: `formatPln` („1,250.00 PLN”), `parsePln` (tekst →
+grosze bez liczb zmiennoprzecinkowych), `formatTimeLeft` i `clockOffset` (`ui.md` §7), `displayStatus` (DE7),
+`describeRevision` (DE13), etykiety ras/płci/statusów w `models.ts`, kody błędów E4 w `codeToMessage`.
+
+### 12.12. Responsywność i dostępność (DE6, DE12)
+
+- Katalog: 1/2/3 kolumny (§12.3); filtry w `Dialog` poniżej `lg`, przycisk „Filters (2)” 44 px; cel dotyku karty to
+  cała karta. Strona aukcji: jedna kolumna poniżej `lg`, galeria na pełną szerokość. Formularze ≤ 640 px. Tabele
+  hodowcy i admina `min-w-[760px]` w `TableScroll` (DR11).
+- Klawiatura: karta to jeden przystanek Tab; galeria: przyciski + strzałki; dialogi z `Dialog` (§9.1); po usunięciu
+  zdjęcia fokus przechodzi dalej (§12.9); po błędzie formularza fokus na pierwszym błędnym polu.
+- Czytniki: licznik nie jest `aria-live` (`ui.md` §11); zmiana wyników katalogu ogłasza licznik `role="status"`;
+  upload ogłasza stan w regionie `role="status"`; zdjęcia mają `alt` z tytułem i numerem; odznaki zawsze z tekstem.
+- Kontrast: tylko tokeny z `ui.md` §1 (AA). `accent` na odznace Live 6.21:1 na `surface`.
+
+### 12.13. Decyzje DE (auto-decyzje wg stałego polecenia użytkownika, opcja rekomendowana)
+
+| ID | Problem | Decyzja | Odrzucone |
+|---|---|---|---|
+| DE1 | `ui.md` §7 opisuje stronę aukcji z E5 | wariant E4 bez bloku oferty i WS, licznik już działa | martwy formularz oferty „coming soon” (UI obiecuje to, czego serwer nie robi) |
+| DE2 | kreator 3 kroków bez opisu stanu | `/new` tylko szczegóły, potem edycja z sekcjami-krokami | kreator w pamięci przeglądarki (gubi dane przy odświeżeniu, drugi stan obok bazy) |
+| DE3 | nawigacja hodowcy i admina | My auctions i Auctions w nagłówku, „New auction” jako przycisk | link „New auction” w nagłówku (zawija się na 375 px) |
+| DE4 | filtry katalogu | pola typowane, stan w adresie, wysyłka przyciskiem, Dialog poniżej `lg` | wyszukiwanie przy każdym znaku (lawina żądań na limitach), osobna szuflada z własną pułapką fokusu |
+| DE5 | wygląd karty | jedna karta = jeden link, bez cienia, 3 kolumny z filtrami | karty z wieloma linkami i przyciskami (kilka przystanków Tab na kartę) |
+| DE6 | galeria i ponowne pobranie | przyciski + miniatury + strzałki; jedno ponowne pobranie na wejście | karuzela z autoprzewijaniem; pętla ponownych pobrań |
+| DE7 | `ACTIVE` po `ends_at` do E6 | UI pokazuje „Ended”, akcje znikają | „Closing…” bez końca (do E6 nie ma zamknięcia) |
+| DE8 | akcje właściciela | dialogi publikacji i anulowania z prawdziwymi skutkami | publikacja jednym kliknięciem (nieodwracalna) |
+| DE9 | pola formularza | tabela §12.5, parser PLN, presety czasu | pole daty końca (D31 zabrania), cena w groszach w UI |
+| DE10 | zarządzanie zdjęciami | siatka + wybór wielu plików, bez zmiany kolejności | przeciąganie kolejności (brak API), upload pojedynczo (łamie „wszystko albo nic” z punktu widzenia użytkownika) |
+| DE11 | edycja po pierwszej ofercie | jeden ekran „can't be edited anymore” z przyczyną | błąd przy każdym przycisku osobno |
+| DE12 | moje aukcje | tabela jak w adminie, filtr statusu | karty (tabela lepiej porównuje status, cenę i koniec) |
+| DE13 | ekrany admina aukcji | lista i historia w E4 (tylko odczyt) | odłożenie do E7 (odczyty z T8 bez ekranu na obronie) |
+| DE14 | notki po przejściu | stały klucz `?done=` → tekst ze stałej mapy | treść komunikatu w adresie (wstrzykiwanie tekstu), `sessionStorage` |
+| DE15 | powód blokady dla właściciela | E4 bez powodu („blocked by a moderator”), `blockedReason` właścicielowi w E7 razem z blokadą aukcji | zmiana `auctionDetail` w E4 (jedyne blokady E4 to blokada konta, którego właściciel i tak nie zaloguje, oraz seed) |
+| DE16 | nowe komponenty | lista §12.11, logika w `frontend/lib` z testami | biblioteka UI albo karuzeli (nowa zależność i CVE do analizy) |
+
+
 ## Decision ledger
 
 Wszystkie odpowiedzi: auto-decyzja wg stałego polecenia użytkownika („bierz rekomendowane”, 2026-12-23), opcja
@@ -357,6 +627,24 @@ Approval readiness: PASS (R1-R13, auto-decyzje 2026-12-24).
 - Suppressed findings: brak.
 - Lake Score: 13/13.
 
+### Podsumowanie przeglądu designu E4 (/plan-design-review 2026-12-24)
+
+| Przejście | Przed | Po | Co zostało |
+|---|---|---|---|
+| 1. Architektura informacji | 5 | 9 | układ opisany szkicem ASCII, nie makietą |
+| 2. Stany | 3 | 9 | tabela §12.9; żywe ekrany sprawdzi `/qa` |
+| 3. Podróż | 4 | 8 | storyboard hodowcy; podróż kupującego dopiero z ofertami w E5 |
+| 4. Ryzyko „AI slop” | 7 | 9 | brak twardych odrzuceń: karta jest interakcją katalogu, bez hero, bez siatki ikon |
+| 5. System designu | 7 | 9 | nowe komponenty §12.11 w słowniku `ui.md`; brak `DESIGN.md` (tokeny w `ui.md` §1-§4) |
+| 6. Responsywność i dostępność | 5 | 9 | 375/1280 px w §12.2, §12.12; kontrast na żywo w `/design-review` |
+| 7. Decyzje | 16 otwartych | 0 | DE1-DE16 |
+
+Ogólnie 5/10 → 9/10. Żadne przejście nie ma 10, bo bez makiet (generator bez klucza OpenAI) układ jest opisany, a
+nie pokazany; zamyka to `/design-review` po T10. Litmus: marka w pierwszym ekranie TAK (nagłówek GołąbEx), jedna
+kotwica TAK (zdjęcie i cena), skan po nagłówkach TAK, jedna rola sekcji TAK, karty potrzebne TAK (tylko katalog),
+ruch poprawia hierarchię NIE DOTYCZY w E4 (błysk oferty w E5), bez cieni wygląda dobrze TAK. Approval readiness: PASS
+(DE1-DE16, auto-decyzje wg stałego polecenia użytkownika).
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -364,10 +652,11 @@ Approval readiness: PASS (R1-R13, auto-decyzje 2026-12-24).
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
 | Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | Codex niezainstalowany; natywny fallback nieuruchomiony |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open (E4 PLAN) | 22 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | wymagany przed T10 (ekrany aukcji) |
+| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (T10) | score: 5/10 → 9/10, 16 decisions |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
 - **OUTSIDE COVERAGE:** eng: codex, plan-review, unavailable (CLI niezainstalowany, agenty tylko na prośbę użytkownika), brak ustaleń.
-- **VERDICT:** ENG REVIEW E4 ukończony: 22 ustalenia → R1-R13 (auto-decyzje), D36, D37, SD37, SD38, VX18, zadania T1-T11 (§8). Backend gotowy do implementacji; frontend T10 po `/plan-design-review`.
+  design: pominięte (Codex niezainstalowany, agenty tylko na prośbę użytkownika), brak zewnętrznego pokrycia.
+- **VERDICT:** ENG REVIEW E4 ukończony: 22 ustalenia → R1-R13 (auto-decyzje), D36, D37, SD37, SD38, VX18, zadania T1-T11 (§8). Backend T1-T9 zrobiony. DESIGN REVIEW E4 CLEAR: 16 decyzji DE1-DE16 (§12), T10 rozbite na T10a-T10g, gotowe do implementacji.
 
 NO UNRESOLVED DECISIONS

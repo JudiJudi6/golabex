@@ -52,18 +52,18 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T9 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed, upload zdjęć `sharp` → WebP wszystko albo nic, usuwanie zdjęć, lista własnych, lista i historia admina, blokada konta blokuje jego `ACTIVE`, `seed-dev` z aukcjami demo; backend T1-T9 kompletny) | `/plan-design-review`, T10 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T9 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed, upload zdjęć `sharp` → WebP wszystko albo nic, usuwanie zdjęć, lista własnych, lista i historia admina, blokada konta blokuje jego `ACTIVE`, `seed-dev` z aukcjami demo; backend T1-T9 kompletny); `/plan-design-review` ekranów zrobiony 2026-12-24 (DE1-DE16, `auctions.md` §12) | T10a-T10g |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4: `/plan-design-review` ekranów aukcji, potem T10** (`docs/design/auctions.md` §8 T10, `docs/design/ui.md`):
-przegląd projektu ekranów katalogu (`/`), szczegółów (`/auctions/[id]`), szkicu i edycji ze zdjęciami oraz „moich
-aukcji” na tle istniejących ekranów E3 (`frontend/app/admin`, `frontend/app/account`); wynik w `auctions.md` (sekcja UI)
-i `ui.md`. Potem T10: strony, `api-client` z `delete` i wysyłką `FormData`, CSP `img-src` z originem `SUPABASE_URL`,
-`<img>` z jednym ponownym pobraniem szczegółów przy błędzie; testy `frontend/lib`, potem `/qa` na przebudowanym stosie
-(`docker compose up -d --build`; `pnpm cli:seed-dev` daje aukcje demo). Na końcu T11 (`/review` + `/cso`, dokumenty
-`08`, `09`, `fragmenty-kodu`, `scenariusz-obrony`, `raport`).
+**E4: T10a** (`docs/design/auctions.md` §8 T10, projekt ekranów w §12): logika `frontend/lib` (`formatPln`, `parsePln`,
+`formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`, etykiety w `models.ts`, kody błędów E4 w
+`codeToMessage`) oraz `api-client` z `delete` i `postForm` (`FormData`), z testami Jest. Potem po kolei T10b (CSP
+`img-src` z originem `SUPABASE_URL`, komponenty §12.11), T10c (katalog), T10d (strona aukcji), T10e (szkic i edycja ze
+zdjęciami), T10f (moje aukcje, admin aukcji, tekst modala blokady), T10g (`/qa` na przebudowanym stosie:
+`docker compose up -d --build`; `pnpm cli:seed-dev` daje aukcje demo). Na końcu T11 (`/review` + `/cso`, dokumenty
+`08`, `09`, `fragmenty-kodu`, `scenariusz-obrony`, `raport`, `/design-review` żywych ekranów).
 Jeden commit na zadanie, opisy commitów i PR po angielsku. Backend w Dockerze wymaga `SUPABASE_*` (z `.env` przez
 compose) i ma nowy `sharp`: przed `/qa` przebudować obraz (`docker compose up -d --build backend`). Testy e2e podmieniają
 `StorageService` atrapą (`createApp(config, [], (b) => b.overrideProvider(StorageService).useValue(fake))`), więc klucze
