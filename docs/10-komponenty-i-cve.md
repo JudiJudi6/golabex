@@ -1,0 +1,103 @@
+# 10 - Wykaz komponentów i analiza znanych podatności
+
+Wymaganie: PDF §4: „wykaz wykorzystywanych technologii, bibliotek i innych istotnych komponentów … wraz z ich
+wersjami … sprawdzić informacje o znanych podatnościach (np. CVE), wskazać źródła informacji oraz ocenić, czy
+podatności dotyczą używanych wersji i sposobu wykorzystania komponentów w aplikacji”. OWASP A03:2025.
+
+## 1. Metoda analizy
+
+1. **Wykaz**: wersje z `pnpm-lock.yaml` (nie z `package.json`: liczy się wersja faktycznie zainstalowana),
+   obrazy Dockera z digestem. Wykaz pełny (z zależnościami przechodnimi) to SBOM CycloneDX z CI.
+2. **Źródła podatności**:
+   - GitHub Advisory Database: https://github.com/advisories (ekosystem npm),
+   - NVD: https://nvd.nist.gov/,
+   - OSV: https://osv.dev/ (agreguje GHSA, NVD, ekosystemy),
+   - `pnpm audit` (GHSA), Dependabot alerts,
+   - komunikaty bezpieczeństwa producentów: Next.js/Vercel, NestJS, Prisma, PostgreSQL (https://www.postgresql.org/support/security/), Caddy, Node.js (https://nodejs.org/en/blog/vulnerability).
+3. **Ocena każdej podatności**: czy dotyczy **naszej wersji** (zakres wersji podatnych) i **naszego użycia**
+   (czy wywołujemy podatną funkcję / mamy podatną konfigurację). Wynik: `DOTYCZY` (naprawa), `NIE DOTYCZY WERSJI`,
+   `NIE DOTYCZY UŻYCIA` (z uzasadnieniem), `ZAAKCEPTOWANE` (z uzasadnieniem i terminem).
+4. Analiza powtarzana przy każdej aktualizacji zależności i przed oddaniem projektu; data analizy przy każdym wierszu.
+
+## 2. Komponenty (planowane wersje)
+
+Wersje z rejestru npm i Docker Hub na 2026-12-23. **Przy scaffoldzie wpisujemy wersje z lockfile'a** i datę.
+
+### 2.1. Środowisko i infrastruktura
+
+| Komponent | Wersja planowana | Rola | Uzasadnienie wyboru |
+|---|---|---|---|
+| Node.js | 24.x LTS | runtime backendu i frontu | LTS z poprawkami bezpieczeństwa |
+| pnpm | 12.x (≥ 10.16, przypięty w `packageManager`) | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
+| PostgreSQL (obraz `postgres:18-alpine`) | 18.x | baza danych | dojrzała linia (19.0 dopiero wydana, odczekujemy); `PGDATA` obrazu 18 to `/var/lib/postgresql/18/docker`, wolumen pod `/var/lib/postgresql` (ENG-33) |
+| Mailpit (obraz `axllent/mailpit`, po digest) | ≥ 1.16 | przechwytywanie e-maili tylko lokalnie (D22) | bez nowej zależności npm (HTTP API); brak uwierzytelnienia, dlatego nigdy w produkcji |
+| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev |
+| Caddy (obraz `caddy:2-alpine`) | 2.11.x | reverse proxy, TLS | D2 |
+| Docker Engine / Compose | 27.x / 2.32+ | uruchomienie | wymaganie projektu |
+
+### 2.2. Backend
+
+| Pakiet | Wersja planowana | Rola |
+|---|---|---|
+| `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express` | 12.7.x | framework HTTP |
+| `@nestjs/config` | 12.1.x | konfiguracja i jej walidacja |
+| `@nestjs/jwt` | 12.0.x | podpis i weryfikacja JWT |
+| `@nestjs/throttler` | 6.8.x | limity żądań |
+| `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
+| `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
+| `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.x / 4.8.x | aktualizacje na żywo |
+| `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.x/8.x (do ujednolicenia przy scaffoldzie) | ORM i migracje |
+| `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
+| `argon2` | 0.45.x | hash haseł |
+| `otplib` | 13.x | TOTP |
+| `qrcode` | 1.5.x | QR do konfiguracji MFA |
+| `helmet` | 9.x | nagłówki bezpieczeństwa API |
+| `cookie-parser` | 1.4.x | odczyt ciasteczek |
+| `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
+| `sharp` | 0.35.x | dekodowanie i przekodowanie zdjęć |
+| `stripe` | 23.x | Stripe API (Checkout, webhook) |
+| `resend` | 6.x | e-mail |
+| `@supabase/supabase-js` | 2.x | Supabase Storage |
+| `jest`, `supertest`, `ts-jest` | 30.x | testy |
+
+### 2.3. Frontend
+
+| Pakiet | Wersja planowana | Rola |
+|---|---|---|
+| `next` | 16.5.x | framework |
+| `react`, `react-dom` | 19.3.x | UI |
+| `tailwindcss`, `@tailwindcss/postcss` | 4.3.x | style |
+| `socket.io-client` | 4.8.x | odbiór aktualizacji |
+| `typescript` | 7.x | typy (oba pakiety) |
+| `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
+
+## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)
+
+Lista **kandydatów do analizy**, znanych z historii tych komponentów. Przy analizie dla każdego potwierdzamy
+identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opisujemy użycie.
+
+| CVE | Komponent | Opis | Wersje naprawione (do potwierdzenia) | Wstępna ocena dla GołąbEx |
+|---|---|---|---|---|
+| CVE-2025-29927 | Next.js | ominięcie middleware nagłówkiem `x-middleware-subrequest` | 12.3.5, 13.5.9, 14.2.25, 15.2.3 | nie dotyczy wersji 16.x; i tak nie opieramy autoryzacji na middleware (P37) |
+| CVE-2025-55182 (+ CVE-2025-66478 dla Next.js) | React Server Components | „React2Shell”: zdalne wykonanie kodu przez deserializację żądań do Server Functions | React 19.0.1 / 19.1.2 / 19.2.1 i odpowiadające wersje Next | **mitigated by version**: potwierdzić przy scaffoldzie, że 19.3.x/16.5.x zawierają poprawkę; dodatkowo frontend nie ma Server Actions ani Route Handlers (D2, CEO-3), ale podatność dotyczyła samej obsługi protokołu RSC, więc zakaz nie zastępuje wersji |
+| CVE-2025-55183, CVE-2025-55184, CVE-2025-67779 | React Server Components | ujawnienie kodu Server Functions, DoS | j.w. | j.w. (**mitigated by version**) |
+| CVE-2025-47935, CVE-2025-47944 | multer (przez `@nestjs/platform-express`) | DoS: wyciek pamięci / błąd przy zniekształconym multipart | multer 2.0.x | sprawdzić wersję multera w drzewie zależności; upload jest naszym punktem wejścia plików |
+| CVE-2024-45296 | path-to-regexp (Express) | ReDoS w dopasowaniu tras | 0.1.10, 8.0.0 | sprawdzić wersję przechodnią |
+| CVE-2024-45590 | body-parser (Express) | DoS przy kodowaniu URL | 1.20.3 | API przyjmuje JSON; sprawdzić wersję |
+| CVE-2024-47764 | cookie | wstrzyknięcie znaków w nazwę/ścieżkę/domenę ciasteczka | 0.7.0 | nasze ciasteczka mają stałe nazwy i wartości z serwera; sprawdzić wersję |
+| CVE-2024-37890 | ws (Socket.IO) | DoS przez żądanie z wieloma nagłówkami | ws 8.17.1 | WebSocket publiczny: dotyczy, jeśli wersja podatna |
+| CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | przypinamy algorytm (P02); sprawdzić wersję |
+| CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
+| CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | sharp 0.32.6 | dekodujemy WebP od użytkownika, więc klasa podatności nas dotyczy; wersja 0.35.x do potwierdzenia; ograniczenie skutków: 25 Mpx, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
+| - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
+| (do wyszukania) | PostgreSQL 18.x, Caddy 2.11.x, Node.js 24.x | biuletyny producentów | - | przypięcie najnowszej wersji poprawkowej |
+
+## 4. Wyniki analizy
+
+Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
+
+| Data | Narzędzie | Wynik | Działanie |
+|---|---|---|---|
+| - | `pnpm audit --audit-level=low` | - | - |
+| - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
+| - | Trivy na obrazach Dockera | - | - |

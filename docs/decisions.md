@@ -1,0 +1,720 @@
+# Decyzje projektowe
+
+Ten dokument istnieje po to, żeby nie wracać do rozstrzygniętych sporów i żeby na obronie umieć powiedzieć
+**dlaczego** coś jest zrobione tak, a nie inaczej. Każda decyzja ma: problem, decyzję, odrzucone opcje
+i powiązanie z OWASP Top 10:2025 / ASVS 5.0.
+
+Zmiana decyzji jest dozwolona, ale wymaga aktualizacji tego pliku z uzasadnieniem **zanim** powstanie kod.
+Numery decyzji są stałe; decyzja zastąpiona dostaje status `ZASTĄPIONA PRZEZ Dn` i zostaje na miejscu.
+
+Format nagłówka: `## Dn - tytuł -> STATUS (data)`.
+
+---
+
+## D1 - Stack technologiczny i monorepo pnpm -> PRZYJĘTE (2026-12-23)
+
+**Problem.** Zadanie wymaga frontendu, REST API, RDBMS, JWT i zewnętrznego API; technologię wybiera zespół.
+Opis projektu (`GołąbEx_opis_projektu.docx`) ustala stack.
+
+**Decyzja.** Next.js + React + TypeScript + Tailwind (frontend), NestJS + TypeScript (backend), PostgreSQL + Prisma,
+Socket.IO (aktualizacje ofert), Jest, Docker Compose. Jedno repozytorium, pnpm workspace z dwoma pakietami:
+`backend/`, `frontend/`. Node 24 LTS. Wersje przypinane przy scaffoldzie i spisywane w `docs/10-komponenty-i-cve.md`.
+
+**Dlaczego.** Ten sam język (TypeScript) po obu stronach zmniejsza powierzchnię wiedzy, której zespół musi bronić.
+NestJS daje gotowe, dobrze znane mechanizmy bezpieczeństwa (guardy, pipe'y walidacji, filtry wyjątków,
+`@nestjs/throttler`), Prisma parametryzuje zapytania. pnpm: patrz D21.
+
+**Odrzucone.** Osobne repozytoria frontu i backendu (PDF wymaga jednego repo); Express bez frameworka (więcej
+ręcznego kodu bezpieczeństwa = więcej miejsc na błąd); TypeORM (Prisma ma prostszy, typowany model i migracje).
+
+**OWASP.** A03 (świadomy dobór komponentów), A06.
+
+---
+
+## D2 - Jedna domena przez reverse proxy Caddy, brak CORS -> PRZYJĘTE (2026-12-23)
+
+**Problem.** Frontend (Next.js) i backend (NestJS) to dwa procesy. Jeśli przeglądarka rozmawia z nimi pod różnymi
+originami, potrzebny jest CORS z `credentials: true`, a ciasteczka sesyjne stają się ciasteczkami cross-origin.
+Źle skonfigurowany CORS to jedna z typowych dziur A01/A02.
+
+**Decyzja.** Caddy jako jedyny publiczny punkt wejścia:
+- `/api/*` i `/socket.io/*` → backend,
+- wszystko inne → frontend.
+Przeglądarka widzi jeden origin (`APP_ORIGIN`, lokalnie `http://localhost:8080`). Backend **nie włącza CORS w ogóle**.
+Frontend nie ma żadnych sekretów i nie łączy się z bazą: tylko serwuje strony, dane pobiera przeglądarka z `/api`.
+Caddy dokłada nagłówki wspólne (HSTS w produkcji, `X-Content-Type-Options`, `Referrer-Policy`) i limit rozmiaru
+żądania: 26 MB wyłącznie dla `/api/v1/auctions/*/photos`, 100 KB dla pozostałych `/api/*` (przegląd 2026-12-23, ENG-17).
+W produkcji Caddy robi TLS (Let's Encrypt). Backend nasłuchuje na porcie 4000 wyłącznie w sieci Dockera; nigdy nie jest
+publikowany poza Caddy, więc `X-Forwarded-For` pochodzi zawsze z jednego zaufanego hopa.
+
+**Uzupełnienie (przegląd 2026-12-23, CEO-3).** Frontend Next.js nie ma Server Actions ani Route Handlers (zakaz
+całkowity): brak plików `route.{ts,tsx,js,jsx,mjs}`, katalogu `pages/api`, importów z `next/headers` i dyrektywy
+`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Pilnuje tego krok CI. Uzasadnienie: frontend bez logiki
+i sekretów (granica zaufania TB2 jest tylko jedna). Podatności React Server Components (CVE-2025-55182 i pokrewne)
+łagodzi wersja react/next, nie ten zakaz (`10-komponenty-i-cve.md`).
+
+**Odrzucone.** CORS z listą dozwolonych originów (działa, ale to dodatkowa konfiguracja do zepsucia i do opisania
+jako ryzyko); rewrites w Next.js (nie obsługują stabilnie WebSocketów i robią z serwera Next pośrednika
+z dostępem do ciasteczek); nginx (Caddy: krótsza konfiguracja, automatyczne TLS).
+
+**OWASP.** A01 (CWE-942 permisywny CORS nie istnieje), A02, A04 (TLS w produkcji).
+
+---
+
+## D3 - JWT w ciasteczkach httpOnly, krótki access token, refresh token w bazie z rotacją -> PRZYJĘTE (2026-12-23)
+
+**Problem.** Zadanie wymaga JWT. JWT trzymany w `localStorage` jest do odczytu dla każdego skryptu (XSS = kradzież
+sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowanie, blokada konta, zmiana roli).
+
+**Decyzja.**
+1. **Access token**: JWT, HS256, ważny 15 min, w ciasteczku `__Host-gx_access` (`HttpOnly`, `Secure`,
+   `SameSite=Strict`, `Path=/`). Claimy: `sub` (UUID użytkownika), `sid` (id sesji), `mfa` (czy sesja przeszła
+   MFA), `iss`, `aud`, `iat`, `exp`. **Bez roli w tokenie.**
+2. Weryfikacja: algorytm przypięty (`algorithms: ['HS256']`), sprawdzane `iss` i `aud`, sekret ≥ 256 bitów
+   z `.env`, walidowany przy starcie (D19).
+3. **Guard przy każdym żądaniu pobiera użytkownika i sesję z bazy** (`status`, `role`, sesja nie unieważniona).
+   Rola pochodzi z bazy, nie z tokenu: zmiana roli albo blokada konta działa natychmiast, nie po 15 minutach.
+   Koszt: jedno zapytanie po kluczu głównym na żądanie, pomijalny przy tej skali.
+4. **Refresh token**: losowe 32 bajty (nie JWT), w ciasteczku `__Secure-gx_refresh` (`HttpOnly`, `Secure`,
+   `SameSite=Strict`, `Path=/api/v1/auth`), w bazie wyłącznie jako SHA-256. Ważny 7 dni. **Rotacja przy każdym
+   użyciu**; ponowne użycie starego tokenu = kradzież → unieważnienie całej rodziny sesji. Poziom zdarzenia: `HIGH`
+   (`REFRESH_TOKEN_REUSE`), gdy następca był już użyty; `WARN` (`REFRESH_TOKEN_REUSE_UNCONFIRMED`), gdy następca nigdy
+   nie został użyty (typowo wyścig kart albo utracona odpowiedź), sesja i tak jest unieważniana (ENG-37). Zużycie
+   tokenu to jedno warunkowe `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` z kontrolą liczby
+   wierszy (ENG-3). Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request`),
+   bez nowej zależności (CEO-11).
+5. Wylogowanie unieważnia sesję w bazie. Zmiana i reset hasła unieważniają wszystkie sesje użytkownika.
+6. Claim `mfa` w JWT nie decyduje o dostępie: `MfaGuard` czyta `sessions.mfa` z bazy, więc po `mfa/enable` bieżąca
+   sesja od razu ma dostęp do tras admina (ENG-29).
+
+**Uwaga środowiskowa.** `Secure` jest ustawiane zawsze. Chrome, Edge i Firefox traktują `http://localhost` jako
+bezpieczny kontekst i przyjmują takie ciasteczka; Safari może nie przyjąć. Lokalnie używamy Chrome/Firefox.
+
+**Odrzucone.** `localStorage`/`sessionStorage` (XSS → przejęcie konta); nagłówek `Authorization` z tokenem w pamięci
+JS (znika po odświeżeniu, wymaga i tak refresh w ciasteczku, więcej kodu); rola w JWT (nieaktualna do 15 min po
+zmianie); RS256/EdDSA (jeden serwis podpisuje i weryfikuje, asymetria nic nie daje, a dokłada zarządzanie kluczami;
+opisane w `13-dlug-bezpieczenstwa.md` jako krok przy podziale na mikroserwisy); długi access token bez refresh.
+
+**OWASP.** A07 (CWE-613, CWE-384), A01, A04 (CWE-347 weryfikacja podpisu), ASVS V7, V9.
+
+---
+
+## D4 - Ochrona przed CSRF: SameSite=Strict + weryfikacja Origin + tylko JSON -> PRZYJĘTE (2026-12-23)
+
+**Problem.** Uwierzytelnianie ciasteczkami oznacza, że przeglądarka dołącza je automatycznie, także do żądań
+wywołanych przez obcą stronę (CSRF, CWE-352).
+
+**Decyzja.** Trzy niezależne warstwy:
+1. Ciasteczka sesyjne `SameSite=Strict`: przeglądarka nie wyśle ich w żądaniu zainicjowanym z innej strony.
+2. `OriginGuard` w backendzie: każde żądanie zmieniające stan (`POST`, `PUT`, `PATCH`, `DELETE`) musi mieć nagłówek
+   `Origin` równy `APP_ORIGIN`; brak nagłówka albo inny origin = 403 i zdarzenie bezpieczeństwa. Wyjątek:
+   webhook Stripe (nie używa ciasteczek, uwierzytelnia go podpis, D12).
+3. Endpointy zmieniające stan przyjmują tylko `Content-Type: application/json` (oraz `multipart/form-data` dla
+   uploadu zdjęć, chroniony warstwami 1-2). Formularz HTML z obcej strony nie wyśle JSON-a bez preflightu,
+   a preflight bez CORS zostanie odrzucony.
+
+**Odrzucone.** Token synchronizujący / double-submit cookie (OWASP CSRF Cheat Sheet zaleca go jako główną obronę
+w aplikacjach stanowych; przy jednej domenie, SameSite=Strict i weryfikacji Origin dokłada kod bez realnej nowej
+ochrony; zapisane w `13-dlug-bezpieczenstwa.md` jako opcja wzmocnienia).
+
+**OWASP.** A01 (CWE-352), ASVS V3.5.
+
+---
+
+## D5 - Hasła: Argon2id, polityka zgodna z NIST SP 800-63B, lokalna lista słabych haseł -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Hash: Argon2id (biblioteka `argon2`), parametry z OWASP Password Storage Cheat Sheet: `memoryCost = 19456`
+   (19 MiB), `timeCost = 2`, `parallelism = 1`. Sól generuje biblioteka. Parametry zapisane w hashu, więc można
+   je podnieść bez migracji (rehash przy następnym logowaniu).
+2. Polityka: długość 12-128 znaków, dowolne znaki Unicode, bez wymogów „wielka litera + cyfra + znak”, bez
+   okresowej zmiany. Hasło nie może być na liście 10 000 najpopularniejszych haseł (plik w repo, ładowany przy
+   starcie) i nie może zawierać e-maila użytkownika.
+3. Weryfikacja przy logowaniu w czasie stałym względem istnienia konta: gdy konta nie ma, i tak liczymy
+   Argon2id na stałym, fałszywym hashu (brak wycieku istnienia konta przez czas odpowiedzi).
+
+**Odrzucone.** bcrypt (limit 72 bajtów, OWASP wskazuje Argon2id jako pierwszy wybór); reguły złożoności
+(NIST 800-63B odradza); sprawdzanie w Have I Been Pwned (dodatkowa zależność zewnętrzna i decyzja „co gdy API nie
+działa”; zapisane jako rozszerzenie w `13-dlug-bezpieczenstwa.md`).
+
+**OWASP.** A04 (CWE-916, CWE-759), A07 (CWE-521), ASVS V6.2, V11.4.
+
+---
+
+## D6 - MFA TOTP: obowiązkowe dla administratora, opcjonalne dla pozostałych -> PRZYJĘTE (2026-12-23, decyzja użytkownika)
+
+**Decyzja.**
+1. TOTP (RFC 6238, 30 s, 6 cyfr, SHA-1 jako standard aplikacji uwierzytelniających) z biblioteką `otplib`.
+   Każdy użytkownik może włączyć MFA w ustawieniach konta. **Administrator musi**: endpointy `/api/v1/admin/*`
+   wymagają sesji z `mfa = true`; admin bez skonfigurowanego TOTP po zalogowaniu widzi tylko ekran konfiguracji.
+2. Sekret TOTP zaszyfrowany w bazie AES-256-GCM (Node `crypto`), klucz `MFA_ENCRYPTION_KEY` z `.env`, losowy
+   IV 12 bajtów na rekord, tag uwierzytelniający przechowywany razem z szyfrogramem.
+3. Ochrona przed powtórzeniem kodu: zapamiętujemy ostatni użyty krok czasowy; ten sam kod nie przejdzie dwa razy.
+   Zapis jednym warunkowym `UPDATE users SET mfa_last_step = $s WHERE id = $u AND (mfa_last_step IS NULL OR
+   mfa_last_step < $s)`, więc dwa równoległe żądania z tym samym kodem nie przejdą oba (ENG-3).
+4. 10 kodów zapasowych, pokazywanych raz, jednorazowe. Każdy ma ≥ 80 bitów entropii (4 grupy po 5 znaków base32)
+   i jest przechowywany jako HMAC-SHA-256 z kluczem wyprowadzonym z `MFA_ENCRYPTION_KEY` (krótszy niż token sekret
+   potrzebuje klucza, sam SHA-256 nie wystarczy); wyszukiwanie zawsze z `user_id` (ENG-28).
+5. Logowanie z MFA dwuetapowe: po haśle krótkie ciasteczko wyzwania (JWT `aud = mfa`, 5 min), dopiero po kodzie
+   pełna sesja. Próby kodu MFA liczą się do limitu jak próby hasła.
+6. `mfa/setup`, `mfa/enable` i `mfa/disable` wymagają `currentPassword` (przejęta sesja nie podmieni drugiego
+   składnika). `setup` przy włączonym MFA → 409. Sekret oczekujący trzymany w osobnej kolumnie
+   `mfa_pending_secret_enc`, aktywny sekret nie jest nadpisywany do udanego `enable` (ENG-12). Wyłączenie wymaga
+   też aktualnego kodu. Administrator nie może wyłączyć MFA.
+7. `mfa/verify` sprawdza `locked_until` i liczy porażki do tego samego licznika co hasło (ENG-25).
+
+**Odrzucone.** SMS (podatny na SIM swap, koszt); e-mail jako drugi składnik (to samo konto, które często jest celem);
+WebAuthn/passkeys (najlepsza ochrona, ale znacznie więcej kodu; rozszerzenie w `13-dlug-bezpieczenstwa.md`).
+
+**OWASP.** A07 (MFA jako pierwszy punkt „How to prevent”), A04 (szyfrowanie sekretu), ASVS V6.5, V6.6.
+
+---
+
+## D7 - Interfejs i e-maile po angielsku -> PRZYJĘTE (2026-12-23, decyzja użytkownika)
+
+Teksty UI, komunikaty błędów i treść e-maili po angielsku, spójnie z regułą „cały kod po angielsku”.
+Dokumentacja i raport po polsku.
+
+---
+
+## D8 - Reguły licytacji: minimalne przebicie progowe + anti-sniping -> PRZYJĘTE (2026-12-23, decyzja użytkownika)
+
+**Decyzja.**
+1. Kwoty w groszach (`int`), PLN. Cena wywoławcza 2,00-999 999,99 zł (200-99 999 999 gr): dolna granica to minimum
+   Stripe dla PLN (2,00 zł), górna mieści się w limicie kwoty Stripe (ENG-5; limit potwierdzany w E6 i zapisany w `10`).
+2. Pierwsza oferta ≥ cena wywoławcza. Kolejna ≥ bieżąca cena + krok:
+   bieżąca < 100 zł → 5 zł; < 1 000 zł → 10 zł; < 10 000 zł → 50 zł; wyżej → 100 zł.
+3. Górny limit pojedynczej oferty: 10 × bieżąca cena i nie więcej niż `MAX_BID_AMOUNT = 99 999 999` gr (ochrona przed
+   pomyłką i absurdalnym podbiciem, które blokuje aukcję). Po osiągnięciu limitu dalsza oferta jest niemożliwa
+   (`BID_TOO_HIGH`).
+4. **Anti-sniping**: oferta przyjęta, gdy do końca zostało mniej niż 2 min, przesuwa koniec na `teraz + 2 min`.
+5. Nie można licytować własnej aukcji (409 `OWN_AUCTION`: reguła biznesowa na znanym zasobie, ENG-38), nie można
+   przebić samego siebie (`auctions.highest_bidder_id` sprawdzane pod blokadą), administrator nie licytuje (D13).
+6. Wszystkie progi w jednym pliku stałych modułu `bids`.
+7. Brak sufitu łącznego przedłużenia: kroki przebicia rosną, a wojnę botów kończy limit kwoty i throttling; świadomy
+   dług w `13` (ENG-32).
+
+**Dlaczego.** Logika biznesowa jest przedmiotem A06 Insecure Design: bez progu można podbijać cenę o 1 grosz
+tysiącami żądań, bez anti-snipingu wygrywa bot w ostatniej sekundzie.
+
+**OWASP.** A06 (CWE-841), API6:2023.
+
+---
+
+## D9 - Współbieżne oferty: transakcja + blokada wiersza aukcji, czas z bazy -> PRZYJĘTE (2026-12-23)
+
+**Problem.** Dwie oferty w tej samej chwili czytają tę samą bieżącą cenę; bez blokady obie przechodzą walidację
+i jedna nadpisuje drugą (race condition, CWE-362).
+
+**Decyzja.** Składanie oferty w jednej transakcji Prismy (`$transaction`, poziom `READ COMMITTED`, `SET LOCAL lock_timeout = '2s'`):
+1. `SELECT ... FROM auctions WHERE id = $1 FOR UPDATE` (`$queryRaw` z tagged template),
+2. **dopiero po uzyskaniu blokady** odczyt czasu osobnym zapytaniem `SELECT clock_timestamp()`; nie `now()`, bo
+   `now()` to czas startu transakcji, a oferta mogła czekać na blokadę dłużej niż do `ends_at` (ENG-1),
+3. walidacja reguł D8 na zablokowanym wierszu względem tego odczytu (nigdy zegar klienta ani procesu),
+4. `INSERT` oferty, `UPDATE auctions … WHERE id = $1 AND status = 'ACTIVE' AND ends_at > clock_timestamp()` z kontrolą
+   liczby wierszy (0 → 409 `AUCTION_ENDED`); cena, `highest_bid_id`, `highest_bidder_id`, licznik, ewentualnie nowy koniec,
+5. commit; dopiero po commicie (`runAfterCommit`, D19) broadcast WebSocket i e-mail o przebiciu.
+Druga oferta czeka na zwolnienie blokady i waliduje się względem nowej ceny. Odrzucenie z powodu reguły nie rzuca
+wyjątku z wnętrza transakcji: callback zwraca obiekt wyniku, a zdarzenie `BID_REJECTED` jest zapisywane osobno po
+wycofaniu (ENG-4). Przekroczenie `lock_timeout` albo `transaction timeout` → 503 `SERVICE_BUSY` z `Retry-After`;
+deadlock (40P01) → jedno ponowienie, potem 503 (ENG-15). Stała kolejność blokad w transakcjach wielu wierszy:
+aukcja → płatność → sesje płatności.
+
+**Odrzucone.** Blokada w pamięci procesu (nie działa przy więcej niż jednej instancji); optymistyczna wersja z
+ponawianiem (więcej kodu, ten sam efekt przy tej skali); `SERIALIZABLE` (wymaga obsługi ponowień).
+
+**Weryfikacja.** Test e2e: 20 równoległych ofert na prawdziwym Postgresie → spójny stan (cena = najwyższa
+przyjęta oferta, każda przyjęta oferta spełnia krok względem poprzedniej), odpowiedzi wyłącznie 201 albo 409, nigdy
+500 (CEO-14f). Test: transakcja A trzyma blokadę przez `ends_at`, oferta B rozpoczęta przed `ends_at` dostaje 409
+`AUCTION_ENDED` (ENG-1).
+
+**OWASP.** A06 (CWE-362), A10.
+
+---
+
+## D10 - WebSocket tylko do odczytu, oferty wyłącznie przez REST -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Gateway Socket.IO w backendzie, przestrzeń `/auctions`. Klient może tylko dołączyć do pokoju aukcji
+(`join` z UUID walidowanym) i odbierać zdarzenia `bid.placed` / `auction.ended`. Treść zdarzeń to dane publiczne
+(kwota, liczba ofert, nowy koniec, pseudonim licytującego „Bidder 3”), więc gateway nie wymaga logowania.
+Handshake sprawdza nagłówek `Origin`; limity: rozmiar wiadomości 1 KB, do 10 pokoi na połączenie, do 20 połączeń
+na IP, do 30 `join` na połączenie na minutę, tylko transport `websocket` (ENG-24). `join`/`leave` zwracają ack
+`{ ok: true }` albo `{ ok: false, code: "INVALID_ROOM" | "ROOM_LIMIT" | "NOT_FOUND" }` (DX-10); widoczność pokoju
+rozstrzyga ta sama funkcja `canViewAuction` co REST (ENG-19). Gateway i serwis emisji są w osobnym module
+`realtime`, importowanym przez `bids`, `auctions`, `admin`, `scheduler` (ENG-35).
+
+**Dlaczego.** Jedna ścieżka zapisu (REST) = jedno miejsce z walidacją, autoryzacją, limitem i logowaniem.
+Drugi kanał zapisu przez WebSocket podwoiłby powierzchnię ataku i ominąłby guardy HTTP.
+
+**Odrzucone.** Składanie ofert przez WebSocket; uwierzytelniony WebSocket z danymi osobowymi licytujących.
+
+**OWASP.** A01, A06, A05 (dane przez socket też są walidowane).
+
+---
+
+## D11 - Zdjęcia: prywatny bucket Supabase, signed URL, przekodowanie w backendzie -> PRZYJĘTE (2026-12-23, decyzja użytkownika)
+
+**Decyzja.**
+1. Upload wyłącznie przez backend (`multipart/form-data`), limity Multera: 5 MB na plik, 5 plików, tylko pole
+   `photos`.
+2. Typ rozpoznawany po **sygnaturze bajtów** (JPEG, PNG, WebP), nie po rozszerzeniu ani `Content-Type`.
+3. Każde zdjęcie **przekodowane biblioteką `sharp`** do WebP, maks. 2048 px, bez metadanych (EXIF/GPS znika,
+   plik-poliglota przestaje istnieć, bo zapisujemy nowe piksele, nie oryginalne bajty). Limit pikseli wejścia
+   (`limitInputPixels: 25 000 000`) chroni przed bombą dekompresyjną; pliki przetwarzane sekwencyjnie,
+   `sharp.concurrency(1)`, najwyżej 2 równoległe żądania uploadu w procesie (nadmiar → 503 `SERVICE_BUSY`) (ENG-17).
+   Żądanie jest „wszystko albo nic”: najpierw walidacja i przekodowanie wszystkich plików, potem upload, potem jedna
+   transakcja; każdy błąd usuwa obiekty wgrane w tym żądaniu (DX-10).
+4. Nazwa obiektu generowana przez serwer (`<auctionId>/<uuid>.webp`); nazwa pliku od klienta nigdzie nie trafia.
+5. Bucket prywatny; backend zwraca signed URL ważne 5 min, tylko gdy `canViewAuction` przepuszcza żądającego.
+   Zdjęcia aukcji zablokowanej przestają być dostępne. URL-e są cache'owane w pamięci po `storage_key`, dopóki zostało
+   ponad 60 s ważności; błąd podpisu albo awaria Supabase daje `url: null` (placeholder w UI), nigdy 500 (ENG-18).
+   Frontend używa zwykłego `<img>`, nie `next/image` (serwer Next nie proxy'uje ani nie cache'uje podpisanych URL).
+6. Klucz `service_role` Supabase tylko w backendzie.
+
+**Odrzucone.** Upload bezpośrednio z przeglądarki do Supabase (klient decyduje o pliku, trudno wymusić walidację);
+publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowywanie oryginału.
+
+**OWASP.** A06 (CWE-434), A01 (CWE-22: brak ścieżek od klienta), A10 (zasoby przy błędzie), ASVS V5.
+
+---
+
+## D12 - Płatności: Stripe Checkout, podpisany webhook, idempotencja, kwota z serwera -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Zwycięzca wywołuje `POST /api/v1/auctions/:id/checkout`. Backend sprawdza, że to zwycięzca i płatność jest
+   `PENDING`, tworzy **Stripe Checkout Session** z kwotą i walutą **z bazy**, `metadata.paymentId`,
+   `payment_method_types: ['card']` (bez metod opóźnionych, ENG-7) i adresami powrotu z `APP_ORIGIN`. Zwraca URL;
+   frontend przekierowuje tylko, jeśli host to `checkout.stripe.com`.
+   - Próby checkoutu są w tabeli `payment_checkout_sessions` (ENG-8). W transakcji z blokadą płatności backend zwraca
+     URL istniejącej otwartej sesji (CEO-12) albo zapisuje nową próbę z wyliczonym `expires_at`; wywołanie Stripe
+     odbywa się **poza transakcją**, z kluczem idempotencji `checkout-<id próby>` i parametrami z zapisanej próby;
+     potem `UPDATE … SET stripe_session_id … WHERE id = $1 AND stripe_session_id IS NULL`. Awaria transportu
+     (timeout, 5xx Stripe) → 503 `PAYMENT_PROVIDER_UNAVAILABLE`; ponowienie używa tej samej próby i klucza (DX-10).
+   - Sesja ma `expires_at = now() + 30 min` (minimum Stripe). Nowa sesja nie powstaje, gdy do `due_at` zostało mniej
+     niż 30 min: 409 `PAYMENT_WINDOW_CLOSING` (ENG-6).
+2. Aplikacja nigdy nie widzi danych karty (formularz na stronie Stripe, PCI DSS po stronie Stripe).
+3. Strona powrotu „success” niczego nie zmienia: pokazuje „payment processing” i odpytuje status.
+4. **Status zmienia wyłącznie webhook** `checkout.session.completed`: surowe ciało żądania +
+   `stripe.webhooks.constructEvent` z `STRIPE_WEBHOOK_SECRET` (podpis HMAC + tolerancja czasu 5 min).
+   Zły podpis = 400 + zdarzenie `HIGH` (agregowane per IP na minutę, D15). Płatność przechodzi w `PAID` tylko przy
+   `payment_status = 'paid'`; inaczej zdarzenie `WARN` bez zmiany stanu (ENG-7). Webhook akceptuje `completed` dla
+   każdej sesji tej płatności, dopóki płatność jest `PENDING`; `checkout.session.expired` zmienia tylko wiersz tej
+   sesji (ENG-8).
+5. Idempotencja: tabela `stripe_events` z unikalnym `event.id`; zdarzenie przetworzone drugi raz jest pomijane.
+6. Kontrola krzyżowa: `amount_total`, `currency` i `metadata.paymentId` muszą zgadzać się z rekordem płatności;
+   rozjazd = odrzucenie + zdarzenie `HIGH`.
+7. Wersja API Stripe przypięta w kodzie klienta; timeout wywołań 10 s.
+8. Wygaszenie nieopłaconej płatności i blokada aukcji przez admina najpierw wołają `checkout.sessions.expire` dla
+   otwartych sesji; gdy Stripe zwraca sesję `complete`, płatność zostaje `PENDING` i kończy ją webhook. Webhook
+   `completed` dla płatności `EXPIRED` albo aukcji `BLOCKED`: stan bez zmian, zdarzenie `PAID_AFTER_EXPIRY` (`HIGH`,
+   `paymentId`, `auctionId`), zwrot wykonywany ręcznie w panelu Stripe (`13-dlug-bezpieczenstwa.md`) (ENG-6, CEO-12).
+9. Przekazanie gołębia po płatności i wypłata dla hodowcy (Stripe Connect) są poza zakresem (DES-8, CEO-15).
+
+**Odrzucone.** Payment Intents z własnym formularzem (więcej kodu frontu, Stripe Elements w CSP); zmiana statusu na
+podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty z klienta.
+
+**OWASP.** A08 (CWE-345 integralność danych z zewnątrz), A06, A04 (CWE-347), API10:2023.
+
+---
+
+## D13 - Role: BUYER, BREEDER, ADMIN; admin nie handluje; rolę ADMIN nadaje tylko CLI -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Gość = brak sesji. Każdy zarejestrowany użytkownik zaczyna jako `BUYER`.
+2. `BREEDER` = uprawnienia `BUYER` + własne aukcje. Nadawane wyłącznie przez zatwierdzenie wniosku hodowcy przez
+   administratora (D27).
+3. `ADMIN` nie licytuje i nie wystawia (rozdział obowiązków: moderator nie jest stroną transakcji).
+4. **Rolę `ADMIN` nadaje wyłącznie komenda CLI** uruchamiana na serwerze (`create-admin`). API nie ma endpointu,
+   który nadaje rolę `ADMIN`; administrator nie może zmienić własnej roli ani statusu. Przejęta sesja admina nie
+   wytworzy kolejnego admina.
+5. Brak kont domyślnych. Konto admina powstaje z hasłem podanym przy uruchomieniu CLI (TTY bez echa albo
+   `--password-stdin`; opcji `--password` w argumentach nie ma, DX-7). CLI `seed-dev` działa tylko przy `NODE_ENV`
+   z listy {`development`, `test`}, nie tworzy administratora (wymaga istniejącego z `create-admin`), rolę `BREEDER`
+   nadaje wyłącznie przez wstawiony wniosek `APPROVED` z `decided_by` = istniejący admin, a hasło kont demo bierze
+   z `SEED_DEMO_PASSWORD` generowanego lokalnie (CEO-2, D32).
+6. Odzyskanie konta admina (utracony TOTP, przejęte konto) to udokumentowane polecenia SQL superusera na serwerze
+   (`11-scenariusz-wdrozenia.md`), bez dodatkowego CLI (ENG-30).
+
+**OWASP.** A01 (CWE-269, CWE-285), A07 (CWE-798 brak domyślnych poświadczeń), API5:2023.
+
+---
+
+## D14 - Deny by default: globalne guardy i jawne `@Public()` -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Kolejność globalnych guardów: `IpThrottlerGuard` (globalny limit per IP) → `OriginGuard` (D4) →
+`JwtAuthGuard` → `RolesGuard` → `UserThrottlerGuard` (klucz = `user.id`, tylko na trasach ofert, uploadu i zgłoszeń).
+Limity per użytkownik z D30 egzekwuje wyłącznie drugi throttler, bo dopiero po `JwtAuthGuard` znamy użytkownika
+(ENG-9). Trasy admina mają dodatkowo `MfaGuard` (D3 p.6).
+`JwtAuthGuard` przepuszcza tylko endpointy oznaczone `@Public()`. `RolesGuard` wymaga `@Roles(...)` na każdym
+endpoincie chronionym; brak dekoratora na chronionym endpoincie = 403 (nie „dowolna rola”).
+Sprawdzanie **właściciela zasobu** robi serwis: zapytanie zawsze filtruje po `id` **i** właścicielu
+(`where: { id, sellerId: user.id }`); brak rekordu = 404 (nie 403, żeby nie potwierdzać istnienia cudzego zasobu).
+Test e2e przechodzi po liście wszystkich tras i sprawdza, że każda bez `@Public()` zwraca 401 bez sesji.
+
+**OWASP.** A01 (CWE-862, CWE-639), API1:2023, API5:2023.
+
+---
+
+## D15 - Dziennik zdarzeń bezpieczeństwa w bazie, append-only, alert e-mail -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Tabela `security_events`: typ, poziom (`INFO`/`WARN`/`HIGH`), użytkownik, IP, user-agent (obcięty), `requestId`,
+   szczegóły JSON bez sekretów.
+2. **Append-only wobec roli aplikacji**: `golabex_app` ma tylko `INSERT` i `SELECT` na tej tabeli, a trigger
+   odrzuca `UPDATE`/`DELETE`. Uczciwie: właściciel schematu i superużytkownik mogą trigger wyłączyć albo zrobić
+   `TRUNCATE`, więc gwarancja dotyczy przejętej aplikacji, nie przejętego serwera bazy; ograniczenie w `13` (CEO-13).
+3. Logowane m.in.: logowanie udane/nieudane, blokada konta, reset hasła, MFA włączone/wyłączone/nieudane,
+   reuse refresh tokenu, odmowa dostępu, błąd Origin, odrzucona oferta z powodu reguł, podejrzana oferta (D8, shill
+   bidding), zły podpis webhooka, rozjazd kwoty płatności, każda akcja admina, wstrzymany e-mail.
+   `ACCESS_DENIED` zapisywane dla 403 i dla JWT ze złym podpisem, nie dla brakującego ani wygasłego tokenu (to zwykły
+   ruch). Zdarzenia bez uwierzytelnienia o dużym wolumenie (`ORIGIN_REJECTED`, `LOGIN_FAILED` dla nieistniejącego
+   konta, `WEBHOOK_SIGNATURE_INVALID`) są agregowane: jeden wiersz na typ i IP na minutę z licznikiem w `details`
+   (ENG-13). Zapisy ścieżki odrzucenia są commitowane osobno, przed zwróceniem błędu (ENG-4).
+4. Logi aplikacyjne: `nestjs-pino`, JSON, redakcja `cookie`, `authorization`, `stripe-signature`, pól `password`,
+   `token`, `code`, `secret` oraz nagłówka odpowiedzi `set-cookie` (ENG-20). Wartości od użytkownika w logach są
+   polami JSON, nie sklejanym tekstem (log injection, CWE-117).
+5. **Alerting**: zdarzenie `HIGH` wysyła e-mail na `SECURITY_ALERT_EMAIL` (najwyżej jeden na typ na 10 min).
+   Panel admina pokazuje zdarzenia z filtrem.
+6. Retencja: 90 dni zdarzeń, 30 dni sesji po wygaśnięciu, usunięcie kont `PENDING_VERIFICATION` starszych niż 7 dni.
+   To skrypt konserwacyjny uruchamiany ręcznie rolą superusera według `11-scenariusz-wdrozenia.md`, nie zadanie
+   aplikacji: trigger blokuje `DELETE` także właścicielowi, a aplikacja nie powinna móc kasować dziennika (CEO-13,
+   ENG-11).
+
+**OWASP.** A09 (CWE-778, CWE-117, CWE-532, CWE-223), ASVS V16.
+
+---
+
+## D16 - Najmniejsze uprawnienia w bazie: rola migratora i rola aplikacji -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Skrypt inicjujący Postgresa tworzy:
+- `golabex_migrator`: właściciel schematu, używany wyłącznie przez jednorazowy kontener `migrate`
+  (`prisma migrate deploy`),
+- `golabex_app`: `SELECT/INSERT/UPDATE/DELETE` na tabelach aplikacji, `INSERT/SELECT` na `security_events`, `bids`,
+  `auction_revisions`, `stripe_events` (rekordy niezmienne), żadnych uprawnień do `_prisma_migrations`, bez DDL,
+  bez `TRUNCATE`, bez dostępu do innych baz (ENG-27).
+Backend łączy się jako `golabex_app`. Superużytkownik `postgres` istnieje tylko do inicjalizacji. Skrypt ról tworzy też
+bazy `golabex_test` (e2e, `CONNECT` dla `golabex_app`) i `golabex_shadow` (shadow database `prisma migrate dev`);
+migrator nie dostaje `CREATEDB` (DX-5). Rozszerzenia `citext` i `pg_trgm` tworzy pierwsza migracja (ENG-33).
+Postgres jest w sieci Dockera `data` (`internal: true`) bez publikacji portu. Lokalny dostęp z hosta tylko przez
+gitignorowany `docker-compose.override.yml` (kopia `docker-compose.override.example.yml`), który dołącza Postgresa
+do osobnej sieci `devdb` i publikuje `127.0.0.1:5432`; sieć `data` zostaje wewnętrzna (ENG-39).
+
+**OWASP.** A02, A05 (SQLi ma mniejszy zasięg), A09 (integralność dziennika).
+
+---
+
+## D17 - Walidacja wejścia DTO i jawne mapowanie wyjścia -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Globalny `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true,
+forbidUnknownValues: true })`. Każde pole ma typ, długość/zakres i format (`@IsUUID`, `@IsEmail`, `@Length`,
+`@IsInt`, `@Min/@Max`, `@IsEnum`, `@Matches` dla numeru obrączki). Pole spoza DTO = 400 (ochrona przed mass
+assignment: `role`, `status`, `sellerId` nie dadzą się „dorzucić”). Limity ciała: JSON 100 KB.
+Odpowiedzi budują funkcje mapujące (`toAuctionResponse`) z jawną listą pól; nigdy `return prismaEntity`
+(hash hasła, sekret MFA i e-maile innych użytkowników nie mają drogi do odpowiedzi).
+
+**Odrzucone.** Zod (drugi mechanizm walidacji obok natywnego dla Nest); `ClassSerializerInterceptor` z `@Exclude`
+(czarna lista pól: nowe pole w modelu domyślnie wycieka; mapowanie to biała lista).
+
+**OWASP.** A05 (CWE-20), A08 (CWE-915 mass assignment), API3:2023.
+
+---
+
+## D18 - Treści użytkownika jako zwykły tekst, escaping Reacta, CSP z nonce -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Opisy aukcji, nazwy, uzasadnienia zgłoszeń to zwykły tekst. React escapuje je przy renderowaniu.
+`dangerouslySetInnerHTML` zakazany (reguła lint). Nie ma markdownu ani HTML w treściach, więc nie potrzebujemy
+biblioteki sanitizującej. Druga warstwa: CSP z nonce generowanym per żądanie w `proxy.ts` Next.js:
+`default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…'; img-src 'self' blob: data:
+<host Supabase>; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'`.
+API odpowiada z `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (helmet); `/api/docs` (tylko poza
+produkcją) dostaje własne CSP dla Swagger UI.
+Fonty przez `next/font` (pliki serwowane z własnej domeny, bez CDN).
+
+**Uzupełnienie (przegląd 2026-12-23, CEO-14, ENG-21, DX-14).**
+1. CSP z nonce wymusza renderowanie dynamiczne: `export const dynamic = 'force-dynamic'` (albo `connection()`),
+   bez `next/headers` (D2). Statyczny HTML nie może nieść nonce'a.
+2. `style-src` z nonce, a reguła lint zakazuje propsa `style` w TSX (style inline bez nonce'a złamałyby CSP).
+3. Compose zawsze uruchamia produkcyjny build Next (`next build` + `next start`) ze ścisłym CSP; w repo nie ma
+   trybu dev z osłabionym CSP (`'unsafe-eval'`). Logikę `frontend/lib` testujemy jednostkowo na hoście.
+4. Zdjęcia przez zwykły `<img>`, nie `next/image` (D11); kontrola w CI razem z zakazem z D2.
+5. Wynik spike'a E0a (czy Next 16 z nonce działa bez naruszeń w konsoli na każdej trasie) dopisujemy tutaj.
+
+**Odrzucone.** Bogaty edytor/markdown w opisach (wymagałby sanitizacji HTML i nowej zależności); CSP z
+`'unsafe-inline'`.
+
+**OWASP.** A05 (CWE-79), A08 (CWE-829/830 brak skryptów z obcych źródeł), A02 (nagłówki).
+
+---
+
+## D19 - Obsługa błędów i konfiguracji: fail closed, requestId, walidacja `.env` przy starcie -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Konfiguracja czytana przez `@nestjs/config` i walidowana schematem przy starcie: brakujący albo za krótki
+   sekret, zły URL, zły tryb = proces kończy się błędem z nazwą zmiennej (bez jej wartości). Walidacja zbiera
+   wszystkie błędy w jednym przebiegu i wypisuje po jednym wierszu `CONFIG_INVALID <ZMIENNA>: <reguła>. Fix:
+   <wskazówka>`, potem exit 1 (DX-2). `STRIPE_SECRET_KEY` musi zaczynać się od `sk_test_` albo `rk_test_`
+   (CLAUDE.md §1.6), `STRIPE_WEBHOOK_SECRET` od `whsec_`. Klucze zewnętrzne są wymagane od etapu, który wprowadza
+   moduł (Supabase od E4, Stripe od E6, Resend przy `MAIL_TRANSPORT=resend`), a przy `NODE_ENV=production` zawsze;
+   brak wymaganego klucza zatrzymuje start, nie ma trybu „funkcja wyłączona” (ENG-36, CEO-5).
+2. Globalny filtr wyjątków: znane `HttpException` → kod i bezpieczny komunikat; błędy Prismy mapowane
+   (`P2002` → 409 bez nazwy ograniczenia); wszystko inne → 500 `Internal server error`. Każda odpowiedź błędu
+   ma `requestId`; pełny błąd ze stosem tylko w logu serwera.
+3. Format błędu: `{ "error": { "code": "...", "message": "...", "requestId": "...", "fields": [...], "details": {...} } }`.
+   Jeden obiekt `ErrorCode` w `backend/src/common/errors/error-codes.ts` jest źródłem prawdy; `06-rest-api.md` §1 to
+   zamknięta tabela tych kodów (test synchronizacji w obie strony i z mapą `codeToMessage` frontendu). `details` jest
+   typowany per kod (`BID_TOO_LOW: { minNextBid }`, `BID_TOO_HIGH: { maxBid }`, `TOO_MANY_REQUESTS:
+   { retryAfterSeconds }`); każda odpowiedź 429 i 503 ma nagłówek `Retry-After`. Walidacja zawsze 400
+   `VALIDATION_FAILED` z `fields`, API nie używa 422 (DX-9).
+   Koperta zostaje zamiast `application/problem+json` (RFC 9457), bo frontend i 06 są na niej zbudowane, a znaczenie
+   pól się pokrywa: `code` → `type`, `message` → `detail`, `requestId` → `instance`, status HTTP → `status`.
+4. Operacje wieloetapowe (oferta, zamknięcie aukcji, webhook) w transakcji; błąd = rollback całości. Odrzucenie
+   z powodu reguły nie jest wyjątkiem z wnętrza callbacku: transakcja zwraca obiekt wyniku, wyjątek HTTP powstaje po
+   niej, a zapisy ścieżki odrzucenia (licznik prób, `locked_until`, zdarzenia) są commitowane osobno (ENG-4).
+   Błędy blokad: P2028 i 55P03 → 503 `SERVICE_BUSY` z `Retry-After`, 40P01 → jedno ponowienie, potem 503 (ENG-15).
+5. Wywołania zewnętrzne z timeoutem; błąd e-maila nie wycofuje oferty (e-mail wysyłany po commicie), błąd
+   zapisu zdarzenia bezpieczeństwa jest logowany, a operacja chroniona (np. logowanie) kończy się odmową.
+6. `process.on('unhandledRejection')` loguje i kończy proces (Docker go podniesie), zamiast działać
+   w nieznanym stanie. Dlatego praca po commicie (e-maile, broadcast, ocena `SUSPICIOUS_BID`, alert `HIGH`) idzie
+   wyłącznie przez helper `runAfterCommit(fn)`, który zawsze łapie błąd i zapisuje log + zdarzenie `WARN`, a ESLint
+   `@typescript-eslint/no-floating-promises` jest błędem (ENG-22).
+
+**OWASP.** A10 (CWE-209, CWE-636, CWE-755), A02 (verbose errors).
+
+---
+
+## D20 - Wersjonowanie `/api/v1`, Swagger tylko poza produkcją -> PRZYJĘTE (2026-12-23)
+
+Prefiks `/api/v1`. Dokumentacja OpenAPI generowana z dekoratorów (`@nestjs/swagger`) i dostępna pod
+`/api/docs` wyłącznie przy `NODE_ENV !== 'production'`. Jedyna wersja API, brak starych endpointów, brak tras
+debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (D14).
+
+**OWASP.** A02, API9:2023 (inventory).
+
+---
+
+## D21 - Łańcuch dostaw: pnpm, lockfile, opóźnienie świeżych wersji, blokada skryptów instalacyjnych -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. pnpm z `pnpm-lock.yaml` w repo; instalacja w Dockerze i CI wyłącznie `--frozen-lockfile`.
+2. `minimumReleaseAge` w `pnpm-workspace.yaml`: nie instalujemy wersji opublikowanej w ostatnich 3 dniach
+   (robak npm „Shai-Hulud” 2025 publikował złośliwe wersje, wykrywane zwykle w ciągu godzin-dni).
+3. Skrypty instalacyjne zablokowane domyślnie; jawna lista pakietów, które mogą je uruchomić (`argon2`, `sharp`,
+   `prisma`, silniki Prismy).
+4. Obrazy Dockera przypięte po digest; GitHub Actions przypięte po SHA commita; `permissions: contents: read`.
+5. CI: `pnpm audit --audit-level=high`, skan sekretów (gitleaks), SBOM CycloneDX jako artefakt, Dependabot.
+6. Każda zależność w `docs/10-komponenty-i-cve.md` z wersją i wynikiem analizy CVE.
+7. Wersje narzędzi przypięte: `packageManager: "pnpm@<wersja ≥ 10.16>"` z corepack, `engines.node` `>=24 <25`,
+   `.nvmrc` = `24`; CI używa tych samych (DX-6).
+
+**Procedura wyjątku od `minimumReleaseAge` (pilna poprawka CVE, CEO-14d, DX-13).**
+1. Sprawdź advisory (GHSA/OSV) i wersję naprawiającą; upewnij się, że wydał ją właściciel pakietu.
+2. Dopisz pakiet do `minimumReleaseAgeExclude` w `pnpm-workspace.yaml` z dokładną nazwą.
+3. `pnpm install`, przejrzyj diff `pnpm-lock.yaml` (tylko oczekiwany pakiet i jego zależności).
+4. Wpis w `10-komponenty-i-cve.md`: CVE, wersja, data, uzasadnienie wyjątku.
+5. Po 3 dniach usuń wyjątek osobnym commitem.
+
+**OWASP.** A03 (cała kategoria), A08 (CWE-494, CWE-829).
+
+---
+
+## D22 - E-maile przez Resend, wysyłane po commicie, bez outboxa -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Moduł `mail` z jedną funkcją wysyłki (SDK Resend, timeout 10 s, jedno ponowienie). Wywoływany po
+zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią HTTP (ENG-10, ENG-22). Błąd wysyłki
+logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
+Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
+oraz dzienny budżet całkowity z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`),
+żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14).
+Treść e-maili: szablony tekstowe + prosty HTML budowany z escapowanych wartości; linki budowane wyłącznie
+z `APP_ORIGIN` (nigdy z nagłówka `Host`, CWE-640 / host header injection w resecie hasła).
+Rejestracja istniejącego e-maila wysyła e-mail „ktoś próbował założyć konto”, odpowiedź API identyczna (D30).
+
+**Ograniczenie.** Bez tabeli outbox e-mail utracony przy awarii Resend nie zostanie wysłany ponownie
+(`13-dlug-bezpieczenstwa.md`). W trybie testowym Resend bez zweryfikowanej domeny dostarcza tylko na adres
+właściciela konta Resend.
+
+**Uzupełnienie: transport lokalny Mailpit (przegląd 2026-12-23, CEO-1).** Przez to ograniczenie zespół i prowadzący
+nie zobaczyliby lokalnie własnych e-maili. Konfiguracja `MAIL_TRANSPORT` jest wymagana, bez wartości domyślnej:
+`resend` albo `mailpit`. `mailpit` jest dozwolony tylko przy `NODE_ENV` z listy {`development`, `test`}; każda inna
+wartość (także brak i literówka) kończy start błędem. Przy `mailpit` backend wysyła `POST http://mailpit:8025/api/v1/send`
+zwykłym `fetch`, bez nowej zależności npm, z tym samym kontraktem (timeout, ponowienie, `EMAIL_FAILED`). UI i API
+Mailpit nie mają uwierzytelnienia i pokazują tokeny, więc Mailpit istnieje tylko w lokalnym `docker-compose.yml`
+(UI na `127.0.0.1:8025`, osobna sieć `mail` tylko z backendem); `docker-compose.prod.yml` go nie zawiera.
+
+**OWASP.** A10, API10:2023, A07 (CWE-640).
+
+---
+
+## D23 - Konwencje: kod po angielsku, zero komentarzy, dokumentacja po polsku -> PRZYJĘTE (2026-12-23, decyzja użytkownika)
+
+Cały kod po angielsku. Zero komentarzy w kodzie (także nagłówków plików). Uzasadnienia w `docs/`. Diagramy UML
+i dokumentacja po polsku. Kod ma być prosty, bez nadmiarowych warstw i martwych fragmentów.
+
+---
+
+## D24 - Diagramy: Mermaid, a diagram przypadków użycia w PlantUML -> PRZYJĘTE (2026-12-23)
+
+Mermaid renderuje się na GitHubie i w podglądzie VS Code, więc architektura, ERD i sekwencje są w Mermaid
+w dokumentach. Diagram przypadków użycia UML wymaga notacji UML (aktorzy, granica systemu, `include/extend`),
+której Mermaid nie ma, więc jest w PlantUML (`docs/diagrams/*.puml`) i renderowany do PNG do raportu
+(`docker run plantuml/plantuml`).
+
+---
+
+## D25 - Utwardzenie kontenerów -> PRZYJĘTE (2026-12-23)
+
+Obrazy wieloetapowe na `node:24-alpine` (po digest), proces jako użytkownik `node` (nie root), `read_only: true`
+z `tmpfs` na katalogi zapisu (`/tmp`, `.next/cache`), `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`,
+limity pamięci, healthchecki. Budżet pamięci backendu uwzględnia Argon2id (19 MiB na hash, najwyżej 2 równoległe
+hashe przez semafor w procesie, kolejka do 50, przepełnienie → 503 `SERVICE_BUSY`, jawne `UV_THREADPOOL_SIZE`;
+ENG-16) i `sharp` (jeden obraz naraz, ENG-17).
+Sieci (ENG-33):
+- `edge`: caddy, frontend, backend; frontend nie ma dostępu wychodzącego poza tę sieć,
+- `data` (`internal: true`): backend, postgres, migrate,
+- `mail` (tylko lokalnie): backend i mailpit; z kontenera mailpit backend jest nieosiągalny po innych portach,
+- `devdb` (tylko z override, ENG-39): postgres i port hosta.
+Wolumen Postgresa 18 montowany pod `/var/lib/postgresql` (nowy `PGDATA` obrazu: `/var/lib/postgresql/18/docker`).
+Kolejność startu: `migrate` czeka na `postgres: service_healthy`, backend na `postgres: service_healthy`
+i `migrate: service_completed_successfully` (DX-4).
+Publikowane lokalnie wyłącznie na `127.0.0.1`: port Caddy, UI Mailpit `8025` (D22) i opcjonalnie Postgres `5432` przez
+gitignorowany override (D16). Produkcja (`docker-compose.prod.yml`) publikuje tylko Caddy.
+
+**OWASP.** A02, A06 (segmentacja warstw).
+
+---
+
+## D26 - UUID jako identyfikatory publiczne -> PRZYJĘTE (2026-12-23)
+
+Wszystkie klucze główne to UUID generowane w bazie. Nie zastępuje to kontroli dostępu (D14), ale utrudnia
+enumerację zasobów i nie zdradza wolumenu (liczby użytkowników, aukcji).
+
+**OWASP.** A01 (obrona w głąb przy CWE-639).
+
+---
+
+## D27 - Hodowca przez wniosek i weryfikację administratora -> PRZYJĘTE (2026-12-23)
+
+`BUYER` składa wniosek: nazwa hodowli, numer członkowski związku hodowców, region, krótki opis. Administrator
+zatwierdza (rola → `BREEDER`, sesje użytkownika odświeżają rolę natychmiast dzięki D3 p. 3) albo odrzuca
+z uzasadnieniem. Jeden otwarty wniosek na użytkownika. Numer obrączki gołębia jest unikalny w systemie, a zmiany
+ogłoszenia trafiają do historii (`auction_revisions`).
+
+**OWASP.** A01 (eskalacja uprawnień tylko przez kontrolowany proces), A06.
+
+---
+
+## D28 - Zamykanie aukcji: harmonogram + twardy warunek czasu przy ofercie; 72 h na płatność -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.** Zadanie `@nestjs/schedule` co 15 s zamyka aukcje z `ends_at <= clock_timestamp()`:
+1. kandydaci wybierani `FOR UPDATE SKIP LOCKED` (aukcja z trwającą ofertą nie blokuje przebiegu),
+2. każda aukcja w osobnej transakcji: `UPDATE … WHERE id = $1 AND status = 'ACTIVE' AND ends_at <= clock_timestamp()`
+   z kontrolą liczby wierszy; oferta przedłużająca zatwierdzona między wyborem a zamknięciem zostawia aukcję
+   `ACTIVE` (ENG-2),
+3. ustawia `AWAITING_PAYMENT` + zwycięzcę + rekord płatności (termin 72 h) albo `ENDED_NO_BIDS`,
+4. flaga reentrancji w procesie: przebieg dłuższy niż 15 s nie nakłada się na następny (pominięcie z logiem).
+Niezależnie od opóźnienia harmonogramu oferta po `ends_at` jest odrzucana w transakcji oferty (D9). Nieopłacona
+w terminie płatność → najpierw `checkout.sessions.expire` (D12 p.8), potem `EXPIRED`, aukcja `UNPAID`, zdarzenie
+`WARN` widoczne dla admina. Zamknięcie jest idempotentne. Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED` (stan
+końcowy). Log i zdarzenie błędu zawierają `auctionId` i `paymentId`.
+
+**OWASP.** A06, A10.
+
+---
+
+## D29 - Status konta i sprawdzanie użytkownika przy każdym żądaniu -> PRZYJĘTE (2026-12-23)
+
+Konto ma status `PENDING_VERIFICATION`, `ACTIVE` albo `BLOCKED`. Zablokowanie przez admina unieważnia wszystkie
+sesje i działa natychmiast (D3 p. 3). Zablokowany nie zaloguje się (ten sam ogólny komunikat co przy złym haśle).
+Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzenie dopiero po poprawnym haśle.
+
+**Uzupełnienie (przegląd 2026-12-23).**
+1. `forgot-password` działa także dla konta `PENDING_VERIFICATION`; udany reset ustawia `ACTIVE`,
+   `email_verified_at` i nowe hasło oraz unieważnia sesje. Zajęcie cudzego adresu niepotwierdzoną rejestracją jest
+   więc odwracalne przez właściciela adresu; takie konta starsze niż 7 dni usuwa skrypt retencji (ENG-11, D15 p.6).
+2. Zablokowanie użytkownika: jego płatności `PENDING` → `EXPIRED` (z `sessions.expire`), jego aktywne aukcje →
+   `BLOCKED`; aukcje, w których prowadzi, kończą się normalnie i bez płatności przechodzą w `UNPAID` po terminie
+   (ENG-31). Endpointy: `POST /admin/users/:id/block` i `/unblock` (DX-12).
+
+**OWASP.** A01, A07.
+
+---
+
+## D30 - Odporność na enumerację kont i limity prób -> PRZYJĘTE (2026-12-23)
+
+**Decyzja.**
+1. Rejestracja, „zapomniałem hasła”, ponowne wysłanie weryfikacji: zawsze ta sama odpowiedź `202` niezależnie od
+   istnienia konta; różnica idzie wyłącznie e-mailem do właściciela adresu.
+2. Logowanie: zawsze `Invalid email or password` (zły e-mail, złe hasło, zablokowane konto); czas stały (D5 p. 3).
+3. Limity (`@nestjs/throttler`, pamięć procesu, IP brane z `X-Forwarded-For` ustawianego **tylko** przez Caddy,
+   `trust proxy` = 1 hop): globalnie 100 żądań/min/IP; `/auth/login`, `/auth/mfa/verify` 5/min/IP;
+   rejestracja i reset 3/min/IP; oferty 10/min/użytkownik; upload 20/h/użytkownik; zgłoszenia 10/dzień. Limity per
+   użytkownik liczy `UserThrottlerGuard` po uwierzytelnieniu (D14), więc dwóch użytkowników za jednym IP ma osobne
+   limity ofert (ENG-9). Testy e2e nie wyłączają throttlera: magazyn limitów resetowany między testami, osobne testy
+   sprawdzają 429 (CEO-14e).
+4. Blokada konta po 5 nieudanych próbach w 15 min na 15 min (licznik w bazie, odporny na zmianę IP), e-mail
+   do właściciela, zdarzenie `WARN`. Blokada czasowa, nie stała (nie robimy z niej narzędzia DoS na cudze konta).
+   Okno liczone od `users.failed_login_window_start`: gdy starsze niż 15 min, licznik startuje od zera; inkrementacja
+   jednym `UPDATE … RETURNING` (ENG-3, ENG-25). Porażki MFA liczą się do tego samego licznika.
+5. Rejestracja na istniejący e-mail też liczy Argon2id hasła, a e-maile nie są wysyłane przed odpowiedzią, więc czas
+   odpowiedzi nie zdradza istnienia konta; pozostała różnica (zapis do bazy) opisana w `09` (ENG-10).
+
+**OWASP.** A07 (CWE-307, CWE-204), API4:2023, API6:2023.
+
+---
+
+## D31 - Szkic aukcji (DRAFT), publikacja i czas trwania zamiast daty końca -> PRZYJĘTE (2026-12-23, przegląd /autoplan)
+
+**Problem.** Aukcja tworzona od razu jako `ACTIVE` trafia do katalogu bez zdjęć (zdjęcia to osobne żądanie
+multipart), a pierwsza oferta blokuje dodawanie zdjęć na zawsze (T37). Bezwzględna data końca podana przy tworzeniu
+staje się nieważna, gdy szkic leży kilka dni, i oznacza czas wybrany przez klienta (CLAUDE.md §1.5).
+
+**Decyzja.** (DES-4, DX-11)
+1. Nowy status `DRAFT`. `POST /auctions` tworzy aukcję `DRAFT` z `duration_hours` (int 1-336), `ends_at` NULL;
+   niewidoczna w katalogu, nielicytowalna, `GET /auctions/:id` → 404 dla wszystkich poza właścicielem (admin widzi
+   ją w `/admin/auctions`).
+2. Zdjęcia można dodawać i usuwać w `DRAFT` oraz w `ACTIVE` przy `bid_count = 0`.
+3. `POST /auctions/:id/publish` (tylko właściciel, tylko z `DRAFT`, Origin, throttling jak edycja) ustawia
+   `ends_at = clock_timestamp() + duration_hours` czasem bazy, status `ACTIVE` i zapisuje rewizję. Publikacja
+   z innego stanu → 409.
+4. Właściciel może anulować `DRAFT` (`CANCELLED`). Oferta na `DRAFT` → 404 jak dla aukcji niewidocznej.
+5. Schemat: `CHECK (status = 'DRAFT' OR ends_at IS NOT NULL)`; częściowy `UNIQUE (pigeon_id)` obejmuje `DRAFT`,
+   `ACTIVE`, `AWAITING_PAYMENT`.
+6. Widoczność rozstrzyga jedna czysta funkcja `canViewAuction(auction, viewer)` (DRAFT tylko właściciel; BLOCKED
+   i CANCELLED właściciel i admin; reszta publicznie), używana przez szczegóły, historię ofert, podpisywanie zdjęć,
+   WS `join`, checkout i katalog (ENG-19).
+
+**Odrzucone.** Tworzenie aukcji razem ze zdjęciami w jednym żądaniu multipart (poluzowałoby D4 dla zwykłej
+operacji); dodawanie zdjęć po pierwszej ofercie (bait and switch, T37); bezwzględny `endsAt` sprawdzany przy
+publikacji (czas wybrany przez klienta, szkic się przeterminowuje).
+
+**OWASP.** A01 (CWE-639: widoczność szkicu), A06 (CWE-841: stan przed publikacją), API3:2023.
+
+---
+
+## D32 - Lokalne środowisko: init-env, seed-dev, osobne bazy testowe -> PRZYJĘTE (2026-12-23, przegląd /autoplan)
+
+**Problem.** Projekt ma uruchamiać każdy członek zespołu i prowadzący. Ręczne generowanie sześciu sekretów, ręczne
+dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego działania (TTHW 30-45 min) i ryzyko,
+że ktoś „na chwilę” wpisze słaby sekret.
+
+**Decyzja.**
+1. `scripts/init-env.mjs` (Node 24, tylko `crypto` i `fs`, bez zależności): gdy `.env` nie istnieje, kopiuje
+   `.env.example`; wypełnia wyłącznie puste, lokalnie generowane sekrety (`POSTGRES_PASSWORD`,
+   `DB_MIGRATOR_PASSWORD`, `DB_APP_PASSWORD`: 24 B base64url; `JWT_ACCESS_SECRET`: 48 B; `MFA_ENCRYPTION_KEY`: 32 B;
+   `SEED_DEMO_PASSWORD`: 20 znaków zgodnych z D5) i deweloperskie wartości bez sekretów; nigdy nie nadpisuje
+   niepustej wartości i nigdy nie wypisuje wartości, tylko nazwy zmiennych, które nadal wymagają człowieka (DX-1).
+   `.env.example` zostaje z pustymi wartościami (CLAUDE.md §1.1).
+2. `seed-dev` (D13 p.5): dane demonstracyjne per etap (E3 konta, E4 aukcje w różnych stanach bez zdjęć, E6
+   płatności), idempotentny per część, każda część w jednej transakcji, opcja `--ending-in <minuty>` (2-60) dla
+   aukcji „kończącej się wkrótce”; zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
+3. Bazy `golabex_test` i `golabex_shadow` (D16); konfiguracja e2e odmawia startu, gdy baza nie jest `golabex_test`
+   (DX-5).
+4. Kody wyjścia CLI: 0 sukces, 1 błąd wykonania, 2 błąd użycia; aliasy `env:init`, `cli:create-admin`,
+   `cli:seed-dev`, `stripe:secret` w głównym `package.json` (DX-7).
+5. Sekret webhooka lokalnie: jednorazowe `stripe listen --print-secret` (alias `pnpm stripe:secret`) przed
+   `docker compose up`; zły podpis daje operatorowi wskazówkę w logu i `details`, bez wartości (DX-3, ENG-42).
+
+**Odrzucone.** Domyślne sekrety w `.env.example` albo w compose (wspólna wartość = brak sekretu, CLAUDE.md §1.4);
+konta demo z hasłem zapisanym w repo; seed tworzący administratora (omijałby D13).
+
+**OWASP.** A02 (CWE-1188 bezpieczne wartości domyślne), A07 (CWE-798), A04 (CWE-330 losowość sekretów).

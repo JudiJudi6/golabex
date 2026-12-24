@@ -1,0 +1,390 @@
+# 09 - Katalog podatności: pułapki i poprawne wzorce
+
+Dla każdej pułapki: jak łatwo ją zrobić w naszym stacku (**Źle**), jak robimy to poprawnie (**Dobrze**), dlaczego,
+jakim testem to pokazujemy i gdzie leży w kodzie. To materiał do raportu (PDF §9: „wybrane rozwiązania
+programistyczne … zilustrować fragmentami kodu … wyjaśnić ich działanie”) i do obrony (PDF §10).
+
+Fragmenty są szkicami wzorca; po implementacji kolumna **Kod** wskazuje plik i wiersze w repo, a prawdziwy
+fragment trafia do `fragmenty-kodu.md`. Status jak w `08-owasp-top10.md`.
+
+Szybki indeks:
+
+| ID | Pułapka | OWASP | Status |
+|---|---|---|---|
+| P01 | JWT w `localStorage` | A07, A05 | PLAN |
+| P02 | JWT bez przypiętego algorytmu, `iss`, `aud` | A04, A07 | PLAN |
+| P03 | rola z tokenu zamiast z bazy | A01 | PLAN |
+| P04 | IDOR: wyszukanie po samym `id` | A01 | PLAN |
+| P05 | endpoint bez guarda (allow by default) | A01 | PLAN |
+| P06 | mass assignment: `data: body` | A08, A01 | PLAN |
+| P07 | zwracanie encji z bazy | A01 | PLAN |
+| P08 | SQL injection przez `$queryRawUnsafe` / `orderBy` od klienta | A05 | PLAN |
+| P09 | XSS przez `dangerouslySetInnerHTML` | A05 | PLAN |
+| P10 | CSP z `unsafe-inline` | A05, A02 | PLAN |
+| P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | PLAN |
+| P12 | CORS `origin: true` + `credentials` | A01, A02 | PLAN |
+| P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | PLAN |
+| P14 | czas z klienta albo z zegara procesu | A06 | PLAN |
+| P15 | kwota płatności z klienta | A06 | PLAN |
+| P16 | webhook bez weryfikacji podpisu | A08 | PLAN |
+| P17 | brak idempotencji webhooka | A08, A10 | PLAN |
+| P18 | status płatności ze strony powrotu | A06 | PLAN |
+| P19 | upload: typ z rozszerzenia / `Content-Type` | A06 | PLAN |
+| P20 | upload: nazwa pliku od klienta | A01 | PLAN |
+| P21 | enumeracja kont w komunikatach | A07 | PLAN |
+| P22 | enumeracja kont przez czas odpowiedzi | A07 | PLAN |
+| P23 | słabe lub jawnie przechowywane tokeny | A04 | PLAN |
+| P24 | link resetu zbudowany z nagłówka `Host` | A07 | PLAN |
+| P25 | sesje żyją po zmianie hasła / blokadzie | A07 | PLAN |
+| P26 | porównanie sekretów operatorem `===` | A04 | PLAN |
+| P27 | stack trace w odpowiedzi | A02, A10 | PLAN |
+| P28 | logowanie sekretów i całych obiektów | A09 | PLAN |
+| P29 | log injection | A09 | PLAN |
+| P30 | `trust proxy: true` i sfałszowany `X-Forwarded-For` | A02, A07 | PLAN |
+| P31 | konto domyślne / seed w produkcji | A07 | PLAN |
+| P32 | wartość awaryjna sekretu | A02, A04 | PLAN |
+| P33 | fail open w `catch` | A10 | PLAN |
+| P34 | open redirect | A01 | PLAN |
+| P35 | Swagger i trasy debugowe w produkcji | A02 | PLAN |
+| P36 | brak limitów rozmiaru, ReDoS, bomba dekompresyjna | A10 | PLAN |
+| P37 | autoryzacja tylko w middleware Next.js | A01, A03 | PLAN |
+| P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
+| P39 | wywołanie zewnętrznego API w transakcji | A10 | PLAN |
+| P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | PLAN |
+
+---
+
+### P01 - JWT w `localStorage`
+**Źle:** `localStorage.setItem('token', res.accessToken)`. Każdy skrypt na stronie (XSS, złośliwa zależność
+frontu) odczyta token i wyśle go atakującemu.
+**Dobrze:** backend ustawia `__Host-gx_access` z `httpOnly: true, secure: true, sameSite: 'strict', path: '/'`;
+frontend w ogóle nie widzi tokenu (D3).
+**Test:** e2e: odpowiedź `/auth/login` nie zawiera tokenu w ciele; nagłówek `Set-Cookie` ma `HttpOnly; Secure; SameSite=Strict`.
+**Kod:** -
+
+### P02 - JWT bez przypiętego algorytmu, `iss`, `aud`
+**Źle:** `jwt.verify(token, secret)` bez opcji; sekret `"secret"`; brak sprawdzenia, do czego token służy
+(token wyzwania MFA działa jako sesja).
+**Dobrze:** `jwtService.verifyAsync(token, { algorithms: ['HS256'], issuer: 'golabex', audience: 'golabex-api' })`;
+token wyzwania MFA ma `audience: 'golabex-mfa'` i nie przejdzie jako sesja; sekret ≥ 32 bajty walidowany przy starcie.
+**Test:** token z `alg: none`, z innym `aud`, przeterminowany, podpisany innym sekretem → 401.
+**Kod:** -
+
+### P03 - Rola z tokenu zamiast z bazy
+**Źle:** `if (payload.role === 'ADMIN')`: po odebraniu roli lub blokadzie konta token działa do wygaśnięcia.
+**Dobrze:** guard pobiera użytkownika i sesję z bazy; `request.user = { id, role, status, sessionId, mfa }` z bazy (D3).
+**Test:** zablokuj użytkownika → jego następne żądanie z ważnym tokenem → 401.
+**Kod:** -
+
+### P04 - IDOR: wyszukanie po samym `id`
+**Źle:**
+```ts
+return this.prisma.auction.update({ where: { id }, data: dto });
+```
+**Dobrze:**
+```ts
+const result = await this.prisma.auction.updateMany({
+  where: { id, sellerId: user.id, bidCount: 0, status: 'ACTIVE' },
+  data: { title: dto.title, description: dto.description },
+});
+if (result.count === 0) throw new NotFoundException();
+```
+Warunek właściciela i reguły biznesowej jest częścią zapytania, więc nie ma okna między sprawdzeniem a zapisem.
+**Test:** hodowca B edytuje aukcję hodowcy A → 404, aukcja bez zmian.
+**Kod:** -
+
+### P05 - Endpoint bez guarda
+**Źle:** guard dodawany ręcznie na kontroler; nowy kontroler bez `@UseGuards` jest publiczny.
+**Dobrze:** guardy globalne (`APP_GUARD`), wyjątek jawny `@Public()`; `RolesGuard` odrzuca chroniony endpoint bez `@Roles` (D14).
+**Test:** test przechodzi po wszystkich trasach z `DiscoveryService` i sprawdza 401 bez sesji dla każdej bez `@Public()`.
+**Kod:** -
+
+### P06 - Mass assignment
+**Źle:** `prisma.user.update({ where: { id }, data: body })`: klient dopisze `role: 'ADMIN'`.
+**Dobrze:** DTO z jawną listą pól + `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`; do Prismy
+trafiają pola wybrane po nazwie.
+**Test:** `PATCH /account/profile` z `{"displayName":"x","role":"ADMIN"}` → 400, rola bez zmian.
+**Kod:** -
+
+### P07 - Zwracanie encji z bazy
+**Źle:** `return this.prisma.user.findUnique(...)`: w odpowiedzi `passwordHash`, `mfaSecretEnc`.
+**Dobrze:** funkcja mapująca z białą listą pól (`toUserResponse`). Nowa kolumna w bazie nie wycieka sama (D17).
+**Test:** snapshot kluczy odpowiedzi `/auth/me`, `/auctions/:id`; brak pól `password*`, `mfa*Secret*`, `email` innych użytkowników.
+**Kod:** -
+
+### P08 - SQL injection
+**Źle:**
+```ts
+prisma.$queryRawUnsafe(`SELECT * FROM auctions WHERE title ILIKE '%${q}%' ORDER BY ${sort}`);
+```
+**Dobrze:** API Prismy (`contains`, `mode: 'insensitive'`) albo `prisma.$queryRaw\`… WHERE title ILIKE ${'%' + q + '%'}\``
+(tagged template = parametry); `sort` jako enum mapowany na stały `orderBy`.
+**Test:** `?q=' OR 1=1 --` zwraca 0 wyników zamiast wszystkich; `?sort=password_hash` → 400; test grep: brak `Unsafe(` w `src/`.
+**Kod:** -
+
+### P09 - XSS przez `dangerouslySetInnerHTML`
+**Źle:** `<div dangerouslySetInnerHTML={{ __html: auction.description }} />` „żeby działały nowe linie”.
+**Dobrze:** `<p className="whitespace-pre-line">{auction.description}</p>`: React escapuje, CSS obsługuje nowe linie.
+**Test:** aukcja z opisem `<img src=x onerror=alert(1)>` wyświetla tekst; lint `react/no-danger` jako błąd.
+**Kod:** -
+
+### P10 - CSP z `unsafe-inline`
+**Źle:** `script-src 'self' 'unsafe-inline'`: każdy wstrzyknięty `<script>` się wykona, CSP nic nie daje.
+**Dobrze:** nonce generowany w `proxy.ts` per żądanie, `script-src 'self' 'nonce-…' 'strict-dynamic'` (D18).
+**Test:** e2e nagłówka CSP na stronie głównej; ręcznie: wstrzyknięty skrypt blokowany (konsola przeglądarki, `/qa`).
+**Kod:** -
+
+### P11 - CSRF
+**Źle:** ciasteczko sesji `SameSite=None` albo bez `SameSite` w starszych przeglądarkach + brak sprawdzenia Origin.
+**Dobrze:** `SameSite=Strict` + `OriginGuard` + tylko JSON (D4).
+**Test:** `POST /auctions/:id/bids` z `Origin: https://evil.example` → 403 `ORIGIN_REJECTED` + zdarzenie w dzienniku; bez `Origin` → 403.
+**Kod:** -
+
+### P12 - CORS `origin: true` + `credentials`
+**Źle:** `app.enableCors({ origin: true, credentials: true })`: każda strona może czytać odpowiedzi z sesją ofiary.
+**Dobrze:** CORS wyłączony, jeden origin przez Caddy (D2).
+**Test:** żądanie z `Origin: https://evil.example` nie dostaje `Access-Control-Allow-Origin`.
+**Kod:** -
+
+### P13 - Wyścig ofert
+**Źle:**
+```ts
+const auction = await prisma.auction.findUnique({ where: { id } });
+if (amount < auction.currentPrice + step) throw ...;
+await prisma.bid.create(...); await prisma.auction.update(...);
+```
+Dwie oferty czytają tę samą cenę i obie przechodzą.
+**Dobrze:** `prisma.$transaction(async (tx) => { await tx.$queryRaw\`SELECT … FROM auctions WHERE id = ${id} FOR UPDATE\`; … })` (D9).
+**Test:** 20 równoległych ofert od różnych użytkowników → `current_price` = maks. przyjęta, każda przyjęta ≥ poprzednia + krok.
+**Kod:** -
+
+### P14 - Czas z klienta albo z zegara procesu
+**Źle:** `if (new Date(dto.clientTime) < auction.endsAt)` albo `Date.now()` w procesie z dryfującym zegarem.
+**Dobrze:** porównanie z `now()` bazy wewnątrz transakcji; `endsAt` przy tworzeniu walidowany względem czasu serwera (D9).
+**Test:** oferta 1 s po `ends_at` (ustawionym w teście w bazie) → 409 `AUCTION_ENDED`, nawet zanim harmonogram zamknie aukcję.
+**Kod:** -
+
+### P15 - Kwota płatności z klienta
+**Źle:** `stripe.checkout.sessions.create({ line_items: [{ price_data: { unit_amount: body.amount } }] })`.
+**Dobrze:** kwota z `payments.amount`; klient wysyła tylko id aukcji (D12).
+**Test:** DTO checkout nie ma pola kwoty; dodatkowe pole → 400.
+**Kod:** -
+
+### P16 - Webhook bez weryfikacji podpisu
+**Źle:** `@Post('webhook') handle(@Body() event)`: każdy wyśle `checkout.session.completed`. Częsty błąd pośredni:
+podpis nie przechodzi, bo body zostało sparsowane przez JSON parser, więc ktoś „tymczasowo” wyłącza weryfikację.
+**Dobrze:** `NestFactory.create(AppModule, { rawBody: true })`, `stripe.webhooks.constructEvent(req.rawBody, signature, secret)`;
+błąd → 400 + zdarzenie `HIGH` (D12).
+**Test:** zdarzenie bez podpisu, ze złym podpisem, z podpisem sprzed 10 min → 400, płatność bez zmian; poprawne (`stripe.webhooks.generateTestHeaderString`) → 200.
+**Kod:** -
+
+### P17 - Brak idempotencji webhooka
+**Źle:** to samo zdarzenie dostarczone dwa razy (Stripe ponawia) → podwójne przetworzenie, dwa e-maile, wyścig statusów.
+**Dobrze:** `INSERT INTO stripe_events (id)` w tej samej transakcji co zmiana płatności; konflikt klucza = pominięcie (D12).
+**Test:** to samo zdarzenie dwa razy → jedna zmiana stanu, drugie wywołanie 200 bez efektu.
+**Kod:** -
+
+### P18 - Status płatności ze strony powrotu
+**Źle:** strona `/payment/success?auctionId=…` woła `PATCH /payments/:id { status: 'PAID' }`.
+**Dobrze:** strona powrotu tylko odpytuje status; zmienia go wyłącznie webhook (D12).
+**Test:** brak endpointu zmieniającego status płatności poza webhookiem (inwentarz tras).
+**Kod:** -
+
+### P19 - Upload: typ z rozszerzenia / `Content-Type`
+**Źle:** `if (file.mimetype === 'image/jpeg')`: nagłówek ustawia klient; `evil.html` z `Content-Type: image/jpeg`.
+**Dobrze:** sygnatura bajtów (`FF D8 FF`, `89 50 4E 47`, `RIFF….WEBP`) + dekodowanie i przekodowanie przez `sharp`;
+co się nie zdekoduje jako obraz, odpada (D11).
+**Test:** HTML z `Content-Type: image/jpeg` → 415; SVG → 415; JPEG z EXIF GPS → zapisany WebP bez metadanych; obraz 20 000 × 20 000 px → 413/415.
+**Kod:** -
+
+### P20 - Upload: nazwa pliku od klienta
+**Źle:** `storage.upload(\`${auctionId}/${file.originalname}\`)`: `../../`, nadpisanie cudzych plików, XSS w nazwie.
+**Dobrze:** klucz `${auctionId}/${randomUUID()}.webp` generowany przez serwer (D11).
+**Test:** plik o nazwie `../../x.webp` zapisany pod kluczem UUID.
+**Kod:** -
+
+### P21 - Enumeracja kont w komunikatach
+**Źle:** „Email already registered”, „No account with this email”, „Wrong password”.
+**Dobrze:** rejestracja i reset zawsze `202` z tym samym tekstem; logowanie zawsze `Invalid email or password` (D30).
+**Test:** odpowiedzi dla istniejącego i nieistniejącego e-maila są identyczne (status, ciało).
+**Kod:** -
+
+### P22 - Enumeracja kont przez czas odpowiedzi
+**Źle:** gdy użytkownika nie ma, odpowiedź wraca od razu; gdy jest, po ~50 ms liczenia Argon2id.
+**Dobrze:** gdy użytkownika nie ma, `argon2.verify(DUMMY_HASH, password)` i dopiero odpowiedź (D5).
+**Test:** pomiar median czasu 20 prób dla obu przypadków, różnica w granicach szumu (zapis wyniku w `12-weryfikacja.md`).
+**Kod:** -
+
+### P23 - Słabe lub jawnie przechowywane tokeny
+**Źle:** `Math.random().toString(36)` jako token resetu; token zapisany w bazie jawnie (wyciek bazy = przejęcie kont).
+**Dobrze:** `randomBytes(32).toString('base64url')` do e-maila, w bazie `sha256(token)`; wyszukanie po hashu (D3).
+**Test:** kolumna zawiera 32-bajtowy hash, nie token; token użyty drugi raz → 400; po 30 min → 400.
+**Kod:** -
+
+### P24 - Link resetu z nagłówka `Host`
+**Źle:** `` `https://${req.headers.host}/reset?token=…` ``: atakujący wysyła reset ofiary z `Host: evil.example`
+i dostaje token, gdy ofiara kliknie.
+**Dobrze:** link z `APP_ORIGIN` z konfiguracji (D22).
+**Test:** `POST /auth/forgot-password` z `Host: evil.example` → e-mail (mock) zawiera `APP_ORIGIN`.
+**Kod:** -
+
+### P25 - Sesje żyją po zmianie hasła / blokadzie
+**Źle:** zmiana hasła nic nie robi z istniejącymi refresh tokenami: złodziej sesji zostaje w środku.
+**Dobrze:** `UPDATE sessions SET revoked_at = now() WHERE user_id = … AND revoked_at IS NULL` przy zmianie/resecie
+hasła i blokadzie (D3, D29).
+**Test:** dwie sesje, zmiana hasła w jednej → druga dostaje 401 przy następnym żądaniu i przy refresh.
+**Kod:** -
+
+### P26 - Porównanie sekretów operatorem `===`
+**Źle:** `if (code === expected)`: czas porównania zależy od liczby zgodnych znaków.
+**Dobrze:** `crypto.timingSafeEqual` na buforach równej długości (kody zapasowe porównujemy przez hash, więc
+wyszukanie i tak idzie po hashu).
+**Kod:** -
+
+### P27 - Stack trace w odpowiedzi
+**Źle:** domyślny handler w trybie dev zwraca `stack`, nazwę tabeli, treść błędu Prismy (`Unique constraint failed on the fields: (email)`).
+**Dobrze:** globalny filtr: znane wyjątki → kod i bezpieczny komunikat, reszta → 500 + `requestId`; szczegóły tylko w logu (D19).
+**Test:** wymuszony błąd w serwisie → odpowiedź bez `stack`, `prisma`, nazw tabel.
+**Kod:** -
+
+### P28 - Logowanie sekretów i całych obiektów
+**Źle:** `logger.info({ body: req.body })` przy logowaniu (hasło w logach), `logger.debug(config)`.
+**Dobrze:** pino z `redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["stripe-signature"]', '*.password', '*.newPassword', '*.currentPassword', '*.token', '*.code', '*.secret']`, logujemy wybrane pola (D15).
+**Test:** logowanie z hasłem `CanaryPassw0rd!` → przechwycone logi nie zawierają tego ciągu.
+**Kod:** -
+
+### P29 - Log injection
+**Źle:** `logger.warn('Failed login for ' + email)`: e-mail z `\n` dopisuje fałszywe linie do logu tekstowego.
+**Dobrze:** logi JSON, wartość jako pole: `logger.warn({ email }, 'login_failed')` (D15).
+**Kod:** -
+
+### P30 - `trust proxy: true` i sfałszowany `X-Forwarded-For`
+**Źle:** `app.set('trust proxy', true)`: klient ustawia `X-Forwarded-For: 1.2.3.4`, każde żądanie ma „nowe IP”,
+throttling i blokada po IP nie działają.
+**Dobrze:** `trust proxy` = `1` (ufamy dokładnie jednemu hopowi: Caddy); Caddy nadpisuje nagłówek (D30).
+**Test:** 6 prób logowania z różnymi `X-Forwarded-For` → szósta 429.
+**Kod:** -
+
+### P31 - Konto domyślne / seed w produkcji
+**Źle:** migracja tworzy `admin@golabex.local` / `admin123`.
+**Dobrze:** admin tylko z CLI z hasłem podanym przy uruchomieniu; `seed-dev` kończy się błędem przy `NODE_ENV=production` (D13).
+**Kod:** -
+
+### P32 - Wartość awaryjna sekretu
+**Źle:** `secret: process.env.JWT_SECRET ?? 'dev-secret'`: brak zmiennej w produkcji = znany sekret.
+**Dobrze:** schemat walidacji konfiguracji; brak lub < 32 bajtów → proces nie startuje (D19).
+**Test:** start z pustym `JWT_ACCESS_SECRET` → błąd z nazwą zmiennej.
+**Kod:** -
+
+### P33 - Fail open w `catch`
+**Źle:**
+```ts
+try { await this.verifyMfa(user, code); } catch { return true; }
+```
+**Dobrze:** każdy błąd weryfikacji = odmowa; wyjątek przechodzi do filtra globalnego (D19).
+**Kod:** -
+
+### P34 - Open redirect
+**Źle:** `router.push(searchParams.get('next'))` po logowaniu; `window.location = data.url` bez sprawdzenia.
+**Dobrze:** `next` tylko ścieżka względna zaczynająca się od `/` i nie od `//`; URL checkout tylko z hostem `checkout.stripe.com` (D12).
+**Kod:** -
+
+### P35 - Swagger i trasy debugowe w produkcji
+**Źle:** `SwaggerModule.setup('api/docs', …)` bez warunku: pełna mapa API dla atakującego.
+**Dobrze:** tylko przy `NODE_ENV !== 'production'` (D20).
+**Test:** start z `NODE_ENV=production` → `/api/docs` 404.
+**Kod:** -
+
+### P36 - Brak limitów rozmiaru, ReDoS, bomba dekompresyjna
+**Źle:** domyślne limity, regex z zagnieżdżonymi kwantyfikatorami na danych od klienta, `sharp()` bez `limitInputPixels`.
+**Dobrze:** JSON 100 KB, Multer `limits`, `@Length` przed `@Matches`, proste regexy z kotwicami, `sharp(buf, { limitInputPixels: 40_000_000 })`.
+**Test:** ciało 200 KB → 413; plik 6 MB → 413.
+**Kod:** -
+
+### P37 - Autoryzacja tylko w middleware Next.js
+**Źle:** ochrona `/admin` wyłącznie przez `middleware.ts`/`proxy.ts` Next.js. CVE-2025-29927: nagłówek
+`x-middleware-subrequest` pozwalał całkowicie ominąć middleware w podatnych wersjach.
+**Dobrze:** frontend tylko ukrywa ekrany; każda decyzja w backendzie (D2, D14). `proxy.ts` służy wyłącznie do CSP.
+**Kod:** -
+
+### P38 - Sekret w zmiennej `NEXT_PUBLIC_*`
+**Źle:** `NEXT_PUBLIC_STRIPE_SECRET_KEY`: wszystko z prefiksem `NEXT_PUBLIC_` trafia do bundla w przeglądarce.
+**Dobrze:** frontend nie ma żadnych sekretów; jedyna zmienna frontu to publiczny origin (D2).
+**Test:** skan buildu frontu (`.next/static`) na wzorce kluczy (`sk_test_`, `re_`, `eyJ`).
+**Kod:** -
+
+### P39 - Wywołanie zewnętrznego API w transakcji
+**Źle:** `await tx.bid.create(...); await resend.emails.send(...);` w transakcji: wolny Resend trzyma blokadę wiersza aukcji
+(wszystkie oferty czekają), a jego błąd wycofuje poprawną ofertę.
+**Dobrze:** e-mail i broadcast po commicie, z obsługą błędu (D9, D22).
+**Kod:** -
+
+### P40 - Powtórzenie kodu TOTP, brak limitu prób
+**Źle:** `authenticator.check(code, secret)` bez zapamiętania kroku; 6 cyfr = 1 000 000 kombinacji bez limitu.
+**Dobrze:** zapamiętany `mfa_last_step`, odrzucenie kodu z tego samego lub wcześniejszego kroku; limit 5/min/IP
+i licznik prób jak przy haśle (D6).
+**Test:** ten sam poprawny kod dwa razy → drugi 401; 6. próba w minucie → 429.
+**Kod:** -
+
+### P41 - Czas startu transakcji zamiast czasu po blokadzie
+**Źle:** `SELECT … FOR UPDATE` i porównanie `ends_at` z `now()`; `now()` to czas **rozpoczęcia** transakcji, więc
+oferta, która czekała na blokadę dłużej niż do końca aukcji, przechodzi.
+**Dobrze:** po uzyskaniu blokady osobny odczyt `clock_timestamp()` i warunek `ends_at > clock_timestamp()` w samym
+`UPDATE` z kontrolą liczby wierszy (D9, ENG-1). Status: PLAN.
+**Test:** VE01. **Kod:** -
+
+### P42 - Odczyt, potem zapis przy jednorazowym sekrecie
+**Źle:** `findFirst({ where: { tokenHash, usedAt: null } })`, a potem `update({ usedAt: now })`; dwa równoległe
+żądania przechodzą oba sprawdzenie (TOCTOU, CWE-367).
+**Dobrze:** jedno `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` i kontrola liczby wierszy; to samo
+dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: PLAN.
+**Test:** VE03. **Kod:** -
+
+### P43 - Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia
+**Źle:** w `$transaction` inkrementacja `failed_login_count`, a potem `throw new UnauthorizedException()`; rollback
+cofa licznik, więc blokada konta nigdy nie zadziała, a zdarzenie `LOGIN_FAILED` znika.
+**Dobrze:** zapisy ścieżki odrzucenia commitowane osobno przed zwróceniem błędu; transakcja biznesowa zwraca obiekt
+wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: PLAN.
+**Test:** VE04. **Kod:** -
+
+### P44 - Limit „per użytkownik” liczony przed uwierzytelnieniem
+**Źle:** jeden globalny `ThrottlerGuard` przed `JwtAuthGuard` z kluczem `user?.id ?? ip`; użytkownika jeszcze nie ma,
+więc limit ofert jest w praktyce per IP (wszyscy za NAT-em dzielą jeden limit, a jeden użytkownik obchodzi go
+zmianą IP).
+**Dobrze:** `IpThrottlerGuard` na początku i osobny `UserThrottlerGuard` po `RolesGuard` (D14, ENG-9). Status: PLAN.
+**Test:** VE10. **Kod:** -
+
+### P45 - Token jednorazowy w query stringu linku z e-maila
+**Źle:** `/reset-password?token=…`; token trafia do logów dostępu proxy, historii przeglądarki i nagłówka `Referer`
+(CWE-598).
+**Dobrze:** token we fragmencie (`#token=…`), którego przeglądarka nie wysyła; strona czyta `location.hash`, czyści
+go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: PLAN.
+**Test:** /qa: log Caddy bez tokenu; unit redakcji. **Kod:** -
+
+### P46 - Promise bez obsługi po commicie
+**Źle:** `this.mail.send(...)` bez `await` i bez `catch` po zatwierdzeniu oferty; odrzucony promise przy
+`unhandledRejection → exit` zabija proces w końcówce aukcji.
+**Dobrze:** jedyna droga pracy po commicie to `runAfterCommit(fn)`, który łapie błąd i zapisuje `WARN`; ESLint
+`no-floating-promises` jako błąd (D19 p.6, ENG-22). Status: PLAN.
+**Test:** VE14. **Kod:** -
+
+### P47 - Reguła widoczności powielona w kilku miejscach
+**Źle:** warunek „zablokowana aukcja tylko dla właściciela i admina” w szczegółach, ale nie w `GET /:id/bids`,
+podpisywaniu zdjęć albo WS `join`; ukryta aukcja wycieka bocznym kanałem (CWE-639).
+**Dobrze:** jedna czysta funkcja `canViewAuction` wołana przez każdą ścieżkę odczytu, z testem tabelarycznym
+(D31 p.6, ENG-19). Status: PLAN.
+**Test:** VE13, VX07. **Kod:** -
+
+### P48 - Klucz idempotencji liczony przy każdym wywołaniu
+**Źle:** `idempotencyKey: 'checkout-' + payment.id + '-' + attempt` z licznikiem w pamięci albo `expires_at`
+liczone od nowa przy ponowieniu; Stripe odrzuca ten sam klucz z innymi parametrami albo tworzy drugą sesję.
+**Dobrze:** próba zapisana w `payment_checkout_sessions` przed wywołaniem; klucz `checkout-<id próby>` i parametry
+z zapisanej próby; wywołanie poza transakcją (P39) (D12, ENG-8). Status: PLAN.
+**Test:** VE09. **Kod:** -
+
+### P49 - Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi
+**Źle:** rejestracja istniejącego e-maila kończy się od razu (bez hashowania), a nowego czeka na Argon2id i wysyłkę
+maila; różnica czasu ujawnia konto (CWE-208).
+**Dobrze:** Argon2id na obu ścieżkach, e-mail po odpowiedzi. Ograniczenie: nowe konto robi dodatkowy zapis do bazy,
+różnica jest mała, opisana w `13` (D30 p.5, ENG-10). Status: PLAN.
+**Test:** unit: obie ścieżki wołają hash; e2e: odpowiedź < 1 s przy mocku maila z opóźnieniem 2 s. **Kod:** -

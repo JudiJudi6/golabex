@@ -1,0 +1,220 @@
+# Design: wygląd interfejsu
+
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a). Decyzje: D7 (UI po angielsku), D18 (CSP, brak
+zewnętrznych zasobów), D31 (szkic aukcji).
+
+Wygląd nie jest przedmiotem oceny, ale aplikacja ma wyglądać spójnie i czytelnie na obronie. Zasada: prosto,
+jasno, dużo powietrza, jeden kolor akcji. **Wszystko w tym dokumencie to UX; uprawnienia egzekwuje serwer**
+(CLAUDE.md §1.2).
+
+## 1. Paleta „gołębia szarość + opalizująca szyja”
+
+Neutralne szarości jak upierzenie gołębia, kolor główny: zieleń-turkus z połysku szyi, akcent: fiolet z tego
+samego połysku (tylko do elementów „na żywo”). Jeden tryb jasny.
+
+| Token | Hex | Użycie | Kontrast na `surface` / `background` |
+|---|---|---|---|
+| `background` | `#F6F7F9` | tło strony | - |
+| `surface` | `#FFFFFF` | karty, formularze | - |
+| `border` | `#E1E5EA` | obramowania, separatory | dekoracyjny |
+| `text` | `#1C2430` | tekst główny | 15.62:1 / 14.57:1 |
+| `muted` | `#5D6776` | tekst pomocniczy, etykiety | 5.73:1 / 5.34:1 |
+| `primary` | `#2E6F73` | przyciski główne, linki, focus | 5.77:1 / 5.39:1 (biały tekst na `primary`: 5.77:1) |
+| `primary-hover` | `#255B5F` | hover, odwiedzone linki w treści | 7.66:1 / 7.15:1 |
+| `primary-soft` | `#E3F0F0` | tła wyróżnień, `::selection`, placeholder zdjęcia | tło |
+| `accent` | `#6B4AA6` | znacznik LIVE, błysk nowej oferty | 6.66:1 / 6.21:1 |
+| `success` | `#276749` | opłacone, zaakceptowane | 6.73:1 / 6.27:1 |
+| `warning` | `#975A16` | kończy się, oczekuje na płatność | 5.54:1 / 5.17:1 |
+| `danger` | `#C53030` | błędy, zablokowane, ostatnie 2 min | 5.47:1 / 5.10:1 |
+
+Wartości policzone wzorem WCAG 2.x (luminancja względna); wszystkie kolory tekstu spełniają AA (≥ 4.5:1) na obu
+tłach. `warning` i `success` zmienione przy przeglądzie (DES-17). `/design-review` po E4 sprawdza je na żywych ekranach. Kolor nigdy nie jest jedynym nośnikiem znaczenia: zawsze obok tekst (DES-14).
+
+## 2. Typografia, kształt, ruch
+
+- **IBM Plex Sans** (UI i treść) i **IBM Plex Mono** (kody odzyskiwania, numery obrączek) przez `next/font/google`:
+  pliki pobierane przy buildzie i serwowane z własnej domeny, zgodne z CSP (DES-17).
+- Skala: 14 px pomocniczy, 16 px treść, 20/24/32 px nagłówki; cena na stronie aukcji 32 px. Cyfry tabelaryczne dla
+  cen i czasu.
+- Zaokrąglenia: 6 px pola i przyciski, 10 px karty i panele, pełne dla odznak.
+- Karty bez cienia, tylko `border`; cień (`0 4px 12px` w odcieniu `text` o niskiej przezroczystości) wyłącznie dla
+  nakładek (modal, szuflada, toast).
+- Powierzchnie przeglądarki: pierścień focusu 2 px `primary` z odsunięciem 2 px, `::selection` na `primary-soft`,
+  `caret-color` `primary`.
+- Znak marki w nagłówku: „GołąbEx” tekstem 20 px półgruby w kolorze `primary`.
+- Jeden autorski ruch: błysk nowej oferty w historii (tło `accent` 10% → przezroczyste, 600 ms, ease-out),
+  wyłączony przy `prefers-reduced-motion`.
+- Style wyłącznie klasami Tailwind; props `style` w TSX zakazany regułą lint (CSP `style-src` z nonce, ENG-21).
+
+## 3. Komponenty
+
+Przycisk (primary/secondary/danger), pole formularza z widoczną etykietą i błędem pod polem, karta aukcji (zdjęcie
+4:3, tytuł, cena, licznik czasu, liczba ofert), odznaka statusu, licznik czasu, tabela (panel admina), toast
+(`role="status"`), modal (pułapka focusu, powrót focusu), szkielety ładowania kart i tabel. Placeholder zdjęcia:
+inline SVG sylwetki gołębia na `primary-soft`, 4:3, `alt="No photo"` (DES-11). Zdjęcia zwykłym `<img>`, bez
+`next/image`; `onError` → jedno ponowne pobranie `GET /auctions/:id` i podmiana URL (DES-12).
+
+## 4. Tailwind 4
+
+Tokeny w `frontend/app/globals.css` w `@theme` (`--color-primary: #2E6F73;` itd.), bez zewnętrznych bibliotek UI.
+
+## 5. Trasy (tabela autorytatywna, DES-1)
+
+`auth.md` §6 i `payments.md` §6 odwołują się do tej tabeli. Przekierowanie przy braku sesji: `/login?next=<ścieżka>`;
+przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
+
+| Ścieżka | Ekran | Rola | Źródło danych |
+|---|---|---|---|
+| `/` | katalog z filtrami (desktop po lewej, mobile w szufladzie) | wszyscy | `GET /auctions` |
+| `/auctions/[id]` | strona aukcji (§7) | wszyscy | `GET /auctions/:id`, `GET /:id/bids`, WS |
+| `/login`, `/login/mfa`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password` | auth (§6) | gość | `/auth/*` |
+| `/account` | profil | U | `/me`, `PATCH /account/profile` |
+| `/account/security` | hasło, MFA | U | `/account/password`, `/account/mfa/*` |
+| `/account/bids` | moje oferty | B | `GET /account/bids` |
+| `/account/won` | wygrane i płatności | B | `GET /account/won` |
+| `/account/breeder-application` | wniosek hodowcy (§9) | BUYER | `/account/breeder-application` |
+| `/breeder/auctions` | moje aukcje ze stanem płatności | H | `GET /account/auctions` |
+| `/breeder/auctions/new` | kreator: Details → Photos (0-5) → Review & publish | H | `POST /auctions`, `/photos`, `/publish` |
+| `/breeder/auctions/[id]/edit` | edycja szkicu albo aukcji bez ofert | H + właściciel | `PATCH /auctions/:id`, `/photos` |
+| `/admin` | przekierowanie do `/admin/reports` | A | - |
+| `/admin/users`, `/admin/applications`, `/admin/auctions`, `/admin/reports`, `/admin/events` | panel admina | A | `/admin/*` |
+| `/admin/auctions/[id]` | rewizje pole po polu (przed/po) | A | `GET /admin/auctions/:id/revisions` |
+| `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |
+
+Nawigacja wg roli: gość (Browse, Log in, Register); BUYER (Browse, My bids, Won, Account); BREEDER (to samo + My
+auctions, New auction); ADMIN (Reports, Applications, Users, Auctions, Events, bez linków handlowych, D13); ADMIN bez
+MFA (tylko „Set up MFA” i „Log out”). Jeden kliencki `AuthProvider` (jedno współdzielone pobranie `/me`, ponawiane
+przy powrocie focusu okna i po 403 z powodu roli) i jeden wrapper `RequireRole` (role, opcjonalnie MFA) ze
+szkieletem w czasie ładowania, więc treść admina nie mignie BUYER-owi. `next` walidowany: tylko ścieżka względna
+zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
+
+## 6. Ekrany auth (DES-9)
+
+- Login: `EMAIL_NOT_VERIFIED` z akcją „Resend verification e-mail”; 401 zawsze ten sam tekst (D30); 429 z czasem.
+- `/login/mfa`: pole 6 cyfr `autocomplete="one-time-code"`, przełącznik „Use a recovery code”
+  (`xxxxx-xxxxx-xxxxx-xxxxx`); wygasłe wyzwanie → `/login` z „Session timed out, sign in again”.
+- Rejestracja: ekran „Check your inbox” identyczny dla nowego i istniejącego adresu, z ponownym wysłaniem.
+- `/verify-email`, `/reset-password`: token z `location.hash` (ENG-20), stany verifying → sukces → nieważny/wygasły
+  token z formularzem ponownego wysłania; podpowiedź „12-128 characters”, błędy `fields` pod polami.
+- Konfiguracja MFA (wymaga hasła): QR jako `<img src="data:…">`, sekret tekstem, pole kodu; po włączeniu pełnoekranowe
+  kody odzyskiwania w siatce Plex Mono, „Copy” i „Download .txt” (Blob po stronie klienta; jeśli CSP zablokuje,
+  zostaje „Copy”), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.
+- Po zmianie hasła i włączeniu MFA: „Other devices were signed out”.
+- Admin bez MFA: zamknięta powłoka (logo, Log out), „Administrators must enable two-factor authentication”, po
+  zapisaniu kodów przejście do `/admin`.
+
+## 7. Strona aukcji (DES-2, DES-3, DES-5, DES-6)
+
+**Układ.** Desktop w dwóch kolumnach. Lewa: galeria (4:3, miniatury, przyciski i strzałki), dane gołębia (numer
+obrączki w Plex Mono, rasa, płeć, rok wylęgu, `displayName` sprzedawcy), opis jako zwykły tekst. Prawa, przyklejona:
+odznaka statusu, cena (32 px), licznik i liczba ofert, blok oferty, podpowiedź „Bids in the last 2 min extend the
+auction by 2 min”, historia na żywo (10 ostatnich, „Show all”). Mobile: galeria pierwsza, dolny przyklejony pasek
+(cena + licznik + „Bid” otwierający formularz).
+
+**Warianty bloku oferty.** Gość: „Log in to bid” → `/login?next=/auctions/<id>`. Właściciel: Edit / Photos /
+Cancel, przy `bidCount > 0` „Locked: auction has bids”. ADMIN: „Admins don't bid” + Block / History. Zwycięzca po
+zakończeniu: blok „Pay now” (§8). Inni po zakończeniu: cena końcowa.
+
+**Czas.** `serverNow` z `auctionDetail`, odpowiedzi 201 i `bid.placed`; offset `serverNow - Date.now()` liczony przy
+każdym odbiorze; licznik = `endsAt - (Date.now() + offset)`. Stany: `LIVE` → `ENDING` (< 2 min, `danger`, podpowiedź
+wyróżniona) → `CLOSING` (lokalne zero przed `auction.ended`: „Auction is closing…”, formularz wyłączony) → `ENDED`;
+brak `auction.ended` w 30 s od zera → ponowne pobranie REST. Późniejszy `endsAt` w `bid.placed` → notka 5 s
+„Extended to <HH:MM:SS> after a late bid”. Format licznika: > 24 h „Ends Tue 24 Dec, 18:00”, < 24 h „5h 12m”, < 1 h
+„mm:ss”. Serwer rozstrzyga czas wyłącznie sam (D9).
+
+**Połączenie WS.** Odznaka LIVE (`accent`) tylko przy połączeniu; rozłączenie: „Reconnecting…”, cena wyszarzona,
+„Price may be outdated”; po połączeniu pobranie REST (odświeża też URL-e zdjęć).
+
+**Formularz oferty (stany).**
+
+| Stan / odpowiedź | Zachowanie |
+|---|---|
+| idle | pole z `minNextBid`, przyciski „+1 step”, „+2 steps”; pod przyciskiem „Bids are binding” |
+| kwota > 2× `minNextBid` | dialog „Bid <kwota>? Current price is <cena>” |
+| submitting | spinner w przycisku, pole zablokowane |
+| 201 | toast „You're the highest bidder”, stan „You're leading” (formularz wyłączony) |
+| `BID_TOO_LOW` | „Someone bid first. Minimum is now X”, pole = nowe minimum, bez auto-wysłania |
+| `BID_TOO_HIGH` | błąd inline z `details.maxBid` |
+| `ALREADY_LEADING` | stan prowadzenia (także po ponowieniu) |
+| `AUCTION_ENDED` / `AUCTION_NOT_ACTIVE` | stan zakończenia |
+| `OWN_AUCTION` | wariant właściciela |
+| 429 | „Too many bids, wait a moment” z `Retry-After` |
+| 401 | jedno odświeżenie, potem `/login?next=/auctions/<id>`; oferta nigdy nie jest wysyłana ponownie po logowaniu |
+| 404 | nakładka niedostępności (§9) |
+| 500 / timeout / sieć | pobranie `GET /auctions/:id`; `isLeading` → sukces (DX-10) |
+| `bid.placed` w trakcie pisania | gdy wpisana kwota < nowe minimum: ostrzeżenie pod polem, wartość nienadpisana |
+
+**Ja w historii.** „You” wszędzie, gdzie `bidderAlias === myAlias` (także w zdarzeniach WS). `bid.placed` z innym
+aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” i focus na formularzu.
+
+## 8. Płatność i stany po zakończeniu (DES-7, DES-8, DES-14)
+
+- BUYER z płatnością `PENDING`: globalny baner pod nagłówkiem „You won <title>. Pay <kwota> by <data> (<pozostało>).
+  [Pay now]”; pierwszy ekran po logowaniu takiego użytkownika to `/account/won`.
+- Powrót z `success_url`: „Payment processing…”, odpytywanie co 2 s przez 60 s, potem „Still processing. This page
+  updates when Stripe confirms. Reference: <paymentId>.” z przyciskiem Refresh (DX-10).
+- Powrót z `cancel_url`: „Payment not completed. You can try again until <due>”.
+- `PAYMENT_NOT_PENDING` / `EXPIRED`: „Payment window closed on <data>”; `PAYMENT_WINDOW_CLOSING`: komunikat z terminem;
+  `PAYMENT_PROVIDER_UNAVAILABLE`: „Payment provider unavailable, try again”.
+- `PAID` dla kupującego: „Paid on <data>. Handover is arranged outside GolabEx (out of project scope).”
+- Macierz status × widz (zawsze tekst obok koloru):
+
+| Status | Publicznie | Sprzedawca | Zwycięzca | Admin |
+|---|---|---|---|---|
+| `DRAFT` | 404 | „Draft” (neutralny) | - | „Draft” |
+| `ACTIVE` | „Live” (`accent`) | „Live” | - | „Live” |
+| `AWAITING_PAYMENT` | „Ended” (neutralny) | „Sold. Awaiting payment until <data>” (`warning`) | „You won. Pay by <data>” (`warning`) | „Awaiting payment” |
+| `PAID` | „Ended” | „Paid on <data>” (`success`) | „Paid” (`success`) | „Paid” |
+| `UNPAID` | „Ended” (bez ujawniania braku zapłaty) | „Buyer didn't pay” | „Payment window closed” | „Unpaid” |
+| `ENDED_NO_BIDS` | „Ended, no bids” | „Ended, no bids” | - | to samo |
+| `CANCELLED` | 404 | „Cancelled” | - | „Cancelled” |
+| `BLOCKED` | 404 | „Blocked: <reason>” (`danger`) | „This auction is no longer available” | „Blocked” |
+
+## 9. Konto, moderacja, nakładki (DES-10, DES-13)
+
+- `/account/breeder-application`: brak wniosku (formularz), oczekujący (data), zaakceptowany, odrzucony
+  (`decisionReason` i „Apply again”). Po zmianie roli jednorazowo „You're now a breeder. List your first pigeon”.
+- `auction.blocked` albo anulowanie oglądanej aukcji: nakładka „This auction is no longer available” z linkiem do
+  katalogu i wyłączonym formularzem; właściciel widzi „Blocked by moderator: <reason>”.
+- Akcje destrukcyjne admina (blokada użytkownika, aukcji, odrzucenie wniosku): modal z wymaganym powodem (5-500
+  znaków, licznik), opisem skutków („This signs the user out, blocks their active auctions and expires pending
+  payments.”) i jednym przyciskiem `danger`; bez powodu żądanie nie jest wysyłane.
+
+## 10. Katalog, stany puste, formaty (DES-11, DES-15, DES-16)
+
+- Katalog domyślnie `ACTIVE` + `ENDING_SOON`; zakładka zakończonych z ceną końcową i odznaką „Ended”; odświeżanie przy
+  powrocie focusu i co 60 s; karta z lokalnym zerem: „Ending…” i odświeżenie. Do pokoju WS dołącza tylko
+  `/auctions/[id]`.
+- Stany puste z akcją: „No live auctions yet”, „No auctions match” + „Clear filters”, „You haven't bid yet” + „Browse
+  auctions”, „List your first pigeon” + „New auction”, „No open reports”.
+- Kwoty: jeden formatter „1,250.00 PLN”; pole kwoty przyjmuje złote z najwyżej 2 miejscami, parser zamienia tekst na
+  grosze bez arytmetyki zmiennoprzecinkowej (`"6.37"` → 637; `"6.375"`, `"1e3"`, `"-1"` → błąd).
+- Czas w strefie lokalnej z etykietą strefy.
+- Błędy (koperta D19): `fields[]` pod polami z focusem na pierwszym; biznesowe 403/409 inline w komponencie, który
+  je wywołał; 500 i nieznane: strona błędu albo toast „Something went wrong. Reference: <requestId>”. Jedna mapa
+  `codeToMessage` w `frontend/lib` z tekstem dla każdego kodu z `06` §1.1 (test kompletności).
+
+## 11. Responsywność i dostępność (DES-18)
+
+- Katalog 1/2/3/4 kolumny, filtry w szufladzie poniżej 1024 px; formularze w jednej kolumnie, maks. 640 px; tabele
+  admina w kontenerze z przewijaniem poziomym (projekt od 1024 px, używalne od 375 px); zakładki konta jako
+  przewijana lista na mobile.
+- Landmarki `header`/`nav`/`main`, link „Skip to content”, widoczne etykiety (placeholder nigdy jedyną etykietą), cele
+  dotyku ≥ 44 px, galeria z klawiatury.
+- Licznik nie jest regionem `aria-live`; progi (2 min, przedłużenie, koniec) i nowe oferty („New bid 450.00 PLN by
+  Bidder 4”) ogłasza jeden region `polite`.
+
+## 12. Praca nad frontendem (DX-14)
+
+Pętla: `docker compose up -d --build frontend` (build produkcyjny, ścisłe CSP, czas przebudowy mierzony w E0a i zapisany
+w README). Logika `frontend/lib` (formatter, parser, offset czasu, `codeToMessage`, walidacja `next`) ma testy Jest
+uruchamiane na hoście bez Dockera: `pnpm --filter frontend test`.
+
+## 13. Weryfikacja
+
+/qa przy 375 px i 1280 px kontami z `seed-dev`; wejście na trasę admina jako BUYER bez mignięcia treści; licznik przy
+zegarze systemowym przesuniętym o 2 min; stan Reconnecting; notka przedłużenia; każdy stan formularza oferty;
+płatność z `stripe listen` i bez (komunikat po 60 s); macierz statusów; modal admina; strona otwarta > 5 min (zdjęcia
+działają); /design-review po E4 i E5 (kontrast). Testy jednostkowe: walidacja `next`, parser i formatter, offset
+czasu, kompletność `codeToMessage`. Testy e2e: `myAlias`/`myPayment` nie wracają innym; publiczny `auctionDetail`
+aukcji `UNPAID` bez stanu płatności.

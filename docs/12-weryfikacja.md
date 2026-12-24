@@ -1,0 +1,119 @@
+# 12 - Weryfikacja zastosowanych rozwiązań
+
+Wymaganie: PDF §7: „zweryfikować poprawność działania zaimplementowanych mechanizmów bezpieczeństwa w ramach
+prac programistycznych i uruchomieniowych”. Testy penetracyjne nie są wymagane.
+
+## 1. Metody
+
+| Metoda | Narzędzie | Co sprawdza |
+|---|---|---|
+| testy jednostkowe | Jest | reguły (krok przebicia, polityka haseł, szyfrowanie MFA, mapowanie odpowiedzi) |
+| testy e2e API | Jest + supertest + Postgres z compose | kontrola dostępu, walidacja, przepływy auth, transakcje, webhook, nagłówki, ciasteczka |
+| testy współbieżności | Jest + równoległe żądania na prawdziwym Postgresie | D9 |
+| testy w przeglądarce | gstack `/qa`, `/browse` | CSP w działaniu, XSS w UI, przepływy użytkownika, wygląd |
+| przegląd kodu | gstack `/review`, `/cso` | błędy logiki, OWASP/STRIDE na diffie |
+| statyczne reguły | ESLint (`react/no-danger`, zakaz `*Unsafe`), test grep | klasy błędów, które łatwo wprowadzić ponownie |
+| analiza zależności | `pnpm audit`, OSV-Scanner, Trivy | `10-komponenty-i-cve.md` |
+| skan sekretów | gitleaks | sekrety w repo i historii |
+| ręczna weryfikacja | curl, Burp/ZAP (opcjonalnie), DevTools | nagłówki, ciasteczka, manipulacja żądaniami |
+
+## 2. Macierz weryfikacji
+
+Status: `PLAN` / `ZIELONY` (z nazwą testu i datą) / `CZERWONY` (z opisem).
+
+| ID | Zabezpieczenie | Test / sposób | Pułapka | Zagrożenie | Status |
+|---|---|---|---|---|---|
+| V01 | deny by default | e2e: każda trasa bez `@Public()` → 401 bez sesji | P05 | T32 | PLAN |
+| V02 | macierz RBAC | e2e: każdy ✘ z `04-rbac.md` → 403/404 | P05 | T32 | PLAN |
+| V03 | IDOR | e2e: użytkownik B na zasobach A (aukcja, oferty, płatność, wniosek) → 404 | P04 | T20 | PLAN |
+| V04 | mass assignment | e2e: pola `role`, `status`, `sellerId`, `currentPrice` w ciele → 400 | P06 | T11 | PLAN |
+| V05 | brak wycieku pól | e2e: klucze odpowiedzi `/auth/me`, `/auctions/:id`, listy | P07 | T21 | PLAN |
+| V06 | ciasteczka | e2e: `Set-Cookie` z `HttpOnly; Secure; SameSite=Strict`, prefiksy, ścieżka refresh | P01 | T02 | PLAN |
+| V07 | JWT | unit/e2e: `alg: none`, zły `aud`, wygasły, obcy sekret → 401 | P02 | T04 | PLAN |
+| V08 | rola i status z bazy | e2e: blokada konta → następne żądanie 401 | P03 | T32 | PLAN |
+| V09 | refresh rotation + reuse | e2e: stary refresh po rotacji → 401 + cała rodzina unieważniona + zdarzenie `HIGH` | - | T03 | PLAN |
+| V10 | unieważnianie sesji | e2e: zmiana/reset hasła → inne sesje 401 | P25 | T03 | PLAN |
+| V11 | CSRF | e2e: zły/brak `Origin` → 403; `text/plain` → 415 | P11 | T14 | PLAN |
+| V12 | brak CORS | e2e: brak `Access-Control-Allow-Origin` dla obcego origin | P12 | T14 | PLAN |
+| V13 | enumeracja | e2e: identyczne odpowiedzi rejestracji/resetu/logowania dla istniejącego i nieistniejącego konta | P21 | T07 | PLAN |
+| V14 | czas stały logowania | pomiar median czasu (wynik w tym pliku) | P22 | T07 | PLAN |
+| V15 | throttling + blokada | e2e: 6. logowanie w minucie → 429; 5 złych haseł → blokada 15 min mimo zmiany `X-Forwarded-For` | P30 | T01 | PLAN |
+| V16 | polityka haseł | unit: < 12 znaków, z listy 10k, zawiera e-mail → odrzucone | - | T01 | PLAN |
+| V17 | Argon2id | unit: hash zaczyna się od `$argon2id$v=19$m=19456,t=2,p=1` | - | T01 | PLAN |
+| V18 | tokeny e-mail | e2e: token jednorazowy, wygasa, w bazie tylko hash | P23 | T06 | PLAN |
+| V19 | link resetu | e2e: `Host: evil.example` → link z `APP_ORIGIN` | P24 | T06 | PLAN |
+| V20 | MFA | e2e: bez kodu brak sesji; powtórzony kod → 401; admin bez MFA → 403 `MFA_REQUIRED` na `/admin/*` | P40 | T33, T35 | PLAN |
+| V21 | szyfrowanie sekretu MFA | unit: szyfrogram ≠ sekret, zmiana bajtu → błąd odszyfrowania (tag GCM) | - | T23 | PLAN |
+| V22 | reguły licytacji | unit + e2e: za niska, własna aukcja, już lider, po czasie, admin → 409/403 | P14 | T08 | PLAN |
+| V23 | anti-sniping | e2e: oferta 60 s przed końcem → `ends_at` = teraz + 2 min | - | MUC9 | PLAN |
+| V24 | współbieżność | e2e: 20 równoległych ofert → spójny stan | P13 | T09 | PLAN |
+| V25 | zamykanie aukcji | e2e: idempotentne (dwa przebiegi = jeden wynik), płatność utworzona raz | - | T09 | PLAN |
+| V26 | webhook podpis | e2e: brak/zły/stary podpis → 400; poprawny → 200 | P16 | T05 | PLAN |
+| V27 | webhook idempotencja | e2e: to samo zdarzenie 2× → jedna zmiana | P17 | T05 | PLAN |
+| V28 | webhook kwota | e2e: `amount_total` ≠ płatność → odrzucone + `HIGH` | P15 | T16 | PLAN |
+| V29 | upload typ | e2e: HTML/SVG/PDF z `Content-Type: image/jpeg` → 415 | P19 | T15 | PLAN |
+| V30 | upload metadane | e2e: JPEG z EXIF GPS → zapisany WebP bez EXIF | - | T24 | PLAN |
+| V31 | upload limity | e2e: 6 MB → 413; 6 plików → 400; obraz 20 000² → odrzucony | P36 | T28 | PLAN |
+| V32 | XSS | e2e/qa: opis z `<script>`/`onerror` wyświetlany jako tekst; CSP w nagłówku | P09, P10 | T13 | PLAN |
+| V33 | SQLi | e2e: `q` z ładunkami SQL nie zmienia wyniku; `sort` spoza enum → 400; test grep `Unsafe(` | P08 | T12 | PLAN |
+| V34 | błędy | e2e: wymuszony wyjątek → 500 bez stosu, z `requestId` | P27 | T22 | PLAN |
+| V35 | logi bez sekretów | e2e: hasło-kanarek nie występuje w przechwyconych logach | P28 | T23 | PLAN |
+| V36 | dziennik append-only | e2e (SQL jako `golabex_app`): `UPDATE`/`DELETE security_events` → błąd | - | T17 | PLAN |
+| V37 | zdarzenia logowane | e2e: każdy typ z D15 p. 3 powstaje w odpowiedniej sytuacji | - | T19 | PLAN |
+| V38 | konfiguracja fail closed | e2e: start bez `JWT_ACCESS_SECRET` → proces kończy się błędem | P32 | T04 | PLAN |
+| V39 | Swagger w produkcji | e2e: `NODE_ENV=production` → `/api/docs` 404 | P35 | - | PLAN |
+| V40 | inwentarz tras | e2e: lista tras = `06-rest-api.md` | - | API9 | PLAN |
+| V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | PLAN |
+| V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | PLAN |
+| V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
+| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | PLAN |
+| V45 | zależności | `pnpm audit`, OSV, Trivy bez nierozpatrzonych `high`/`critical` | - | T18 | PLAN |
+
+### 2.1. Wiersze z przeglądu /autoplan 2026-12-23
+
+Każdy test bezpieczeństwa ma w nazwie identyfikator wiersza (np. `VE01 rejects bid that acquired lock after ends_at`),
+więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9). Plan testów: artefakt Eng
+(`~/.gstack/projects/GolabEx/…-eng-review-test-plan-*.md`).
+
+| ID | Zabezpieczenie | Test / sposób | Pułapka | Zagrożenie | Status |
+|---|---|---|---|---|---|
+| VE01 | czas oferty po blokadzie (D9, ENG-1) | e2e: transakcja A trzyma blokadę przez `ends_at`, oferta B rozpoczęta wcześniej → 409 `AUCTION_ENDED` | - | T08, T09 | PLAN |
+| VE02 | zamknięcie nie nadpisuje przedłużenia (D28, ENG-2) | e2e: oferta przedłużająca między wyborem kandydatów a zamknięciem → aukcja `ACTIVE`; unit: reentrancja harmonogramu | - | T09 | PLAN |
+| VE03 | jednorazowe sekrety (ENG-3) | e2e: równoległe refresh, kod zapasowy, kod TOTP, token resetu i weryfikacji → dokładnie jeden sukces | - | T03, T06, T35 | PLAN |
+| VE04 | blokada konta przetrwa 401 (ENG-4, ENG-25) | e2e: 5 równoległych złych haseł → `locked_until` w bazie; 4 złe + 16 min + 1 → brak blokady; MFA przy blokadzie → 401 | - | T01 | PLAN |
+| VE05 | granice kwot Stripe (D8, ENG-5) | unit + e2e: 99 999 999 przyjęte, 100 000 000 → 400; cena 199 → 400, 200 → 201 | - | T16 | PLAN |
+| VE06 | zapłata po terminie (D12, ENG-6) | e2e: `completed` dla `EXPIRED` → `PAID_AFTER_EXPIRY` HIGH, stan bez zmian; checkout 20 min przed terminem → 409 | - | T05, T16 | PLAN |
+| VE07 | PAID tylko po zapłacie (ENG-7) | e2e: `completed` z `payment_status = 'unpaid'` → bez zmiany, WARN | - | T05 | PLAN |
+| VE08 | wiele sesji jednej płatności (ENG-8) | e2e: `completed` starszej sesji → PAID; `expired` starej nie dotyka bieżącej; dwa równoległe checkouty → ten sam URL | - | T05 | PLAN |
+| VE09 | idempotencja checkoutu (ENG-8, DX-10) | e2e: timeout mocka → 503; ponowienie z identycznym kluczem i parametrami | - | T29 | PLAN |
+| VE10 | limit per użytkownik (ENG-9) | e2e: dwóch użytkowników za jednym IP ma osobne limity ofert | - | T27 | PLAN |
+| VE11 | odzyskanie zajętego adresu (ENG-11) | e2e: konto PENDING z hasłem atakującego → reset przez właściciela → loguje hasło właściciela, atakującego nie | - | T06 | PLAN |
+| VE12 | step-up przy MFA (ENG-12) | e2e: setup bez hasła → 400, złe hasło → 401, przy włączonym → 409; nieudane `enable` nie zmienia sekretu | - | T33 | PLAN |
+| VE13 | jedna reguła widoczności (ENG-19) | unit tabelaryczny `canViewAuction`; e2e: `GET /:id/bids` i WS `join` dla DRAFT/BLOCKED/CANCELLED → 404 / `NOT_FOUND` | P03 | T20 | PLAN |
+| VE14 | praca po commicie nie zabija procesu (ENG-22) | e2e: odrzucony mock maila po commicie → proces działa, `EMAIL_FAILED` | - | T29 | PLAN |
+| VE15 | błędy blokad bez 500 (ENG-15) | e2e: wymuszony lock timeout → 503 + `Retry-After` | - | T27 | PLAN |
+| VE16 | kolejność blokad (ENG-15) | e2e: równolegle blokada admina + webhook + wygaszanie → brak 500, stan spójny | - | T09 | PLAN |
+| VE17 | tylko JSON (D4, ENG-34) | e2e: `text/plain` → 415; `application/json; charset=utf-8` przyjęty; webhook z `charset` przyjęty | - | T14 | PLAN |
+| VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | PLAN |
+| VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | PLAN |
+| VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | PLAN |
+| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | PLAN |
+| VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | PLAN |
+| VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | PLAN |
+| VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | PLAN |
+| VX01 | konfiguracja fail closed (D19, D22, DX-2, ENG-36) | unit: `mailpit` + `production` → błąd; brak `NODE_ENV` → błąd; `sk_live_` odrzucony; dwa braki w jednym przebiegu; wartość nie pojawia się w wyjściu | - | T23 | PLAN |
+| VX02 | init-env (D32, DX-1) | unit: drugie uruchomienie nie zmienia pliku; istniejąca wartość zachowana; wyjście bez wygenerowanych wartości; wartości przechodzą walidację | - | T23 | PLAN |
+| VX03 | seed-dev (D13, D32) | unit/e2e: odmowa przy `production` i bez `NODE_ENV`; bez admina błąd; słabe `SEED_DEMO_PASSWORD` błąd; idempotencja | - | T32 | PLAN |
+| VX04 | create-admin (D13, DX-7) | e2e CLI: `--password-stdin` tworzy admina; bez TTY i flagi exit 2 w < 2 s; istniejący e-mail → exit 1, rola bez zmian | - | T32 | PLAN |
+| VX05 | frontend bez logiki serwerowej (D2, CEO-3, ENG-40, DES-12) | CI: błąd przy `route.ts`, `pages/api`, `next/headers`, `'use server'`, `cookies` w `proxy.ts`, `next/image` (test celowo złym plikiem) | - | T23 | PLAN |
+| VX06 | CSP bez wyjątków (D18, ENG-21) | CI: reguła lint propsa `style`; /qa: brak naruszeń CSP w konsoli na każdej trasie buildu produkcyjnego | P31 | T13 | PLAN |
+| VX07 | szkic niewidoczny (D31) | e2e: obcy → 404 na `GET` i `POST /bids` dla DRAFT; szkic nie w katalogu; `publish` obcego → 404, z ACTIVE → 409 | P03 | T20 | PLAN |
+| VX08 | dane tylko dla właściwego widza (DES-6, DES-7, DES-14) | e2e: `myAlias` i `myPayment` nie wracają gościowi, innemu użytkownikowi ani sprzedawcy; publiczny `UNPAID` bez stanu płatności | - | T21 | PLAN |
+| VX09 | rejestr kodów błędów (D19, DX-9) | unit: `ErrorCode` ↔ `06` §1.1 ↔ `codeToMessage`; e2e: 409 ma `details.minNextBid`, 429 ma `Retry-After` | - | T22 | PLAN |
+| VX10 | limity WebSocket (D10, ENG-24, DX-10) | unit/e2e: 21. połączenie z IP odrzucone; 11. pokój → `ROOM_LIMIT`; 31. `join` w minucie → `ROOM_LIMIT` | - | T30 | PLAN |
+| VX11 | role bazy (D16, ENG-27) | e2e: `golabex_app` nie wykona `UPDATE bids`, `DELETE FROM auction_revisions`, `UPDATE security_events`, odczytu `_prisma_migrations` | - | T17, T19 | PLAN |
+| VX12 | sieci Dockera (D25, ENG-33, ENG-39) | ręcznie: z kontenera mailpit `backend:4000` nieosiągalny; bez override port 5432 zamknięty; restart zachowuje dane | - | T34 | PLAN |
+
+## 3. Wyniki pomiarów
+
+(uzupełniane w trakcie: V14 czas logowania, V24 wynik testu współbieżności, wyniki skanerów)
