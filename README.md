@@ -49,6 +49,25 @@ i `frontend` (zdrowe) → `caddy`.
 „Forgot password?” działa tak samo: link resetu przychodzi do Mailpit i jest ważny 30 min. Na jeden adres idą
 najwyżej 3 e-maile weryfikacyjne i 3 resetu na godzinę (D22).
 
+## Konto administratora
+
+Admina nie da się zarejestrować przez stronę. Tworzy go polecenie w kontenerze backendu, hasło wpisujesz dwa razy
+(nie jest widoczne i nie trafia do historii powłoki):
+
+```bash
+docker compose exec backend node dist/cli/create-admin.js --email admin@example.test
+```
+
+Konto jest od razu aktywne. Po pierwszym logowaniu skonfiguruj MFA w `/account/security` (aplikacja
+uwierzytelniająca, np. Aegis albo Google Authenticator) i zapisz 10 kodów zapasowych. Istniejący e-mail kończy się
+błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
+
+```bash
+docker compose exec backend node dist/cli/create-admin.js --email admin@example.test --reset-mfa
+```
+
+To wyłącza MFA i wylogowuje wszystkie sesje konta; przy następnym logowaniu MFA trzeba skonfigurować od nowa.
+
 ## Klucze usług zewnętrznych (per etap)
 
 | Zmienna | Od etapu | Skąd |

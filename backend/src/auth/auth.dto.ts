@@ -1,12 +1,12 @@
 import { IsEmail, IsString, Matches, MaxLength } from 'class-validator';
 import {
+  EMAIL_MAX_LENGTH,
   PASSWORD_INPUT_MAX_LENGTH,
   SECOND_FACTOR_INPUT_MAX_LENGTH,
   TOKEN_PATTERN,
   TOTP_CODE_PATTERN,
 } from './auth.constants.js';
 
-const EMAIL_MAX_LENGTH = 254;
 const DISPLAY_NAME_PATTERN = /^[\p{L}\p{N} _.-]{3,40}$/u;
 
 export class EmailDto {

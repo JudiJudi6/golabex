@@ -956,7 +956,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: P2 z /office-hours
   - Files: `backend/src/mail/mail.templates.ts`, `mail.constants.ts`, `mail.service.spec.ts`
   - Verify: `pnpm --filter backend test`
-- [ ] **T7 (P1, human: ~3 h / CC: ~15 min)** — cli — `create-admin` i `--reset-mfa` (M3), zdarzenie `ADMIN_CREATED`
+- [x] **T7 (P1, human: ~3 h / CC: ~15 min)** — cli — `create-admin` i `--reset-mfa` (M3), zdarzenie `ADMIN_CREATED`
   - Surfaced by: M3, §4.10
   - Files: `backend/src/cli/create-admin.ts`, `backend/src/security-events/`, `README.md`
   - Verify: e2e VE27; ręcznie `docker compose exec backend node dist/cli/create-admin.js`

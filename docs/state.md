@@ -36,21 +36,20 @@ Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partia
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2 (`mfa.crypto.ts`), T3 (`LockoutService`), T4 (`/account/mfa/setup`, `enable`, `disable`), T5 (wyzwanie MFA w `/auth/login`, `/auth/mfa/verify`, JWT `{ sub, sid }`), T6 (3 szablony maili); testy 2026-12-24: unit 35, e2e 92 | T7, T8, potem `/review` + `/cso` |
+| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2 (`mfa.crypto.ts`), T3 (`LockoutService`), T4 (`/account/mfa/setup`, `enable`, `disable`), T5 (wyzwanie MFA w `/auth/login`, `/auth/mfa/verify`, JWT `{ sub, sid }`), T6 (3 szablony maili), T7 (`create-admin`, `--reset-mfa`); testy 2026-12-24: unit 35, e2e 97 | T8, potem `/review` + `/cso`, T9 |
 
 ## Następny krok
 
-**E2 MFA (kod), zadanie T7:** na `feat/e2-mfa` napisz `backend/src/cli/create-admin.ts` (`docs/design/auth.md` §4.10):
-hasło wyłącznie ze stdin, polityka haseł jak przy rejestracji, konto `ACTIVE` z `email_verified_at` i rolą `ADMIN`,
-istniejący e-mail → kod wyjścia 1 bez zmian, zdarzenie `ADMIN_CREATED` (`HIGH`, typ już jest w
-`security-events.service.ts`); tryb `--reset-mfa --email`: w jednej transakcji czyści sekrety, `mfa_last_step` i kody,
-`mfa_enabled = false`, unieważnia wszystkie sesje, `MFA_DISABLED` (`WARN`, `details.actor = 'cli'`), po commicie mail
-`mfa-disabled`. Logika w funkcjach serwisu testowalnych e2e (VE27 w `backend/test/`), cienki plik CLI tworzy kontekst
-Nest bez HTTP; polecenie do README: `docker compose exec backend node dist/cli/create-admin.js --email <e-mail>`.
-Potem T8 (ekrany `/login/mfa`, `/account/security`, przekierowanie admina, test `frontend/lib` VX15, `/qa`).
-Sprawdzenie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e` (najpierw
-`docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`, port 5433), lint,
-typecheck; po T8 `/review` + `/cso`. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
+**E2 MFA (frontend), zadanie T8:** na `feat/e2-mfa` ekrany według `docs/design/ui.md` (§5 trasy, §6 stany) i
+`docs/design/auth.md` §6: `/login` po `{ mfaRequired: true }` przechodzi na `/login/mfa` (pole na 6 cyfr albo kod
+zapasowy, `POST /auth/mfa/verify`, 401 → komunikat, wygasłe wyzwanie → powrót do `/login`); `/account/security`
+(stan MFA z `/auth/me`; `setup` z hasłem → QR z `qrDataUrl` i sekret do ręcznego wpisania; `enable` z hasłem i kodem
+→ 10 kodów zapasowych pokazanych raz; `disable` z hasłem i kodem, ukryte dla admina); admin z `mfaEnabled = false`
+przekierowany na `/account/security?setup=required`; klient API: 403 `MFA_REQUIRED` → ta sama ścieżka. Test
+`frontend/lib` VX15 (przekierowanie admina i `mfaRequired`), potem `/qa` na stosie Docker (konto admina z
+`create-admin`, kody TOTP z aplikacji albo z `otplib` w skrypcie QA). Sprawdzenie: `pnpm --filter frontend test`,
+lint, typecheck; potem `/review` + `/cso` na całym E2 i T9 (docs 08, `fragmenty-kodu.md`, `scenariusz-obrony.md`).
+Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 
@@ -99,6 +98,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E2 T7: `backend/src/cli/create-admin.ts` (hasło ze stdin, `--reset-mfa`), `AdminAccountsService`, README „Konto administratora” |
 | 2026-12-24 | E2 T5: logowanie dwuetapowe (wyzwanie `__Host-gx_mfa`, `POST /auth/mfa/verify` z TOTP albo kodem zapasowym, licznik zerowany dopiero po drugim składniku), claim `mfa` usunięty z access JWT; helper e2e `uniqueIp` z losowym początkiem (kolizja IP między plikami testów) |
 | 2026-12-24 | E2 T2-T4, T6: szyfrowanie sekretu TOTP i HMAC kodów (V21), `LockoutService` (blokada z logowania nie rusza sesji), `/account/mfa/setup`, `enable`, `disable` z licznikiem blokady i unieważnianiem sesji, `otplib` 13.6.0 i `qrcode` 1.5.4 (`pnpm audit --prod` czysty), szablony maili MFA |
 | 2026-12-24 | `/office-hours` + `/plan-eng-review` E2: wymuszenie MFA admina w `RolesGuard` (E3) zamiast `MfaGuard`, błędy step-up liczone do blokady, licznik zerowany po `mfa/verify`, `create-admin --reset-mfa`, e-maile o MFA, otplib 13 API (D6 p.8-13, P52-P53, VE25-VE28, SD32-SD34) |
