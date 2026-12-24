@@ -41,13 +41,28 @@ describe('api client', () => {
   });
 
   it('gives up with UNAUTHENTICATED when the refresh fails', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockImplementation(() => Promise.resolve(unauthenticated()));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.get('/auth/me')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/me', '/api/v1/auth/refresh']);
+  });
+
+  it('VX18 repeats an optional-session read once as a guest after the refresh fails', async () => {
     const fetchMock = jest
       .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
       .mockResolvedValueOnce(unauthenticated())
-      .mockResolvedValueOnce(unauthenticated());
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(json(200, { id: 'a1', isOwner: false }));
     const client = createApiClient({ fetch: fetchMock });
-    await expect(client.get('/auth/me')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(client.getWithOptionalSession('/auctions/a1')).resolves.toEqual({ id: 'a1', isOwner: false });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auctions/a1', '/api/v1/auth/refresh', '/api/v1/auctions/a1']);
+  });
+
+  it('VX18 gives up on an optional-session read when the repeated request is still rejected', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockImplementation(() => Promise.resolve(unauthenticated()));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.getWithOptionalSession('/auctions/a1')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('VX15 does not refresh and repeat a step-up request rejected for a wrong password', async () => {

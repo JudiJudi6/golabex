@@ -52,18 +52,18 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); kod nie zaczęty | T1 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1 zrobione (`@OptionalSession()`, ponowienie w kliencie) | T2 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 T1** (`docs/design/auctions.md` §8): `@OptionalSession()` wg D36 w `backend/src/common/auth` (`JwtAuthGuard`: brak
-ciasteczka → gość, złe ciasteczko → 401; `RolesGuard` jak dla publicznej), ponowienie żądania po nieudanym
-odświeżeniu w `frontend/lib/api-client.ts`, testy VX18 i test klienta. Potem T2-T9 po kolei (jeden commit na zadanie,
+**E4 T2** (`docs/design/auctions.md` §8): szkielet modułu `backend/src/auctions` (stałe, `minNextBid` wg D8,
+`canViewAuction` + test tabelaryczny, DTO, mapowanie wyjścia). Trasy aukcji publiczne do odczytu dostają
+`@OptionalSession()` (T1, D36); w kliencie frontu odczyt przez `api.getWithOptionalSession`. Potem T3-T9 po kolei (jeden commit na zadanie,
 opisy commitów i PR po angielsku), przed T10 `/plan-design-review` ekranów aukcji, na końcu T11 (`/review` + `/cso`,
 dokumenty). Nowe zależności E4: `sharp` 0.35.x i `@types/multer` (dev); `@supabase/supabase-js` **nie** (D37).
-Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; backend E4 bez nich nie wystartuje
-lokalnie (D19) — wtedy poprosić użytkownika („Czeka na użytkownika”). Sprawdzenie: `pnpm --filter backend test`,
+Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; klucze są w `.env` (bucket sprawdzony
+2026-12-24). Do ręcznego `/qa` zdjęć: zdjęcia gołębi na licencji CC pobrane do katalogu tymczasowego, nie do repo. Sprawdzenie: `pnpm --filter backend test`,
 `test:e2e` (wyjście do pliku, SD36), `pnpm --filter frontend test`, lint, typecheck.
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
@@ -72,7 +72,6 @@ Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
-| Supabase (od E4) | projekt `zxmunqcppohiqrygniwz` istnieje; potrzebny **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`) i w `.env`: `SUPABASE_URL=https://zxmunqcppohiqrygniwz.supabase.co`, `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API). Bez nich backend od E4 nie wystartuje (D19); testy ich nie potrzebują | 2026-12-23 |
 | Scalanie PR #1-#5 | stos PR na GitHubie (`JudiJudi6/golabex`, publiczne): scalać po kolei #1 → #5 jako merge commit, nie squash | 2026-12-24 |
 | Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |

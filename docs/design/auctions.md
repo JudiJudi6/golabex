@@ -89,7 +89,7 @@ nie pojawia się w katalogu; unikalność obrączki; edycja po pierwszej ofercie
 Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review` ekranów i frontend T10, na końcu T11
 (dokumentacja, `/review` + `/cso`). Jeden commit na zadanie. `[→E2E]` = test e2e na `golabex_test`.
 
-- [ ] **T1 (P1)** D36 opcjonalna sesja: `@OptionalSession()` w `common/auth`, `JwtAuthGuard` (brak ciasteczka → gość,
+- [x] **T1 (P1)** D36 opcjonalna sesja: `@OptionalSession()` w `common/auth`, `JwtAuthGuard` (brak ciasteczka → gość,
   złe ciasteczko → 401), `RolesGuard` traktuje trasę jak publiczną; `AuthUser.mfa` przekazywane do `canViewAuction`.
   Klient API frontu: po nieudanym odświeżeniu jedno ponowne wysłanie żądania (ciasteczka już wyczyszczone).
   Testy: VX18 (gość, złe ciasteczko → 401, po wylogowaniu trasa działa jako gość), test jednostkowy klienta.
@@ -124,8 +124,9 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
 - [ ] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
   `state.md`, `/document-release`.
 
-Klucze Supabase wpisuje użytkownik (README, `state.md` „Czeka na użytkownika”); do tego czasu backend z E4 nie
-wystartuje lokalnie (fail closed, D19). Testy nie potrzebują kluczy: `StorageService` jest podmieniany w module testowym.
+Klucze Supabase są w `.env` użytkownika (sprawdzone 2026-12-24: bucket prywatny, limit 5 MB, tylko `image/webp`, upload,
+podpis i usuwanie działają); bez nich backend z E4 nie wystartuje (fail closed, D19). Testy nie potrzebują kluczy:
+`StorageService` jest podmieniany w module testowym.
 
 ## 9. Przegląd /plan-eng-review E4 (2026-12-24)
 
