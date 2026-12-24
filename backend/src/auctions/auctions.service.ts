@@ -3,9 +3,10 @@ import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateAuctionDto } from './auctions.dto.js';
+import type { CreateAuctionDto, UpdateAuctionDto } from './auctions.dto.js';
 import { AUCTION_DETAIL_SELECT, type AuctionDetailView, toAuctionDetail } from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
+import { lockEditableAuction } from './editable-auction.js';
 
 const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
 
@@ -73,6 +74,35 @@ export class AuctionsService {
       }
       await tx.auctionRevision.create({
         data: { auctionId, actorId: user.id, changes: { published: { endsAt: endsAt.toISOString() } } },
+      });
+    });
+    return this.detail(auctionId, user);
+  }
+
+  async update(user: AuthUser, auctionId: string, dto: UpdateAuctionDto): Promise<AuctionDetailView> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await lockEditableAuction(tx, auctionId, user.id);
+      const changes = Object.fromEntries(
+        (['title', 'description'] as const)
+          .filter((field) => dto[field] !== undefined && dto[field] !== current[field])
+          .map((field) => [field, { from: current[field], to: dto[field] }]),
+      );
+      if (Object.keys(changes).length === 0) {
+        return;
+      }
+      await tx.auction.update({ where: { id: auctionId }, data: { title: dto.title, description: dto.description } });
+      await tx.auctionRevision.create({ data: { auctionId, actorId: user.id, changes: { updated: changes } } });
+    });
+    return this.detail(auctionId, user);
+  }
+
+  async cancel(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await lockEditableAuction(tx, auctionId, user.id);
+      await tx.$executeRaw`
+        UPDATE auctions SET status = 'CANCELLED', ends_at = clock_timestamp() WHERE id = ${auctionId}::uuid`;
+      await tx.auctionRevision.create({
+        data: { auctionId, actorId: user.id, changes: { cancelled: { previousStatus: current.status } } },
       });
     });
     return this.detail(auctionId, user);

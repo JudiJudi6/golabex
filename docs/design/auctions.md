@@ -52,7 +52,8 @@ WHERE id = $1 AND seller_id = $u AND status = 'DRAFT'` + rewizja. 0 wierszy: bra
   `DRAFT` albo `ACTIVE` z `bid_count = 0` i `ends_at > clock_timestamp()`) + rewizja z różnicą pól. Błędy: brak/cudza
   → 404, oferty → 409 `AUCTION_HAS_BIDS`, po `ends_at` → 409 `AUCTION_ENDED`, inny status → 409 `AUCTION_NOT_ACTIVE`.
 - Zdjęcia: `design/uploads.md` (te same warunki).
-- `POST /:id/cancel`: ten sam warunek (`lockEditableAuction`) → `CANCELLED` + rewizja; broadcast `auction.ended` dla
+- `POST /:id/cancel`: ten sam warunek (`lockEditableAuction`) → `CANCELLED` z `ends_at = clock_timestamp()` (wymaga tego
+  `CHECK (status = 'DRAFT' OR ends_at IS NOT NULL)`) + rewizja; broadcast `auction.ended` dla
   `ACTIVE` dochodzi w E5 (moduł `realtime`).
 - Niezmienne po utworzeniu: numer obrączki, rasa, płeć, rok, cena wywoławcza, czas trwania (zmiana = anulowanie
   szkicu i nowy szkic).
@@ -99,7 +100,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
 - [x] **T3 (P1)** szkic i publikacja: `POST /auctions` (gołąb + aukcja + rewizja w transakcji, ponowne wystawienie,
   `RING_NUMBER_TAKEN`, `PIGEON_DATA_MISMATCH`), `POST /:id/publish` (jedno `UPDATE` z `clock_timestamp()`, `$executeRaw`
   z tagiem). Testy: VX07, V04 (`endsAt`, `sellerId`, `currentPrice`, `status` w ciele → 400), granice D8/D31 [→E2E].
-- [ ] **T4 (P1)** edycja i anulowanie przez `lockEditableAuction` (R2), rewizje z różnicą pól. Testy: V03 (cudza → 404),
+- [x] **T4 (P1)** edycja i anulowanie przez `lockEditableAuction` (R2), rewizje z różnicą pól. Testy: V03 (cudza → 404),
   oferta istnieje (wstawiona w teście bezpośrednio do `bids` i `bid_count`) → 409, po `ends_at` → 409 [→E2E].
 - [ ] **T5 (P1)** katalog i szczegóły: filtry jako DTO, `sort` enum → stały `orderBy`, `pageSize` 1-50, `ACTIVE`/`ENDED` wg
   R5, okładka z cache podpisów. Testy: V33 (`q` z ładunkami SQL, `sort` spoza enum → 400), szkic/`BLOCKED`/`CANCELLED`
