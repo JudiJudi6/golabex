@@ -146,10 +146,10 @@ T10 → T11 → T12.
     E3, odblokowanie (DR2, DR6, DR11-DR13, DR15).
   - [x] **T11f** `/admin/applications`: zakładki statusu, tabela, dialog przeglądu z zatwierdzeniem i odrzuceniem,
     obsługa `APPLICATION_NOT_PENDING` (DR3).
-  - [ ] **T11g** `pnpm --filter frontend lint`, `typecheck`, `test`; `/design-review` i `/qa` przy 375 i 1280 px
+  - [x] **T11g** `pnpm --filter frontend lint`, `typecheck`, `test`; `/design-review` i `/qa` przy 375 i 1280 px
     kontami z `pnpm cli:seed-dev` (stany z tabeli `ui.md` §9.1, BUYER na `/admin/users` bez mignięcia treści).
-    Stan 2026-12-24: lint, typecheck, testy (44/44) i `/qa` zrobione (kontami syntetycznymi zamiast seed, bo hasło
-    seed jest w `.env`; 3 błędy poprawione, `12` §3.3); zostaje `/design-review`.
+    Zrobione 2026-12-24 kontami syntetycznymi zamiast seed (hasło seed jest w `.env`): lint, typecheck, testy
+    (44/44), `/qa` (3 błędy, `12` §3.3) i `/design-review` (6 ustaleń, `12` §3.4).
 - [ ] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
   `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`.
 

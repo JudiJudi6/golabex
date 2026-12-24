@@ -177,3 +177,23 @@ Odłożone (niski priorytet, dostępność i UX, nie zabezpieczenia; w `state.md
 lub odrzuceniu fokus wraca na `body`, bo wyzwalacz znika z listy oczekujących (luka w `ui.md`); ręcznie wpisane
 `?page=7` ląduje na stronie 1 zamiast ostatniej (scenariusz DR13 po mutacji działa); przyczyna odrzucenia w tabeli
 ucięta do jednej linii, pełny tekst w `title` i w DOM.
+
+### 3.4. /design-review E3 (2026-12-24)
+
+Te same ekrany co w §3.3, przy 375 i 1280 px, wobec `docs/design/ui.md` §2 i §9.1 (przeglądarka bez głowy, konta
+syntetyczne). Tryb aplikacji: tabele i formularze, bez mozaiki kart, Plex Sans i Plex Mono, tokeny z `@theme`, brak
+wzorców „AI slop”. Sześć ustaleń średniej wagi, każde poprawione osobnym commitem i sprawdzone w przeglądarce
+(pomiar w DOM i zrzut po przebudowie kontenera):
+
+| Ustalenie | Przyczyna | Poprawka | Sprawdzenie |
+|---|---|---|---|
+| nagłówki sekcji konta 18 px, poza skalą 20/24/32 z `ui.md` §2 i inne niż h2 dialogów (20 px) | `text-lg` | `text-xl` w Profile, Security (2×), Breeder application | h2 = 20 px |
+| nagłówek „Two-factor authentication” wisi między formularzami (16 px nad i pod) | jeden `gap-4` dla obu sekcji | `mt-4` nad nagłówkiem, gdy sekcja hasła jest widoczna | 32 px nad, 16 px pod |
+| po „Apply again” znika przyczyna odrzucenia, użytkownik poprawia wniosek na ślepo | formularz zastępował cały stan `REJECTED` | `RejectionNotice` nad formularzem zamiast zdania wstępnego | przyczyna widoczna nad polami, fokus na „Farm name” |
+| odznaka „Pending verification” łamie się na dwie linie w wąskiej kolumnie | brak `whitespace-nowrap` w `StatusBadge` | `whitespace-nowrap` | wysokość odznaki 26 px |
+| tabele admina przy 375 px: e-maile cięte w środku słowa, „QA Loft North” po słowie w linii, numer rejestru i nagłówki łamane | `break-all` i obcięta przyczyna zaniżają minimalne szerokości, więc układ tabeli ściskał kolumny tekstowe | `whitespace-nowrap` w `TH`, minimalne szerokości kolumn User/Applicant, Farm, Registry no., Region | tabele 845 i 1082 px w `TableScroll`, dokument 375 px; na 1280 px tabela wniosków mieści się bez przewijania |
+| „Block” i „Reject” miały czerwony tekst, a wyświetlały się w kolorze tekstu | klasa `text-danger` z wywołania przegrywała z `text-text` wariantu `secondary` (kolejność w CSS) | wariant `secondary-danger` w `Button` | kolor obliczony `rgb(197, 48, 48)` = `danger` |
+
+Odłożone (kosmetyka): nazwa użytkownika w nagłówku w kolorze `muted` wygląda jak nieaktywny link; znak marki ma
+28 px wysokości (cel dotyku); komórki tabeli wyrównane do góry, a przycisk akcji ma 44 px; e-mail w dialogu
+przeglądu łamany w środku (`break-all`); komunikat dla ADMIN na zakładce wniosku bez nagłówka.
