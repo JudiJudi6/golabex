@@ -22,6 +22,8 @@ export const ErrorCode = {
   APPLICATION_OPEN: { status: 409, message: 'You already have an open breeder application' },
   REPORT_OPEN: { status: 409, message: 'You already reported this auction' },
   MFA_ALREADY_ENABLED: { status: 409, message: 'Two-factor authentication is already enabled' },
+  MFA_NOT_ENABLED: { status: 409, message: 'Two-factor authentication is not enabled' },
+  MFA_SETUP_REQUIRED: { status: 409, message: 'Start two-factor setup first' },
   PAYMENT_NOT_PENDING: { status: 409, message: 'The payment is no longer pending' },
   PAYMENT_WINDOW_CLOSING: { status: 409, message: 'The payment window is about to close' },
   UNBLOCK_AFTER_END: { status: 409, message: 'The auction cannot be unblocked after its end time' },

@@ -5,6 +5,7 @@ import { MailModule } from '../mail/mail.module.js';
 import { ACCESS_TOKEN_TTL_SECONDS, JWT_AUDIENCE, JWT_ISSUER } from './auth.constants.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { LockoutService } from './lockout.service.js';
 import { PasswordsService } from './passwords.service.js';
 import { SessionsService } from './sessions.service.js';
 
@@ -27,6 +28,6 @@ import { SessionsService } from './sessions.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, PasswordsService, SessionsService],
+  providers: [AuthService, LockoutService, PasswordsService, SessionsService],
 })
 export class AuthModule {}

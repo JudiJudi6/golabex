@@ -231,6 +231,17 @@ describe('Authentication', () => {
       expect(await eventsOf(app, { userId: user.id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
     });
 
+    it('VE04 keeps the owner signed in when strangers lock the account through login', async () => {
+      const user = await createUser(app);
+      const session = await login(app, user.email);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await client().post('/auth/login', { email: user.email, password: `wrong passphrase ${attempt}` });
+      }
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lockedUntil).not.toBeNull();
+      expect(await prisma.session.count({ where: { userId: user.id, revokedAt: { not: null } } })).toBe(0);
+      expect((await client().get('/auth/me', accessCookie(session))).status).toBe(200);
+    });
+
     it('VE04 does not count failures older than the 15-minute window', async () => {
       const user = await createUser(app);
       for (let attempt = 0; attempt < 4; attempt += 1) {
