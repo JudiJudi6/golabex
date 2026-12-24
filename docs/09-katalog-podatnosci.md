@@ -513,3 +513,24 @@ przez hashowanie. Reset hasła konta z MFA nie zeruje licznika ani blokady. D33.
 step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez liczenia).
 **Kod:** `backend/src/auth/lockout.service.ts` (`attempt`, `registerFailure`), `backend/src/auth/auth.service.ts`
 (`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`stepUp`, `enable`, `disable`, `settle`)
+
+### P60 - Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras
+**Źle:** reguła „trasa z `ADMIN` w `@Roles` wymaga sesji z MFA” bez wyjątków (admin bez MFA nie dojdzie do
+`/account/mfa/setup`, zakleszczenie) albo reguła tylko dla tras z `@Roles('ADMIN')` jako jedyną rolą (każda trasa
+wspólna i każda nowa jest dla admina bez MFA otwarta, fail open).
+**Dobrze:** reguła po roli użytkownika na każdej trasie z `@Roles`, z czterema jawnie oznaczonymi wyjątkami
+(`@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`); najpierw sprawdzana
+rola, potem MFA. D34. Status: PLAN (E3 T1, VE31, VX16).
+
+### P61 - Odblokowanie konta, które omija weryfikację e-maila
+**Źle:** `unblock` ustawia zawsze `status = 'ACTIVE'`. Konto zablokowane przed potwierdzeniem adresu (np. zajęcie
+cudzego e-maila, D29 p.1) staje się aktywne bez kliknięcia linku.
+**Dobrze:** `ACTIVE` tylko przy `email_verified_at IS NOT NULL`, w przeciwnym razie `PENDING_VERIFICATION`; warunek
+w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: PLAN (E3 T8, VE32).
+
+### P62 - Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany”
+**Źle:** `RolesGuard` przepuszcza trasę bez metadanych. Zapomniany dekorator na nowym kontrolerze admina daje dostęp
+każdemu kupującemu.
+**Dobrze:** brak `@Roles` na trasie spoza `@Public()` → 403; test metadanych porównuje role każdej trasy z kolumną
+„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: PLAN (E3 T1).
+

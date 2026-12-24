@@ -30,7 +30,8 @@ Decyzje: D7, D15, D19, D22.
 | `verify-email` | użytkownik | rejestracja, ponowne wysłanie |
 | `registration-attempt` | właściciel istniejącego adresu | rejestracja na istniejący e-mail |
 | `password-reset` | użytkownik | forgot-password (także konto niepotwierdzone) |
-| `password-changed` | użytkownik | zmiana lub reset hasła |
+| `password-changed` | użytkownik | reset hasła (wariant „all sessions signed out”) albo zmiana hasła w ustawieniach (wariant „other sessions signed out”, E3) |
+| `account-blocked` | użytkownik | blokada konta przez admina; bez treści uzasadnienia (E3) |
 | `account-locked` | użytkownik | blokada po nieudanych próbach |
 | `outbid` | poprzedni lider | nowa najwyższa oferta |
 | `auction-won` | zwycięzca | zamknięcie aukcji (link do płatności, termin) |

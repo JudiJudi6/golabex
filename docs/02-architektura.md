@@ -201,15 +201,13 @@ GolabEx/
       main.ts, app.module.ts
       config/               walidacja .env, stałe bezpieczeństwa
       common/               guardy, dekoratory, filtr wyjątków, logowanie, prisma
-      auth/                 rejestracja, logowanie, sesje, reset, MFA
-      users/                profil, konto
-      breeder-applications/
+      auth/                 rejestracja, logowanie, sesje, reset, MFA, profil i hasło (/account), blokowanie użytkowników przez admina (D34)
+      breeder-applications/ wniosek hodowcy: strona użytkownika i decyzje admina
       auctions/             katalog, CRUD, zdjęcia, historia zmian
       bids/                 składanie ofert, reguły
       realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
       payments/             Stripe Checkout, webhook
       reports/              zgłoszenia
-      admin/                endpointy administratora
       security-events/      dziennik, alerty
       mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
       storage/              Supabase, przetwarzanie zdjęć

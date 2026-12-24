@@ -374,7 +374,7 @@ podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty
 **Decyzja.** Kolejność globalnych guardów: `IpThrottlerGuard` (globalny limit per IP) → `OriginGuard` (D4) →
 `JwtAuthGuard` → `RolesGuard` → `UserThrottlerGuard` (klucz = `user.id`, tylko na trasach ofert, uploadu i zgłoszeń).
 Limity per użytkownik z D30 egzekwuje wyłącznie drugi throttler, bo dopiero po `JwtAuthGuard` znamy użytkownika
-(ENG-9). Trasy admina mają dodatkowo `MfaGuard` (D3 p.6).
+(ENG-9). Wymuszenie MFA admina to reguła w `RolesGuard` (D6 p.8, D34), bez osobnego `MfaGuard`.
 `JwtAuthGuard` przepuszcza tylko endpointy oznaczone `@Public()`. `RolesGuard` wymaga `@Roles(...)` na każdym
 endpoincie chronionym; brak dekoratora na chronionym endpoincie = 403 (nie „dowolna rola”).
 Sprawdzanie **właściciela zasobu** robi serwis: zapytanie zawsze filtruje po `id` **i** właścicielu
@@ -803,3 +803,45 @@ licznika, więc ktoś z dostępem do skrzynki ofiary mógł po każdej blokadzie
 - Osobny licznik porażek MFA: zmiana schematu przy tym samym efekcie co p.4.
 
 **OWASP.** A07 (CWE-307, CWE-367), A06 Insecure Design (wyścig check-then-act).
+
+---
+
+## D34 - `RolesGuard`: jawne `@Roles` na każdej trasie chronionej, MFA admina z jawnymi wyjątkami; moduły E3 -> PRZYJĘTE (2026-12-24, przegląd /plan-eng-review E3)
+
+**Problem.** D6 p.8 mówi: „trasa wymagająca roli `ADMIN` bez `sessions.mfa = true` → 403 `MFA_REQUIRED`”, a D14:
+„brak `@Roles` na chronionym endpoincie = 403”. Złożone dosłownie dają dwa błędy. (1) Trasy z E1 i E2 chronione
+sesją (`GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup|enable|disable`) nie mają `@Roles`, więc
+włączenie `RolesGuard` odcięłoby wszystkich od własnego konta. (2) Jeśli te trasy dostaną `@Roles` z `ADMIN`, reguła
+MFA odcina admina bez MFA od `mfa/setup` i `mfa/enable`, czyli od jedynej drogi do spełnienia reguły (zakleszczenie),
+oraz od `/auth/me`, z którego frontend wie, że trzeba przekierować do konfiguracji. Z kolei zawężenie reguły do tras
+„tylko dla `ADMIN`” zostawia adminowi bez MFA wszystkie trasy wspólne (profil, hasło, a w przyszłości każdą nową),
+więc nowa trasa byłaby domyślnie otwarta: fail open.
+
+**Decyzja.**
+1. Każda trasa bez `@Public()` ma `@Roles(...)` z jawną listą ról, bez hierarchii (`BREEDER` nie dziedziczy po
+   `BUYER` w kodzie, lista wymienia obie). Trasy „dowolny zalogowany” dostają stałą `ALL_ROLES` (`BUYER`, `BREEDER`,
+   `ADMIN`). Brak `@Roles` na trasie chronionej → 403 `FORBIDDEN` i zdarzenie `ACCESS_DENIED` (fail closed).
+2. Reguła MFA działa po roli **użytkownika**, nie trasy: `user.role = ADMIN` i `session.mfa = false` → 403
+   `MFA_REQUIRED` na każdej trasie z `@Roles`, chyba że trasa ma `@AllowWithoutMfa()`. Wyjątki są dokładnie cztery:
+   `GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup`, `POST /account/mfa/enable`. Nowa trasa bez
+   dekoratora jest więc dla admina bez MFA zamknięta. Kolejność w `RolesGuard`: najpierw rola (403 `FORBIDDEN`),
+   potem MFA (403 `MFA_REQUIRED`), żeby kupujący nie dowiadywał się o regule MFA trasy admina.
+3. Po `mfa/enable` bieżąca sesja ma `mfa = true` (E2), więc trasy admina działają bez ponownego logowania.
+4. Test metadanych w `route-inventory.e2e-spec.ts`: każda trasa spoza `@Public()` ma `@Roles`, zbiór ról zgadza się
+   z kolumną „Upr.” w `06`, a `@AllowWithoutMfa()` ma dokładnie cztery trasy z p.2 (VX16).
+5. Moduły E3 (zamiast `users/` i `admin/` z pierwotnego `02` §5): profil i zmiana hasła w module `auth`
+   (`account.controller.ts`, `account.service.ts`), bo korzystają z `SessionsService`, `PasswordsService`,
+   `LockoutService` i potwierdzenia hasłem z E2; potwierdzenie hasłem (`stepUp` + `settle` z `mfa.service.ts`)
+   wydzielone do `step-up.service.ts` dla dwóch wywołujących. Blokowanie użytkowników w `auth`
+   (`admin-users.controller.ts` + istniejący `AdminAccountsService`). Wnioski hodowcy z obu stron w module
+   `breeder-applications`. Trasy admina aukcji i zgłoszeń (E4, E7) trafią do modułów `auctions` i `reports`.
+   Ochronę daje `@Roles('ADMIN')` na kontrolerze, nie katalog `admin/`.
+
+**Odrzucone.**
+- Reguła MFA tylko na trasach z `@Roles('ADMIN')` jako jedyną rolą: fail open dla tras wspólnych i każdej nowej.
+- `MfaGuard` dopasowany po prefiksie `/admin`: odrzucony już w D6 p.8 (obejście inną pisownią, martwy kod).
+- `@Roles` opcjonalne z domyślnym „dowolny zalogowany”: zapomniany dekorator na trasie admina daje dostęp każdemu.
+- Osobny moduł `admin/` z serwisem sięgającym do cudzych tabel: logika domeny rozjeżdża się na dwa miejsca.
+
+**OWASP.** A01 (CWE-862, CWE-285), A07 (wymuszenie MFA), ASVS V8.2, V6.3.
+

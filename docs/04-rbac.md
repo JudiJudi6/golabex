@@ -62,7 +62,8 @@ Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
 |---|---|---|
 | `@Public()` | `backend/src/common/auth/public.decorator.ts` | jawne oznaczenie wyjątku od deny-by-default |
 | `JwtAuthGuard` | `backend/src/common/auth/jwt-auth.guard.ts` | weryfikacja JWT (alg, iss, aud, exp) + sesja i użytkownik z bazy |
-| `@Roles()` + `RolesGuard` | `backend/src/common/auth/roles.guard.ts` | brak `@Roles` na chronionym endpoincie = 403 |
+| `@Roles()` + `RolesGuard` | `backend/src/common/auth/roles.decorator.ts`, `roles.guard.ts` | brak `@Roles` na chronionym endpoincie = 403; lista ról jawna, bez hierarchii (`ALL_ROLES` dla „dowolny zalogowany”); admin z sesją bez MFA → 403 `MFA_REQUIRED` poza trasami z `@AllowWithoutMfa()` (D34) |
+| `@AllowWithoutMfa()` | `backend/src/common/auth/roles.decorator.ts` | dokładnie `GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup`, `POST /account/mfa/enable` (D34 p.2); lista sprawdzana testem VX16 |
 | `@CurrentUser()` | `backend/src/common/auth/current-user.decorator.ts` | tożsamość tylko z sesji, nigdy z parametru |
 | warunek właściciela | serwisy modułów | zapytanie z `id` i właścicielem; brak = 404 |
 

@@ -35,7 +35,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=`; wyjątek `/auth/mfa/verify`: bez odświeżenia, od razu `/login?expired=1&next=` (wygasłe wyzwanie, VX15) |
 | <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny, bez odświeżenia i ponowienia (jedna próba = jedno zliczenie blokady, D33) |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
-| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | trasa z `@Roles('ADMIN')` bez sesji po MFA (reguła w `RolesGuard`, od E3, D6 p.8) | `/account/security?setup=required` |
+| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | użytkownik z rolą `ADMIN` i sesją bez MFA na trasie innej niż `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable` (reguła w `RolesGuard`, od E3, D6 p.8, D34) | `/account/security?setup=required` |
 | <a id="ORIGIN_REJECTED"></a>`ORIGIN_REJECTED` | 403 | „Origin header missing or not equal to the application origin” | błąd ogólny z `requestId` |
 | <a id="EMAIL_NOT_VERIFIED"></a>`EMAIL_NOT_VERIFIED` | 403 | poprawne hasło, e-mail niepotwierdzony | akcja „Resend verification e-mail” |
 | <a id="NOT_FOUND"></a>`NOT_FOUND` | 404 | zasób nie istnieje albo nie należy do użytkownika / jest dla niego niewidoczny (D14) | nakładka niedostępności |
@@ -51,6 +51,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="PHOTO_LIMIT"></a>`PHOTO_LIMIT` | 409 | po dodaniu byłoby więcej niż 5 zdjęć | komunikat z limitem |
 | <a id="RING_NUMBER_TAKEN"></a>`RING_NUMBER_TAKEN` | 409 | numer obrączki należy do innego właściciela albo gołąb jest już wystawiony | błąd pod polem |
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
+| <a id="APPLICATION_NOT_PENDING"></a>`APPLICATION_NOT_PENDING` | 409 | decyzja o wniosku, który nie jest już `PENDING` (np. drugi admin zdecydował wcześniej, od E3) | odświeżenie listy wniosków |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
 | <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` albo `mfa/enable` przy włączonym MFA (ENG-12) | widok „MFA on” |
 | <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
@@ -156,11 +157,11 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | Metoda | Ścieżka | Żądanie | Odpowiedź |
 |---|---|---|---|
 | GET | `/users` | `?q&role&status&page` | `200 { items: [{ id, email, displayName, role, status, mfaEnabled, createdAt }], page, pageSize, total }` |
-| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` / `403 FORBIDDEN` dla siebie i innego admina |
-| POST | `/users/:id/unblock` | - | `200` / `403 FORBIDDEN` jak wyżej |
+| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` (także gdy już zablokowany, bez skutków ubocznych) / `403 FORBIDDEN` dla siebie i innego admina / `404` |
+| POST | `/users/:id/unblock` | - | `200` (konto bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`) / `403 FORBIDDEN` jak wyżej / `404` |
 | GET | `/breeder-applications` | `?status&page` | `200 { items, page, pageSize, total }` |
-| POST | `/breeder-applications/:id/approve` | - | `200` |
-| POST | `/breeder-applications/:id/reject` | `{ reason }` | `200` |
+| POST | `/breeder-applications/:id/approve` | - | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
+| POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
 | GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |
 | GET | `/auctions/:id/revisions` | - | `200 { items: [{ actor, changes, createdAt }], page, pageSize, total }` |
 | POST | `/auctions/:id/block` | `{ reason }` | `200` |
@@ -170,6 +171,9 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/security-events` | `?type&severity&userId&from&to&page` | `200 { items: [{ id, createdAt, type, severity, userId, ip, requestId, details }], page, pageSize, total }` |
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
+`:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` i `/breeder-applications*` powstają w E3
+(`design/admin.md` §7), `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe
 

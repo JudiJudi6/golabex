@@ -76,7 +76,7 @@ przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
 | `/breeder/auctions` | moje aukcje ze stanem płatności | H | `GET /account/auctions` |
 | `/breeder/auctions/new` | kreator: Details → Photos (0-5) → Review & publish | H | `POST /auctions`, `/photos`, `/publish` |
 | `/breeder/auctions/[id]/edit` | edycja szkicu albo aukcji bez ofert | H + właściciel | `PATCH /auctions/:id`, `/photos` |
-| `/admin` | przekierowanie do `/admin/reports` | A | - |
+| `/admin` | przekierowanie do `/admin/reports` (do E7: `/admin/users`) | A | - |
 | `/admin/users`, `/admin/applications`, `/admin/auctions`, `/admin/reports`, `/admin/events` | panel admina | A | `/admin/*` |
 | `/admin/auctions/[id]` | rewizje pole po polu (przed/po) | A | `GET /admin/auctions/:id/revisions` |
 | `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |

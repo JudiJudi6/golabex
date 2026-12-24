@@ -44,17 +44,16 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md`, `docs/04-rbac.md`, wiersz E3 w `14-plan-implementacji.md` | nie zaczęty | `/plan-eng-review`, potem gałąź `feat/e3-rbac` od `feat/e2-mfa` |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | `/plan-eng-review` zrobiony (21 ustaleń → D34, R1-R10, zadania T1-T12, VE31-VE34, VX16, P60-P62) | gałąź `feat/e3-rbac` od `feat/e2-mfa`, T1 |
 
 ## Następny krok
 
-**E3 RBAC i konto: `/plan-eng-review`** na `docs/design/admin.md`, `docs/04-rbac.md` i wierszu E3 z
-`docs/14-plan-implementacji.md` (zakres: `RolesGuard` z regułą „admin bez sesji po MFA → 403 `MFA_REQUIRED`” (D6 p.8,
-V20 druga połowa, A01 #17 w `08`), `@Roles`, `PATCH /account/profile`, `POST /account/password`, wniosek hodowcy,
-admin: użytkownicy (block/unblock) i wnioski, `seed-dev` część kont). Wynik przeglądu: poprawki w `docs/` i zadania
-T1-Tn w `design/admin.md`, potem gałąź `feat/e3-rbac` od `feat/e2-mfa` i implementacja. Sprawdzenie po każdej zmianie:
-`pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint, typecheck.
-Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
+**E3 implementacja: gałąź `feat/e3-rbac` od `feat/e2-mfa`, zadanie T1** z `docs/design/admin.md` §7 (`RolesGuard`
+z `@Roles`, `ALL_ROLES`, `@AllowWithoutMfa` wg D34; `@Roles` na istniejących trasach E1/E2; testy VX16 i VE31),
+potem T2-T12 w kolejności z §7 (pasy w §10). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
+`backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
+każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
+typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 
@@ -94,7 +93,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | - | |
+| E3 RBAC i konto | W TOKU (plan po `/plan-eng-review`, kod nie zaczęty) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -106,6 +105,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | `/plan-eng-review` E3: D34 (jawne `@Roles` na każdej trasie, reguła MFA admina po roli użytkownika z czterema wyjątkami `@AllowWithoutMfa`, moduły bez `users/` i `admin/`), poprawka D14; `admin.md` §1, §7-§10 (T1-T12, tryby awarii, macierz testów, rejestr R1-R10); `04`, `06` (`APPLICATION_NOT_PENDING`, idempotentna blokada, odblokowanie do `PENDING_VERIFICATION`), `02` §5, `05`, `12` (VE31-VE34, VX16), `09` (P60-P62), `14`, `notifications.md`, `ui.md`; zewnętrzny głos niedostępny |
 | 2026-12-24 | E2 zamknięty: `/document-release` (README: status, MFA w „Pierwsze konto”, hasło admina ze stdin bez TTY, wymuszenie MFA admina w UI i `--reset-mfa` dla każdej roli; `02` nota o `LockoutService.attempt()`; `06` stan tras `/account`) |
 | 2026-12-24 | E2 `/review` + `/cso` (agenty w tle, na prośbę użytkownika): atomowa blokada konta `LockoutService.attempt()` z `SELECT … FOR UPDATE` dla logowania, `mfa/verify` i step-upu, reset hasła konta z MFA nie zdejmuje blokady (D33, VE30, P59); kod spoza formatu → 400, `--reset-mfa` przy wyłączonym MFA odmawia, właściwy błąd przy wyścigu `enable`/`setup`; testy A2/A4/A5 → VE29; T9: `08`, `09` (P54-P59), `fragmenty-kodu.md` (F30-F37), `scenariusz-obrony.md`, `raport.md`, `12`; rozjazdy D3, D13, `admin.md`, `06`, `auth.md` poprawione; SD35, SD36 |
 | 2026-12-24 | E2 T8: `/login/mfa` (TOTP albo kod zapasowy), `/account/security` (setup z QR, enable, kody raz z Copy/Download, disable; admin bez wyłączania), `AdminMfaGate`, klient API ponawia tylko po `UNAUTHENTICATED` (VX15); `/qa` na 375 i 1280 px: poprawione schowek, nagłówek i siatka kodów |
