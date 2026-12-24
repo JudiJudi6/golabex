@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import { type AuthUser, CurrentUser } from '../common/auth/auth-user.js';
 import { Public } from '../common/auth/public.decorator.js';
+import { ALL_ROLES, AllowWithoutMfa, Roles } from '../common/auth/roles.decorator.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { requestContext } from '../common/http/request-context.js';
 import {
@@ -106,6 +107,8 @@ export class AuthController {
     }
   }
 
+  @Roles(...ALL_ROLES)
+  @AllowWithoutMfa()
   @Post('logout')
   @HttpCode(204)
   async logout(
@@ -134,6 +137,8 @@ export class AuthController {
     await this.auth.resetPassword(dto, requestContext(request));
   }
 
+  @Roles(...ALL_ROLES)
+  @AllowWithoutMfa()
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<MeResponse> {
     return this.auth.me(user);

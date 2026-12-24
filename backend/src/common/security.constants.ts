@@ -4,3 +4,6 @@ export const STATE_CHANGING_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT
 export const SERVICE_BUSY_RETRY_AFTER_SECONDS = 5;
 export const SECURITY_EVENT_WINDOW_MS = 60_000;
 export const USER_AGENT_MAX_LENGTH = 200;
+export const ADMIN_REASON_LENGTH = { min: 5, max: 500 } as const;
+export const SINGLE_LINE_TEXT_PATTERN = /^[^\p{Cc}]*$/u;
+export const MULTI_LINE_TEXT_PATTERN = /^(?:[^\p{Cc}]|[\n\t])*$/u;

@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a, E1 i E2 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i część A01, A04, A09 po E1 i E2; wymuszenie MFA admina na serwerze w E3) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E3 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A04, A09 częściowo) |
 | 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E1, `pnpm audit` z 2026-12-23 (9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24) |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -126,3 +126,30 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   próby, `--reset-mfa` przy wyłączonym MFA odmawia bez fałszywego zdarzenia, właściwy błąd przy wyścigu `enable`
   z `setup`, opóźnione zwolnienie URL pobieranego pliku kodów. `/cso` pracował w trybie częściowym (limit czasu
   przebiegu); nieprzejrzane: zależności (OSV), skanery, frontend w głąb. Obserwacja bez podatności: SD35.
+
+### E3 RBAC i konto (2026-12-24, ZROBIONE)
+
+- **Zrealizowane:** `RolesGuard` jako czwarty globalny guard: każda trasa spoza `@Public()` ma jawną listę ról,
+  brak `@Roles` to 403 dla wszystkich, a test metadanych porównuje role każdej trasy z dokumentacją API (F38, P62,
+  VX16). Wymuszenie MFA admina działa na serwerze: admin bez sesji po MFA dostaje 403 `MFA_REQUIRED` wszędzie poza
+  czterema jawnie oznaczonymi trasami potrzebnymi do konfiguracji MFA (D34, P60, VE31). Rola i status są czytane
+  z bazy przy każdym żądaniu, więc blokada i zatwierdzenie wniosku działają od następnego żądania. Profil i zmiana
+  hasła (step-up liczony do blokady, inne sesje unieważnione w tej samej transakcji, F39, VE34). Wniosek hodowcy:
+  jeden otwarty na użytkownika (częściowy `UNIQUE`), decyzja admina warunkowym `UPDATE … status = 'PENDING'`, zmiana
+  roli tylko `BUYER` → `BREEDER` (F41, VE33). Admin blokuje i odblokowuje użytkowników (bez innych adminów i bez
+  siebie; odblokowanie bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`, F40, P61, VE32). Każda akcja admina
+  zapisuje `ADMIN_ACTION` z uzasadnieniem; e-mail o blokadzie celowo bez treści uzasadnienia. `seed-dev` tworzy konta
+  demonstracyjne tylko w `development`/`test` (VX03). Ekrany `/account`, `/account/security`,
+  `/account/breeder-application`, `/admin/users`, `/admin/applications`; frontend tylko ukrywa elementy.
+- **Proponowane, nie zrealizowane:** pełna macierz RBAC V02 i testy IDOR V03 dochodzą z trasami aukcji, ofert
+  i płatności (E4-E6); blokada aukcji użytkownika przy blokadzie konta w E4 (`design/admin.md` §2).
+- **Przegląd `/review` + audyt `/cso`:** jeden defekt, zamknięty w D35: długość i wzorzec tekstu wolnego liczone na
+  surowym wejściu, a przycinanie tylko w formularzu, więc wywołanie API z pominięciem UI zapisywało powód blokady
+  albo odrzucenia z samych spacji i nazwę użytkownika `"     "`. Poprawka: `@Trim()` przed walidatorami w DTO, test
+  VX17 (bez poprawki pada 10 z 11 przypadków; F42, P63). `/cso` w trybie diff, częściowy (bez skanerów i bez
+  odtworzenia w kontenerze): brak dalszych wspieranych podatności; sprawdzone m.in. blokada samego siebie, wyścig
+  decyzji i blokady, ucieczka HTML powodu w e-mailu, rola z bazy zamiast z tokenu.
+- **`/qa` i `/design-review` (375 i 1280 px):** 3 błędy UI poprawione (ocena 95 → 99), 6 ustaleń wizualnych
+  poprawionych; drobne sprawy dostępności i kosmetyki odłożone (`12` §3.3, §3.4, `state.md`).
+- **Trudniejsze niż w planie:** dosłowne złożenie D6 p.8 z D14 dawało zakleszczenie admina bez MFA albo regułę
+  otwartą dla nowych tras; rozwiązanie po roli użytkownika z jawnymi wyjątkami wymagało decyzji D34 przed kodem.

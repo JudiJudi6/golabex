@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ApiError } from '../common/errors/api-error.js';
 import { PASSWORD_EMAIL_LOCAL_PART_MIN, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './auth.constants.js';
 
 export type PasswordPolicyViolation =
@@ -33,4 +34,14 @@ export function passwordPolicyViolations(password: string, email: string): Passw
     violations.push('passwordContainsEmail');
   }
   return violations;
+}
+
+export function assertPasswordPolicy(field: string, password: string, email: string): void {
+  const violations = passwordPolicyViolations(password, email);
+  if (violations.length > 0) {
+    throw new ApiError(
+      'VALIDATION_FAILED',
+      violations.map((code) => ({ field, code })),
+    );
+  }
 }

@@ -3,9 +3,11 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from './auth/auth.module.js';
+import { BreederApplicationsModule } from './breeder-applications/breeder-applications.module.js';
 import { IpThrottlerGuard } from './common/auth/ip-throttler.guard.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { OriginGuard } from './common/auth/origin.guard.js';
+import { RolesGuard } from './common/auth/roles.guard.js';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter.js';
 import { validationExceptionFactory } from './common/errors/validation-exception.factory.js';
 import { JsonOnlyMiddleware } from './common/http/json-only.middleware.js';
@@ -27,6 +29,7 @@ export class AppModule implements NestModule {
         PrismaModule,
         SecurityEventsModule,
         AuthModule,
+        BreederApplicationsModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({
           throttlers: [{ name: 'default', ttl: GLOBAL_THROTTLE.ttlMs, limit: GLOBAL_THROTTLE.limit }],
@@ -37,6 +40,7 @@ export class AppModule implements NestModule {
         { provide: APP_GUARD, useClass: IpThrottlerGuard },
         { provide: APP_GUARD, useClass: OriginGuard },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         {
           provide: APP_PIPE,

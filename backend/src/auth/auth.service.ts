@@ -11,7 +11,7 @@ import { EMAIL_VERIFICATION_TTL_MS, PASSWORD_RESET_TTL_MS } from './auth.constan
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './auth.dto.js';
 import { LockoutService } from './lockout.service.js';
 import { MfaService } from './mfa.service.js';
-import { passwordPolicyViolations } from './password-policy.js';
+import { assertPasswordPolicy } from './password-policy.js';
 import { PasswordsService } from './passwords.service.js';
 import { type IssuedSession, SessionsService } from './sessions.service.js';
 import { generateToken, hashToken } from './tokens.js';
@@ -41,7 +41,7 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto, context: RequestContext): Promise<void> {
-    this.assertPasswordPolicy('password', dto.password, dto.email);
+    assertPasswordPolicy('password', dto.password, dto.email);
     const passwordHash = await this.passwords.hash(dto.password);
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { email: true } });
     if (existing !== null) {
@@ -204,7 +204,7 @@ export class AuthService {
 
   async resetPassword(dto: ResetPasswordDto, context: RequestContext): Promise<void> {
     const record = await this.findUsableEmailToken(dto.token, 'RESET_PASSWORD');
-    this.assertPasswordPolicy('newPassword', dto.newPassword, record.user.email);
+    assertPasswordPolicy('newPassword', dto.newPassword, record.user.email);
     const passwordHash = await this.passwords.hash(dto.newPassword);
     const reset = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -237,7 +237,7 @@ export class AuthService {
       throw new ApiError('INVALID_TOKEN');
     }
     this.afterCommit.run('password-changed-email', () =>
-      this.mail.send({ to: record.user.email, template: 'password-changed', data: {} }),
+      this.mail.send({ to: record.user.email, template: 'password-changed', data: { signedOut: 'all' } }),
     );
   }
 
@@ -251,16 +251,6 @@ export class AuthService {
       select: { id: true, email: true, displayName: true, role: true, mfaEnabled: true },
     });
     return { ...found, mfaSession };
-  }
-
-  private assertPasswordPolicy(field: string, password: string, email: string): void {
-    const violations = passwordPolicyViolations(password, email);
-    if (violations.length > 0) {
-      throw new ApiError(
-        'VALIDATION_FAILED',
-        violations.map((code) => ({ field, code })),
-      );
-    }
   }
 
   private async createPendingUser(dto: RegisterDto, passwordHash: string, context: RequestContext): Promise<string | null> {

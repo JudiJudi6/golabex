@@ -7,9 +7,11 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etapy E0a (szkielet), E1 (uwierzytelnianie) i E2 (MFA) zamknięte, następny E3 (RBAC i konto). Działa
-> rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset hasła, MFA (TOTP
-> i kody zapasowe) z logowaniem dwuetapowym oraz konto admina z CLI; e-maile lokalnie trafiają do Mailpit.
+> Status: etapy E0a (szkielet), E1 (uwierzytelnianie), E2 (MFA) i E3 (RBAC i konto) zamknięte, następny E4 (aukcje
+> i zdjęcia). Działa rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset
+> hasła, MFA (TOTP i kody zapasowe) z logowaniem dwuetapowym, konto admina z CLI, role z wymuszeniem MFA admina na
+> serwerze, profil i zmiana hasła, wniosek o rolę hodowcy oraz panel admina (użytkownicy, wnioski); e-maile lokalnie
+> trafiają do Mailpit.
 > Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania
@@ -66,15 +68,29 @@ docker compose exec backend node dist/cli/create-admin.js --email admin@example.
 ```
 
 Konto jest od razu aktywne. Po pierwszym logowaniu aplikacja przekierowuje admina do `/account/security?setup=required`
-i do czasu włączenia MFA pokazuje tylko tę stronę; admin nie może wyłączyć MFA. Serwerową blokadę tras admina bez sesji
-po MFA (`403 MFA_REQUIRED`) dodaje E3. Istniejący e-mail kończy się błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
+i do czasu włączenia MFA pokazuje tylko tę stronę; admin nie może wyłączyć MFA. Serwer odpowiada `403 MFA_REQUIRED` na
+każdą trasę poza `/auth/me`, wylogowaniem i konfiguracją MFA, dopóki sesja admina nie przejdzie MFA (E3, `RolesGuard`). Istniejący e-mail kończy się błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
 
 ```bash
 docker compose exec backend node dist/cli/create-admin.js --email admin@example.test --reset-mfa
 ```
 
 To wyłącza MFA i wylogowuje wszystkie sesje konta (dowolnej roli); przy następnym logowaniu MFA trzeba skonfigurować
-od nowa. Dla konta bez włączonego MFA polecenie kończy się błędem i niczego nie zmienia.
+od nowa. Dla konta bez włączonego MFA polecenie kończy się błędem i niczego nie zmienia. Skrót: `pnpm cli:create-admin
+--email admin@example.test`.
+
+## Dane demonstracyjne (`seed-dev`)
+
+Po utworzeniu admina można dodać konta demo (tylko przy `NODE_ENV=development` albo `test`):
+
+```bash
+pnpm cli:seed-dev
+```
+
+Tworzy `buyer1@example.test`, `buyer2@example.test` (kupujący) i `breeder1@example.test` (hodowca przez zatwierdzony
+wniosek). Hasło wszystkich trzech to `SEED_DEMO_PASSWORD` z `.env` (generuje je `pnpm env:init`; skrypt go nie
+wypisuje). Ponowne uruchomienie niczego nie dubluje („already seeded: accounts”). Bez admina, przy słabym albo pustym
+`SEED_DEMO_PASSWORD` i przy `NODE_ENV=production` kończy się błędem (kod 1). Aukcje i płatności demo dochodzą w E4-E6.
 
 ## Klucze usług zewnętrznych (per etap)
 

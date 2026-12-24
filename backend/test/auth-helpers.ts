@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { generate } from 'otplib';
 import request, { type Response } from 'supertest';
 import { PasswordsService } from '../src/auth/passwords.service.js';
 import { AfterCommit } from '../src/common/after-commit.js';
-import type { UserStatus } from '../src/generated/prisma/client.js';
+import type { UserRole, UserStatus } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { httpServer, TEST_ORIGIN } from './create-app.js';
 
@@ -54,6 +55,15 @@ export class Client {
       .set('X-Forwarded-For', this.ip)
       .set('Cookie', cookieHeader(cookies));
     return body === undefined ? call : call.send(body);
+  }
+
+  patch(path: string, body: object, cookies: Record<string, string> = {}) {
+    return request(httpServer(this.app))
+      .patch(`/api/v1${path}`)
+      .set('Origin', TEST_ORIGIN)
+      .set('X-Forwarded-For', this.ip)
+      .set('Cookie', cookieHeader(cookies))
+      .send(body);
   }
 
   get(path: string, cookies: Record<string, string> = {}) {
@@ -132,4 +142,26 @@ export class MailCatcher {
 
 export function eventsOf(app: INestApplication, where: { userId?: string; ip?: string; type?: string }) {
   return app.get(PrismaService).securityEvent.findMany({ where, orderBy: { createdAt: 'asc' } });
+}
+
+export async function enableMfa(app: INestApplication, session: SessionCookies): Promise<Response> {
+  const client = new Client(app);
+  const setup = await client.post('/account/mfa/setup', { currentPassword: STRONG_PASSWORD }, accessCookie(session));
+  const secret = (setup.body as { secret: string }).secret;
+  return client.post('/account/mfa/enable', { currentPassword: STRONG_PASSWORD, code: await generate({ secret }) }, accessCookie(session));
+}
+
+export async function signedInAs(app: INestApplication, role: UserRole): Promise<{ id: string; email: string; session: SessionCookies }> {
+  const user = await createUser(app);
+  await app.get(PrismaService).user.update({ where: { id: user.id }, data: { role } });
+  return { ...user, session: await login(app, user.email) };
+}
+
+export async function adminWithMfa(app: INestApplication): Promise<{ id: string; email: string; session: SessionCookies }> {
+  const admin = await signedInAs(app, 'ADMIN');
+  const enabled = await enableMfa(app, admin.session);
+  if (enabled.status !== 200) {
+    throw new Error(`MFA enable failed (status ${enabled.status})`);
+  }
+  return admin;
 }

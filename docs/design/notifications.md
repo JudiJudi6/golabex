@@ -16,7 +16,8 @@ Decyzje: D7, D15, D19, D22.
 - Błąd → zdarzenie `EMAIL_FAILED` (`WARN`, typ szablonu, bez treści, tokenów i linków), operacja biznesowa się nie
   zmienia.
 - **Limity** (ENG-14), licznik w pamięci procesu: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt`
-  1/h, `password-reset` 3/h, `verify-email` 3/h, `password-changed` 3/h; od E5 `outbid` 10/h) i dzienny budżet
+  1/h, `password-reset` 3/h, `verify-email` 3/h, `password-changed` 3/h, `mfa-*` 3/h, `account-blocked` 1/h,
+  `breeder-application-decided` 3/h; od E5 `outbid` 10/h) i dzienny budżet
   całkowity `MAIL_DAILY_BUDGET` z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
 - Szablony: funkcje TypeScript zwracające `{ subject, text, html }`; wartości wstawiane do HTML przechodzą przez
   funkcję escapującą; linki tylko z `APP_ORIGIN` (P24); tokeny we fragmencie URL (`#token=`, ENG-20).
@@ -38,7 +39,7 @@ Decyzje: D7, D15, D19, D22.
 | `auction-sold` | sprzedawca | zamknięcie aukcji z ofertami |
 | `auction-ended-no-bids` | sprzedawca | zamknięcie bez ofert |
 | `payment-confirmed` | kupujący, sprzedawca | webhook `completed` |
-| `breeder-application-decided` | wnioskodawca | decyzja admina |
+| `breeder-application-decided` | wnioskodawca | decyzja admina (E3); przy odrzuceniu z uzasadnieniem admina, które wnioskodawca i tak widzi na `/account/breeder-application`; tekst escapowany w HTML |
 | `security-alert` | `SECURITY_ALERT_EMAIL` | zdarzenie `HIGH` (maks. 1 na typ / 10 min) |
 
 ## 3. Ograniczenia

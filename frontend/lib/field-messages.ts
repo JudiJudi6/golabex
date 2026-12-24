@@ -11,10 +11,15 @@ export function fieldMessage(code: string): string {
   return FIELD_MESSAGES[code] ?? 'Check this field.';
 }
 
-export function fieldErrors(fields: { field: string; code: string }[]): Record<string, string> {
+export type FieldMessageOverrides = Readonly<Partial<Record<string, string>>>;
+
+export function fieldErrors(
+  fields: { field: string; code: string }[],
+  overrides: FieldMessageOverrides = {},
+): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const { field, code } of fields) {
-    errors[field] ??= fieldMessage(code);
+    errors[field] ??= overrides[field] ?? fieldMessage(code);
   }
   return errors;
 }

@@ -10,6 +10,8 @@
     "lint": "eslint backend frontend scripts eslint.config.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "node --test \"scripts/*.test.mjs\" && pnpm -r test",
+    "cli:create-admin": "docker compose exec backend node dist/cli/create-admin.js",
+    "cli:seed-dev": "docker compose exec backend node dist/cli/seed-dev.js",
     "stripe:secret": "docker compose run --rm --no-deps stripe listen --print-secret"
   },
   "devDependencies": {

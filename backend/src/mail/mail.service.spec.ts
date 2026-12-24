@@ -71,7 +71,7 @@ describe('MailService', () => {
         SECURITY_ALERT_EMAIL: 'alerts@golabex.example',
       }),
     );
-    await mail.send({ to: 'jan@example.com', template: 'password-changed', data: {} });
+    await mail.send({ to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(RESEND_SEND_URL);
     expect(init.headers).toMatchObject({ Authorization: 'Bearer re_test_key' });
@@ -95,7 +95,7 @@ describe('MailService', () => {
   it('VE19 stops sending after the daily budget is used', async () => {
     const { mail, fetchMock, recorded } = setup(config({ MAIL_DAILY_BUDGET: '2' }));
     for (const to of ['a@example.com', 'b@example.com', 'c@example.com']) {
-      await mail.send({ to, template: 'password-changed', data: {} });
+      await mail.send({ to, template: 'password-changed', data: { signedOut: 'all' } });
     }
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(recorded.map((event) => event.type)).toEqual(['EMAIL_SUPPRESSED']);
@@ -116,7 +116,7 @@ describe('MailService', () => {
     jest.useFakeTimers();
     const { mail, fetchMock, recorded } = setup();
     fetchMock.mockRejectedValueOnce(new Error('connection reset'));
-    const sending = mail.send({ to: 'jan@example.com', template: 'password-changed', data: {} });
+    const sending = mail.send({ to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } });
     await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS);
     await sending;
     expect(fetchMock).toHaveBeenCalledTimes(2);

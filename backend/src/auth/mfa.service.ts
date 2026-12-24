@@ -12,7 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { MFA_ISSUER, MFA_SECRET_BYTES, TOTP_CODE_PATTERN, TOTP_EPOCH_TOLERANCE_SECONDS } from './auth.constants.js';
 import type { CurrentPasswordDto, MfaDisableDto, MfaEnableDto } from './auth.dto.js';
-import { type AttemptOutcome, LockoutService } from './lockout.service.js';
+import { LockoutService } from './lockout.service.js';
 import {
   decryptSecret,
   deriveRecoveryCodeKey,
@@ -21,23 +21,14 @@ import {
   normalizeRecoveryCode,
   recoveryCodeHash,
 } from './mfa.crypto.js';
-import { PasswordsService } from './passwords.service.js';
 import { SessionsService } from './sessions.service.js';
+import { StepUpService } from './step-up.service.js';
 
 export type MfaSetupResponse = { otpauthUri: string; qrDataUrl: string; secret: string };
 
 export type SecondFactor = 'totp' | 'recovery';
 
 export type SecondFactorSubject = { id: string; mfaSecretEnc: Uint8Array | null };
-
-type StepUpUser = {
-  id: string;
-  email: string;
-  passwordHash: string;
-  mfaEnabled: boolean;
-  mfaSecretEnc: Uint8Array<ArrayBuffer> | null;
-  mfaPendingSecretEnc: Uint8Array<ArrayBuffer> | null;
-};
 
 @Injectable()
 export class MfaService {
@@ -47,8 +38,8 @@ export class MfaService {
   constructor(
     config: AppConfig,
     private readonly prisma: PrismaService,
-    private readonly passwords: PasswordsService,
     private readonly sessions: SessionsService,
+    private readonly stepUp: StepUpService,
     private readonly lockout: LockoutService,
     private readonly events: SecurityEventsService,
     private readonly mail: MailService,
@@ -59,7 +50,7 @@ export class MfaService {
   }
 
   async setup(auth: AuthUser, dto: CurrentPasswordDto, context: RequestContext): Promise<MfaSetupResponse> {
-    const user = await this.stepUp(auth, dto.currentPassword, context);
+    const user = await this.stepUp.confirmPassword(auth, dto.currentPassword, context);
     if (user.mfaEnabled) {
       throw new ApiError('MFA_ALREADY_ENABLED');
     }
@@ -73,7 +64,7 @@ export class MfaService {
   }
 
   async enable(auth: AuthUser, dto: MfaEnableDto, context: RequestContext): Promise<{ recoveryCodes: string[] }> {
-    const user = await this.stepUp(auth, dto.currentPassword, context);
+    const user = await this.stepUp.confirmPassword(auth, dto.currentPassword, context);
     if (user.mfaEnabled) {
       throw new ApiError('MFA_ALREADY_ENABLED');
     }
@@ -81,7 +72,7 @@ export class MfaService {
       throw new ApiError('MFA_SETUP_REQUIRED');
     }
     const pending = user.mfaPendingSecretEnc;
-    const timeStep = await this.settle(
+    const timeStep = await this.stepUp.settle(
       user,
       await this.lockout.attempt(user, context, { type: 'MFA_FAILED', reason: 'enable' }, () =>
         this.matchTotp(pending, dto.code),
@@ -125,7 +116,7 @@ export class MfaService {
     if (auth.role === 'ADMIN') {
       throw new ApiError('FORBIDDEN');
     }
-    const user = await this.stepUp(auth, dto.currentPassword, context);
+    const user = await this.stepUp.confirmPassword(auth, dto.currentPassword, context);
     if (!user.mfaEnabled) {
       throw new ApiError('MFA_NOT_ENABLED');
     }
@@ -150,7 +141,7 @@ export class MfaService {
       await this.events.record({ type: 'MFA_DISABLED', severity: 'WARN', userId: user.id, context }, tx);
       return factor;
     });
-    await this.settle(user, outcome);
+    await this.stepUp.settle(user, outcome);
     this.afterCommit.run('mfa-disabled-email', () => this.mail.send({ to: user.email, template: 'mfa-disabled', data: {} }));
   }
 
@@ -192,37 +183,5 @@ export class MfaService {
       epochTolerance: TOTP_EPOCH_TOLERANCE_SECONDS,
     });
     return result.valid && 'timeStep' in result ? result.timeStep : null;
-  }
-
-  private async stepUp(auth: AuthUser, password: string, context: RequestContext): Promise<StepUpUser> {
-    const user = await this.prisma.user.findUniqueOrThrow({
-      where: { id: auth.id },
-      select: {
-        id: true,
-        email: true,
-        passwordHash: true,
-        mfaEnabled: true,
-        mfaSecretEnc: true,
-        mfaPendingSecretEnc: true,
-      },
-    });
-    const valid = await this.passwords.verify(user.passwordHash, password);
-    await this.settle(
-      user,
-      await this.lockout.attempt(user, context, { type: 'LOGIN_FAILED', reason: 'step_up' }, () =>
-        Promise.resolve(valid ? true : null),
-      ),
-    );
-    return user;
-  }
-
-  private async settle<T>(user: { id: string }, outcome: AttemptOutcome<T>): Promise<T> {
-    if (outcome.status === 'passed') {
-      return outcome.value;
-    }
-    if (outcome.status === 'failed' && outcome.locked) {
-      await this.prisma.$transaction((tx) => this.sessions.revokeAll(user.id, 'lockout', tx));
-    }
-    throw new ApiError('INVALID_CREDENTIALS');
   }
 }

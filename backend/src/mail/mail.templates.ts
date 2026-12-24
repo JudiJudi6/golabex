@@ -2,11 +2,13 @@ export type MailTemplates = {
   'verify-email': { token: string };
   'registration-attempt': Record<string, never>;
   'password-reset': { token: string };
-  'password-changed': Record<string, never>;
+  'password-changed': { signedOut: 'all' | 'others' };
   'account-locked': { minutes: number };
   'mfa-enabled': Record<string, never>;
   'mfa-disabled': Record<string, never>;
   'mfa-recovery-code-used': { remaining: number };
+  'account-blocked': Record<string, never>;
+  'breeder-application-decided': { approved: true } | { approved: false; reason: string };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -34,10 +36,12 @@ const renderers: Renderers = {
       'Use this link to set a new password. It is valid for 30 minutes. If you did not ask for a reset, ignore this email.',
       `${appOrigin}/reset-password#token=${encodeURIComponent(token)}`,
     ),
-  'password-changed': () =>
+  'password-changed': ({ signedOut }) =>
     plain(
       'Your GolabEx password was changed',
-      'Your password was changed and every session was signed out. If this was not you, reset your password now.',
+      signedOut === 'all'
+        ? 'Your password was changed and every session was signed out. If this was not you, reset your password now.'
+        : 'Your password was changed and your other sessions were signed out. If this was not you, reset your password now.',
     ),
   'account-locked': ({ minutes }) =>
     plain(
@@ -59,6 +63,23 @@ const renderers: Renderers = {
       'A recovery code was used to sign in',
       `Someone signed in to your GolabEx account with a recovery code. You have ${remaining} unused codes left. If this was not you, reset your password now.`,
     ),
+  'account-blocked': () =>
+    plain(
+      'Your GolabEx account was blocked',
+      'A moderator blocked your GolabEx account and signed out every session. If you think this is a mistake, reply to this email.',
+    ),
+  'breeder-application-decided': (decision, appOrigin) =>
+    decision.approved
+      ? withLink(
+          'Your breeder application was approved',
+          'Your GolabEx breeder application was approved. You can now list pigeons for auction.',
+          `${appOrigin}/account/breeder-application`,
+        )
+      : withLink(
+          'Your breeder application was not approved',
+          `Your GolabEx breeder application was not approved. Reason from the moderator: ${decision.reason}`,
+          `${appOrigin}/account/breeder-application`,
+        ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {

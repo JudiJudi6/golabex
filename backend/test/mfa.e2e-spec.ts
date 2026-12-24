@@ -47,15 +47,12 @@ describe('MFA configuration', () => {
     return (response.body as { secret: string }).secret;
   }
 
-  async function enable(session: SessionCookies): Promise<{ secret: string; recoveryCodes: string[] }> {
+  async function enable(session: SessionCookies): Promise<{ secret: string; enableCode: string; recoveryCodes: string[] }> {
     const secret = await setup(session);
-    const response = await client().post(
-      '/account/mfa/enable',
-      { currentPassword: STRONG_PASSWORD, code: await generate({ secret }) },
-      accessCookie(session),
-    );
+    const enableCode = await generate({ secret });
+    const response = await client().post('/account/mfa/enable', { currentPassword: STRONG_PASSWORD, code: enableCode }, accessCookie(session));
     expect(response.status).toBe(200);
-    return { secret, recoveryCodes: (response.body as { recoveryCodes: string[] }).recoveryCodes };
+    return { secret, enableCode, recoveryCodes: (response.body as { recoveryCodes: string[] }).recoveryCodes };
   }
 
   const nextStepCode = (secret: string) => generate({ secret, epoch: Math.floor(Date.now() / 1000) + 30 });
@@ -349,9 +346,8 @@ describe('MFA configuration', () => {
     });
 
     it('V20 rejects a repeated TOTP code and the code already used by enable', async () => {
-      const { email, secret } = await mfaUser();
-      const used = await generate({ secret });
-      expect((await verify(await startLogin(email), used)).status).toBe(401);
+      const { email, secret, enableCode } = await mfaUser();
+      expect((await verify(await startLogin(email), enableCode)).status).toBe(401);
       const next = await nextStepCode(secret);
       expect((await verify(await startLogin(email), next)).status).toBe(200);
       const repeated = await verify(await startLogin(email), next);

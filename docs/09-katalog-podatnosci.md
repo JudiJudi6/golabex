@@ -51,6 +51,29 @@ Szybki indeks:
 | P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
 | P39 | wywołanie zewnętrznego API w transakcji | A10 | PLAN |
 | P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | ZROBIONE |
+| P41 | Czas startu transakcji zamiast czasu po blokadzie | A06 | PLAN |
+| P42 | Odczyt, potem zapis przy jednorazowym sekrecie | A07 | ZROBIONE |
+| P43 | Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia | A09, A10 | ZROBIONE |
+| P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | PLAN |
+| P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
+| P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
+| P47 | Reguła widoczności powielona w kilku miejscach | A01 | PLAN |
+| P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
+| P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
+| P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
+| P51 | Wylogowanie, które po wygaśnięciu access tokenu nic nie robi | A07 | ZROBIONE |
+| P52 | Trasa step-up jako wyrocznia hasła | A07 | ZROBIONE |
+| P53 | Licznik prób zerowany przez pierwszy składnik | A07 | ZROBIONE |
+| P54 | Sekret TOTP jawnie w bazie albo szyfrowany bez uwierzytelnienia | A04 | ZROBIONE |
+| P55 | Kody zapasowe: hash bez klucza, wyszukanie bez `user_id`, odczyt przed zużyciem | A04, A07 | ZROBIONE |
+| P56 | Wyzwanie MFA jako przepustka bez ponownego sprawdzenia konta | A07 | ZROBIONE |
+| P57 | Klient ponawia każde 401 po odświeżeniu sesji | A07 | ZROBIONE |
+| P58 | Administrator wyłącza własne MFA; odzyskanie ręcznym SQL | A07 | ZROBIONE |
+| P59 | Blokada konta sprawdzana przed weryfikacją, a porażka zapisywana po niej | A07 | ZROBIONE |
+| P60 | Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras | A01, A07 | ZROBIONE |
+| P61 | Odblokowanie konta, które omija weryfikację e-maila | A01 | ZROBIONE |
+| P62 | Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany” | A01 | ZROBIONE |
+| P63 | Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu | A06, A09 | ZROBIONE |
 
 ---
 
@@ -419,7 +442,7 @@ blokada z trasy step-up unieważnia wszystkie sesje. D6 p.9, wykryte w /plan-eng
 **Test:** `backend/test/mfa.e2e-spec.ts` VE25 ×4 (5 złych haseł w `setup` → blokada i 0 aktywnych sesji, złe kody
 w `enable` i `disable` liczone tak samo, 6. żądanie w minucie → 429), VE04 (poprawne hasło przy blokadzie → 401, sesja
 zostaje). Blokada z `/auth/login` sesji nie rusza: `backend/test/auth.e2e-spec.ts` VE04.
-**Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: wspólny licznik dla hasła i kodu, informacja, że blokada właśnie powstała), `backend/src/auth/mfa.service.ts` (`stepUp`; przy nowej blokadzie `revokeAll(…, 'lockout')`)
+**Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: wspólny licznik dla hasła i kodu, informacja, że blokada właśnie powstała), `backend/src/auth/step-up.service.ts` (`confirmPassword`, `settle`; przy nowej blokadzie `revokeAll(…, 'lockout')`)
 
 ### P53 - Licznik prób zerowany przez pierwszy składnik
 **Źle:** poprawne hasło zeruje licznik nieudanych prób, zanim użytkownik poda kod MFA. Napastnik znający hasło co 15
@@ -512,7 +535,7 @@ przez hashowanie. Reset hasła konta z MFA nie zeruje licznika ani blokady. D33.
 `LOGIN_FAILED`, 15 `LOGIN_LOCKED`); `backend/test/mfa.e2e-spec.ts` VE30 (to samo dla 20 kodów `mfa/verify` i 20 haseł
 step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez liczenia).
 **Kod:** `backend/src/auth/lockout.service.ts` (`attempt`, `registerFailure`), `backend/src/auth/auth.service.ts`
-(`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`stepUp`, `enable`, `disable`, `settle`)
+(`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`enable`, `disable`), `backend/src/auth/step-up.service.ts` (`confirmPassword`, `settle`)
 
 ### P60 - Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras
 **Źle:** reguła „trasa z `ADMIN` w `@Roles` wymaga sesji z MFA” bez wyjątków (admin bez MFA nie dojdzie do
@@ -520,17 +543,30 @@ step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez li
 wspólna i każda nowa jest dla admina bez MFA otwarta, fail open).
 **Dobrze:** reguła po roli użytkownika na każdej trasie z `@Roles`, z czterema jawnie oznaczonymi wyjątkami
 (`@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`); najpierw sprawdzana
-rola, potem MFA. D34. Status: PLAN (E3 T1, VE31, VX16).
+rola, potem MFA. D34. Status: ZROBIONE (`backend/src/common/auth/roles.guard.ts`, `roles.decorator.ts`; testy
+`backend/test/roles.e2e-spec.ts` VE31, `route-inventory.e2e-spec.ts` VX16).
 
 ### P61 - Odblokowanie konta, które omija weryfikację e-maila
 **Źle:** `unblock` ustawia zawsze `status = 'ACTIVE'`. Konto zablokowane przed potwierdzeniem adresu (np. zajęcie
 cudzego e-maila, D29 p.1) staje się aktywne bez kliknięcia linku.
 **Dobrze:** `ACTIVE` tylko przy `email_verified_at IS NOT NULL`, w przeciwnym razie `PENDING_VERIFICATION`; warunek
-w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: PLAN (E3 T8, VE32).
+w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: ZROBIONE (`backend/src/auth/admin-accounts.service.ts`
+`unblock`; test `backend/test/admin-users.e2e-spec.ts` VE32).
 
 ### P62 - Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany”
 **Źle:** `RolesGuard` przepuszcza trasę bez metadanych. Zapomniany dekorator na nowym kontrolerze admina daje dostęp
 każdemu kupującemu.
 **Dobrze:** brak `@Roles` na trasie spoza `@Public()` → 403; test metadanych porównuje role każdej trasy z kolumną
-„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: PLAN (E3 T1).
+„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: ZROBIONE
+(`backend/src/common/auth/roles.guard.ts` `roles_missing`; `backend/test/route-inventory.e2e-spec.ts` VX16,
+`roles.e2e-spec.ts` VE31).
 
+
+### P63 - Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu
+**Źle:** `@Length(5, 500) reason` na surowym ciele żądania, a `.trim()` tylko w komponencie React. Wywołanie API
+z pominięciem formularza zapisuje powód z samych spacji albo nazwę użytkownika `"     "`.
+**Dobrze:** `@Trim()` przed `@Length`/`@Matches` w DTO (z `transform: true` przycięcie działa przed walidacją),
+w bazie tekst przycięty; hasła bez przycinania. D35. Status: ZROBIONE (`backend/src/common/http/trim.ts`,
+`backend/src/common/http/admin.dto.ts`, `backend/src/auth/auth.dto.ts`,
+`backend/src/breeder-applications/breeder-applications.dto.ts`; testy VX17 w `backend/test/account.e2e-spec.ts`,
+`admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`).

@@ -63,6 +63,11 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F35 | włączenie MFA: warunkowe przeniesienie sekretu, krok, nowe kody, inne sesje | `backend/src/auth/mfa.service.ts` | E2 |
 | F36 | admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin | `backend/src/auth/mfa.service.ts`, `admin-accounts.service.ts`, `backend/src/cli/create-admin.ts` | E2 |
 | F37 | frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED` | `frontend/lib/auth-routing.ts`, `frontend/components/admin-mfa-gate.tsx`, `frontend/lib/api-client.ts` | E2 |
+| F38 | `RolesGuard`: jawne role, MFA admina z czterema wyjątkami | `backend/src/common/auth/roles.guard.ts`, `roles.decorator.ts` | E3 |
+| F39 | zmiana hasła: step-up, polityka, jedna transakcja | `backend/src/auth/account.service.ts` | E3 |
+| F40 | blokada użytkownika: warunkowy `UPDATE`, idempotencja, bez adminów | `backend/src/auth/admin-accounts.service.ts` | E3 |
+| F41 | decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER` | `backend/src/breeder-applications/breeder-applications.service.ts` | E3 |
+| F42 | `@Trim()`: tekst wolny przycinany przed walidacją | `backend/src/common/http/trim.ts`, `admin.dto.ts` | E3 |
 
 ## Wpisy
 
@@ -724,7 +729,7 @@ VE30 (20 równoległych złych kodów → ocenione dokładnie 5; pusty kod → 4
 
 ### F34 - Atomowa blokada konta wspólna dla hasła, kodu i step-upu (D33)
 
-**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L27-L91`, `backend/src/auth/mfa.service.ts:L197-L227`
+**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L27-L91`, `backend/src/auth/step-up.service.ts:L28-L58`
 
 ```ts
 const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcome<T>> => {
@@ -746,7 +751,7 @@ const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcom
 użytkownika, sprawdza `locked_until`, wywołuje przekazaną weryfikację i przy porażce od razu liczy ją w oknie 15 minut
 (`UPDATE … RETURNING`); przy piątej ustawia `locked_until` i zapisuje `ACCOUNT_LOCKED`, e-mail idzie po commicie.
 Korzystają z niego logowanie, `mfa/verify`, step-up (`setup`, `enable`, `disable`) i kod TOTP przy `enable`/`disable`.
-Argon2id hasła liczy się przed transakcją, a do `attempt()` trafia gotowy wynik. W `mfa.service.ts` `settle()` przy
+Argon2id hasła liczy się przed transakcją, a do `attempt()` trafia gotowy wynik. `StepUpService.settle()` (E3 T2) przy
 nowej blokadzie ze step-upu unieważnia **wszystkie** sesje konta; blokada z `/auth/login` i `mfa/verify` sesji nie
 rusza. Reset hasła konta z MFA nie zdejmuje blokady (`auth.service.ts`, `resetPassword`).
 
@@ -857,3 +862,155 @@ przycisk „wstecz” nie wraca na stronę, z której admin został przekierowan
 
 **Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2; `/qa`
 2026-12-24 (C1, C2, C9).
+
+### F38 - `RolesGuard`: jawne role na każdej trasie, MFA admina z czterema wyjątkami
+
+**Plik i wiersze:** `backend/src/common/auth/roles.guard.ts:L21-L42`, `backend/src/common/auth/roles.decorator.ts:L4-L10`
+
+```ts
+const roles = this.reflector.getAllAndOverride<UserRole[] | undefined>(ROLES, targets);
+if (roles === undefined || roles.length === 0) {
+  return this.deny(request, user, 'roles_missing', 'FORBIDDEN');
+}
+if (!roles.includes(user.role)) {
+  return this.deny(request, user, 'role', 'FORBIDDEN');
+}
+if (user.role === 'ADMIN' && !user.mfa && this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_MFA, targets) !== true) {
+  return this.deny(request, user, 'mfa_required', 'MFA_REQUIRED');
+}
+```
+
+**Co robi:** czwarty globalny guard po `JwtAuthGuard`. Trasa bez `@Roles` jest zamknięta dla wszystkich (403), nie
+otwarta dla „dowolnego zalogowanego”. Rola pochodzi z bazy (`request.user.role` ładowane przez `JwtAuthGuard`), nie z
+tokenu. Admin, którego sesja nie przeszła MFA (`sessions.mfa = false`), dostaje 403 `MFA_REQUIRED` wszędzie poza
+czterema trasami `@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`.
+Najpierw rola, potem MFA, więc kupujący na trasie admina dostaje `FORBIDDEN`, a nie podpowiedź o MFA. Każda odmowa
+zapisuje `ACCESS_DENIED` z powodem i wzorcem trasy (bez parametrów).
+
+**Dlaczego ważne:** deny by default na poziomie ról (CLAUDE.md §1 p.2, A01). Reguła MFA idzie po roli użytkownika,
+nie trasy, więc nowa trasa dla `ALL_ROLES` nie otwiera się adminowi bez MFA (P60). Zapomniany dekorator to 403 i
+czerwony VX16, a nie cicha dziura (P62). D6 p.8, D14, D34.
+
+**Mechanizm biblioteki:** `Reflector.getAllAndOverride` czyta metadane najpierw z metody, potem z klasy, więc
+`@Roles` na klasie (`MfaController`) działa dla wszystkich jej tras, a metoda może go nadpisać.
+
+**Test:** `backend/test/roles.e2e-spec.ts`: VE31 ×5; `backend/test/route-inventory.e2e-spec.ts`: VX16 ×2 (metadane
+każdej trasy ↔ kolumna „Upr.” w `06`, wyjątki MFA dokładnie cztery).
+
+### F39 - Zmiana hasła: step-up, polityka, jedna transakcja
+
+**Plik i wiersze:** `backend/src/auth/account.service.ts:L34-L49`
+
+```ts
+const user = await this.stepUp.confirmPassword(auth, dto.currentPassword, context);
+assertPasswordPolicy('newPassword', dto.newPassword, user.email);
+const passwordHash = await this.passwords.hash(dto.newPassword);
+await this.prisma.$transaction(async (tx) => {
+  const updated = await tx.user.updateMany({ where: { id: user.id, status: 'ACTIVE' }, data: { passwordHash } });
+  if (updated.count === 0) {
+    throw new ApiError('UNAUTHENTICATED');
+  }
+  await this.sessions.revokeOthers(user.id, auth.sessionId, 'password_changed', tx);
+  await this.events.record({ type: 'PASSWORD_CHANGED', severity: 'INFO', userId: user.id, context }, tx);
+});
+```
+
+**Co robi:** najpierw potwierdzenie bieżącym hasłem przez `StepUpService` (zła próba liczy się do tej samej blokady
+co logowanie; piąta blokuje konto i unieważnia wszystkie sesje), potem polityka D5 dla nowego hasła, Argon2id poza
+transakcją. Zmiana hasha, unieważnienie pozostałych sesji i zdarzenie idą w jednej transakcji, więc nie ma stanu
+„nowe hasło, stare sesje żyją”. Warunek `status = 'ACTIVE'` zamyka wyścig z równoległą blokadą konta przez admina.
+Bieżąca sesja zostaje z tym samym `mfa`; e-mail `password-changed` wychodzi po commicie.
+
+**Dlaczego ważne:** przejęta sesja (ukradzione ciasteczko) nie wystarczy do przejęcia konta, bo zmiana hasła wymaga
+znajomości obecnego, a zgadywanie kończy się blokadą (A07, D6 p.9). Po zmianie hasła wszystkie inne urządzenia są
+wylogowane (D5).
+
+**Test:** `backend/test/account.e2e-spec.ts`: VE34 ×4.
+
+### F40 - Blokada użytkownika przez admina: warunkowy `UPDATE`, idempotencja, bez adminów
+
+**Plik i wiersze:** `backend/src/auth/admin-accounts.service.ts:L135-L191`
+
+```ts
+const moved = await tx.user.updateMany({
+  where: { id, role: { not: 'ADMIN' }, status: { not: 'BLOCKED' } },
+  data: { status: 'BLOCKED' },
+});
+if (moved.count === 0) {
+  return null;
+}
+await this.sessions.revokeAll(id, 'admin_block', tx);
+await this.events.record({ type: 'ADMIN_ACTION', severity: 'WARN', userId: admin.id, context,
+  details: { action: 'block_user', targetUserId: id, reason } }, tx);
+```
+
+**Co robi:** zmiana stanu, unieważnienie wszystkich sesji celu i zdarzenie w jednej transakcji. Warunek w `WHERE`
+wyklucza adminów (także samego siebie) i konta już zablokowane, więc dwa kliknięcia albo dwóch adminów naraz dają
+jedną zmianę i jedno zdarzenie. Gdy nic się nie zmieniło, `unchangedTarget` rozróżnia 404 (brak celu), 403 (cel jest
+adminem) i 200 bez skutków (już zablokowany). `unblock` dwoma warunkowymi `UPDATE` przywraca `ACTIVE` tylko kontu z
+potwierdzonym e-mailem, inne wracają do `PENDING_VERIFICATION` (P61). E-mail `account-blocked` po commicie, bez
+treści uzasadnienia.
+
+**Dlaczego ważne:** decyzja admina działa od razu (następne żądanie celu → 401, `JwtAuthGuard` czyta status i sesję z
+bazy), nie da się nią wyłączyć innego admina (D13), a powtórka nie produkuje fałszywych wpisów w dzienniku (A01, A09).
+
+**Test:** `backend/test/admin-users.e2e-spec.ts`: VE32 ×6, V05.
+
+### F41 - Decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER`
+
+**Plik i wiersze:** `backend/src/breeder-applications/breeder-applications.service.ts:L102-L116`
+
+```ts
+const moved = await tx.breederApplication.updateMany({
+  where: { id, status: 'PENDING' },
+  data: decision.approve
+    ? { status: 'APPROVED', decidedById: admin.id }
+    : { status: 'REJECTED', decidedById: admin.id, decisionReason: decision.reason },
+});
+if (moved.count === 0) {
+  return null;
+}
+const application = await tx.breederApplication.findUniqueOrThrow({ where: { id }, select: ADMIN_APPLICATION_SELECT });
+if (decision.approve) {
+  await tx.user.updateMany({ where: { id: application.user.id, role: 'BUYER' }, data: { role: 'BREEDER' } });
+}
+```
+
+**Co robi:** przejście `PENDING` → `APPROVED`/`REJECTED` jednym warunkowym `UPDATE`, więc z dwóch równoległych decyzji
+(`approve` i `reject`) wygrywa dokładnie jedna, druga dostaje 409 `APPLICATION_NOT_PENDING`. Zmiana roli ma warunek
+`role = 'BUYER'`: zatwierdzenie nie degraduje admina ani nie nadaje roli wyższej niż `BREEDER`. Status konta zostaje
+bez zmian (zablokowany pozostaje zablokowany). Zdarzenie `ADMIN_ACTION` w tej samej transakcji, e-mail z decyzją po
+commicie.
+
+**Dlaczego ważne:** jedyna trasa API, która zmienia rolę użytkownika; rola liczona przez serwer z wiersza wniosku, nie
+z ciała żądania (CLAUDE.md §1 p.5, A01). Nowa rola działa od następnego żądania tej samej sesji, bo `JwtAuthGuard`
+czyta rolę z bazy. D27, D34.
+
+**Test:** `backend/test/breeder-applications.e2e-spec.ts`: VE33 (równoległe `approve` i `reject` → [200, 409],
+zatwierdzenie → `BREEDER` w tej samej sesji, ponowna decyzja → 409).
+
+### F42 - `@Trim()`: tekst wolny przycinany przed walidacją
+
+**Plik i wiersze:** `backend/src/common/http/trim.ts:L1-L3`, `backend/src/common/http/admin.dto.ts:L10-L16`
+
+```ts
+export const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
+
+export class ReasonDto {
+  @Trim()
+  @IsString()
+  @Length(ADMIN_REASON_LENGTH.min, ADMIN_REASON_LENGTH.max)
+  @Matches(MULTI_LINE_TEXT_PATTERN)
+  reason!: string;
+}
+```
+
+**Co robi:** `ValidationPipe` z `transform: true` najpierw zamienia ciało na instancję DTO (`class-transformer`, tu
+działa `@Trim()`), dopiero potem uruchamia walidatory. Długość i wzorzec liczą się więc na tekście bez okalających
+białych znaków: powód z 10 spacji ma długość 0 i dostaje 400. Do bazy trafia tekst przycięty. Hasła nie mają `@Trim()`.
+
+**Dlaczego ważne:** przycinanie robił tylko formularz, czyli reguła istniała wyłącznie po stronie klienta (CLAUDE.md
+§1 p.2). Bez tego powód akcji admina w dzienniku i odrzucenia wniosku mógł być pusty, a nazwa użytkownika
+niewidoczna. Znalezione w /review E3. D35, P63.
+
+**Test:** VX17 w `backend/test/account.e2e-spec.ts`, `admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`.
