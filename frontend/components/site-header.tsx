@@ -18,7 +18,7 @@ export function SiteHeader() {
 
   return (
     <header className="border-b border-border bg-surface">
-      <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
+      <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center gap-4 whitespace-nowrap px-4 py-3">
         <Link href="/" className="mr-auto text-xl font-semibold text-primary">
           GołąbEx
         </Link>
@@ -42,7 +42,7 @@ export function SiteHeader() {
             <Link href={mfaPending ? MFA_SETUP_PATH : SECURITY_PATH} className="text-text hover:text-primary">
               {mfaPending ? 'Set up MFA' : 'Security'}
             </Link>
-            <span className="text-muted">{me.displayName}</span>
+            <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
             <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
               Log out
             </button>
