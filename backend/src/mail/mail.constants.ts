@@ -13,4 +13,7 @@ export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = 
   'password-reset': 3,
   'password-changed': 3,
   'account-locked': 1,
+  'mfa-enabled': 3,
+  'mfa-disabled': 3,
+  'mfa-recovery-code-used': 3,
 };

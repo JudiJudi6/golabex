@@ -24,6 +24,11 @@ export const RECOVERY_CODE_COUNT = 10;
 export const RECOVERY_CODE_LENGTH = 20;
 export const RECOVERY_CODE_GROUP_LENGTH = 5;
 export const RECOVERY_CODE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+export const MFA_ISSUER = 'GolabEx';
+export const MFA_SECRET_BYTES = 20;
+export const TOTP_EPOCH_TOLERANCE_SECONDS = 30;
+export const TOTP_CODE_PATTERN = /^\d{6}$/;
+export const SECOND_FACTOR_INPUT_MAX_LENGTH = 40;
 export const JWT_ISSUER = 'golabex';
 export const JWT_AUDIENCE = 'golabex-api';
 export const ACCESS_COOKIE = '__Host-gx_access';
@@ -38,6 +43,9 @@ export const AUTH_THROTTLE_LIMITS = {
   refresh: 30,
   forgotPassword: 3,
   resetPassword: 5,
+  mfaSetup: 5,
+  mfaEnable: 5,
+  mfaDisable: 5,
 } as const;
 export const REGISTER_ACCEPTED_MESSAGE = 'If the address can be registered, we sent a confirmation email.';
 export const EMAIL_ACCEPTED_MESSAGE = 'If an account needs it, we sent an email with the next step.';

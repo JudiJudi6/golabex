@@ -6,6 +6,8 @@ import { ACCESS_TOKEN_TTL_SECONDS, JWT_AUDIENCE, JWT_ISSUER } from './auth.const
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LockoutService } from './lockout.service.js';
+import { MfaController } from './mfa.controller.js';
+import { MfaService } from './mfa.service.js';
 import { PasswordsService } from './passwords.service.js';
 import { SessionsService } from './sessions.service.js';
 
@@ -27,7 +29,7 @@ import { SessionsService } from './sessions.service.js';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, LockoutService, PasswordsService, SessionsService],
+  controllers: [AuthController, MfaController],
+  providers: [AuthService, LockoutService, MfaService, PasswordsService, SessionsService],
 })
 export class AuthModule {}

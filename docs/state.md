@@ -36,16 +36,17 @@ Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partia
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10 | plan po `/office-hours` + `/plan-eng-review` (D6 p.8-13, rejestr M1-M4, zadania T1-T9 E2); kod nie istnieje | implementacja od T2 |
+| E2 MFA | `feat/e2-mfa`, `docs/design/auth.md` §4.2-§4.10, zadania T1-T9 E2 na końcu pliku | zrobione T2 (`mfa.crypto.ts`), T3 (`LockoutService`), T4 (`/account/mfa/setup`, `enable`, `disable`, `mfa.e2e-spec.ts`), T6 (3 szablony maili); testy 2026-12-24: unit 35, e2e 82 | T5, T7, T8, potem `/review` + `/cso` |
 
 ## Następny krok
 
-**E2 MFA (kod), zadanie T2:** na `feat/e2-mfa` napisz `backend/src/auth/mfa.crypto.ts` (czyste funkcje AES-256-GCM,
-HKDF, HMAC kodów, `node:crypto`) i `mfa.crypto.spec.ts` z testem V21 (`docs/design/auth.md` §4.9). Potem kolejno
-T3-T8 z sekcji „Implementation Tasks E2” na końcu `docs/design/auth.md` (T3: `LockoutService` z regresją VE04; T4:
-`setup`/`enable`/`disable` z `otplib` 13 i `qrcode`, wpis `pnpm audit` do `10`; T5: gałąź MFA logowania i
-`mfa/verify`; T6: 3 szablony maili; T7: `create-admin` z `--reset-mfa`; T8: ekrany). Wymuszenie MFA dla admina po
-stronie serwera to E3 (reguła w `RolesGuard`, D6 p.8), nie E2. Sprawdzenie: `pnpm --filter backend test`,
+**E2 MFA (kod), zadanie T5:** na `feat/e2-mfa` gałąź MFA w `AuthService.login` (dla konta z MFA bez zerowania
+licznika, ciasteczko wyzwania `__Host-gx_mfa` z JWT `aud = golabex-mfa`, 5 min) i `POST /auth/mfa/verify` w
+`auth.controller.ts` (kod TOTP albo zapasowy przez `MfaService.consumeSecondFactor`, wymagany status `ACTIVE` i
+`mfa_enabled`, blokada przez `LockoutService`, w jednej transakcji zerowanie licznika i sesja z `mfa = true`, mail
+`mfa-recovery-code-used`); usuń claim `mfa` z `AccessClaims` (`docs/design/auth.md` §4.2 p.6-8, §4.3, §4.4). Testy w
+`backend/test/mfa.e2e-spec.ts`: V20 (część E2), VE03 i VE04 dla `mfa/verify`, VE26, drugi użyty kod zapasowy (VE28).
+Potem T7 (`create-admin` z `--reset-mfa`, VE27) i T8 (ekrany, VX15, `/qa`). Sprawdzenie: `pnpm --filter backend test`,
 `pnpm --filter backend test:e2e` (najpierw `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`,
 port 5433), lint, typecheck; po T8 `/review` + `/cso`. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
@@ -96,6 +97,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E2 T2-T4, T6: szyfrowanie sekretu TOTP i HMAC kodów (V21), `LockoutService` (blokada z logowania nie rusza sesji), `/account/mfa/setup`, `enable`, `disable` z licznikiem blokady i unieważnianiem sesji, `otplib` 13.6.0 i `qrcode` 1.5.4 (`pnpm audit --prod` czysty), szablony maili MFA |
 | 2026-12-24 | `/office-hours` + `/plan-eng-review` E2: wymuszenie MFA admina w `RolesGuard` (E3) zamiast `MfaGuard`, błędy step-up liczone do blokady, licznik zerowany po `mfa/verify`, `create-admin --reset-mfa`, e-maile o MFA, otplib 13 API (D6 p.8-13, P52-P53, VE25-VE28, SD32-SD34) |
 | 2026-12-23 | E1 zamknięty: `/document-release` (README: pierwsze konto i Mailpit, `06` stan tras auth, `08` VX14, `02` moduł `mail`); wszystkie testy zielone |
 | 2026-12-23 | E1 `/cso --diff` (statyczny, partial): brak potwierdzonych podatności; skanery nadal tylko w CI (E0b) |

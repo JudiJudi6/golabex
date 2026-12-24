@@ -87,6 +87,17 @@ export class SessionsService {
     });
   }
 
+  async revokeOthers(userId: string, keepSessionId: string, reason: string, tx: Prisma.TransactionClient): Promise<void> {
+    await tx.session.updateMany({
+      where: { userId, id: { not: keepSessionId }, revokedAt: null },
+      data: { revokedAt: new Date(), revokedReason: reason },
+    });
+  }
+
+  async setMfa(sessionId: string, mfa: boolean, tx: Prisma.TransactionClient): Promise<void> {
+    await tx.session.update({ where: { id: sessionId }, data: { mfa } });
+  }
+
   private async handleReuse(record: RefreshRecord, context: RequestContext): Promise<void> {
     await this.revoke(record.session.id, 'refresh_reuse');
     const usedSuccessors = await this.prisma.refreshToken.count({

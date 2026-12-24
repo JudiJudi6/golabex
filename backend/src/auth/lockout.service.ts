@@ -9,6 +9,8 @@ import { FAILED_LOGIN_WINDOW_MINUTES, LOCKOUT_DURATION_MINUTES, MAX_FAILED_LOGIN
 
 export type LockoutSubject = { id: string; email: string };
 
+export type FailureEvent = 'LOGIN_FAILED' | 'MFA_FAILED';
+
 @Injectable()
 export class LockoutService {
   constructor(
@@ -22,7 +24,12 @@ export class LockoutService {
     return lockedUntil !== null && lockedUntil > new Date();
   }
 
-  async registerFailure(user: LockoutSubject, context: RequestContext, reason?: string): Promise<boolean> {
+  async registerFailure(
+    user: LockoutSubject,
+    context: RequestContext,
+    type: FailureEvent = 'LOGIN_FAILED',
+    reason?: string,
+  ): Promise<boolean> {
     const rows = await this.prisma.$queryRaw<{ failed_login_count: number }[]>`
       UPDATE users SET
         failed_login_count = CASE
@@ -36,7 +43,7 @@ export class LockoutService {
       WHERE id = ${user.id}::uuid
       RETURNING failed_login_count`;
     await this.events.record({
-      type: 'LOGIN_FAILED',
+      type,
       severity: 'INFO',
       userId: user.id,
       context,

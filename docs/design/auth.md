@@ -936,15 +936,15 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: Scope Challenge, A3
   - Files: `docs/` (zrobione w tym przeglądzie)
   - Verify: rozjazd docs ↔ kod = 0 przy `/review`
-- [ ] **T2 (P1, human: ~3 h / CC: ~10 min)** — auth — `mfa.crypto.ts` + V21
+- [x] **T2 (P1, human: ~3 h / CC: ~10 min)** — auth — `mfa.crypto.ts` + V21
   - Surfaced by: Code quality (układ D9), §4.9
   - Files: `backend/src/auth/mfa.crypto.ts`, `backend/src/auth/mfa.crypto.spec.ts`
   - Verify: `pnpm --filter backend test`
-- [ ] **T3 (P1, human: ~2 h / CC: ~10 min)** — auth — `LockoutService` wyciągnięty z `auth.service.ts`, regresja VE04
+- [x] **T3 (P1, human: ~2 h / CC: ~10 min)** — auth — `LockoutService` wyciągnięty z `auth.service.ts`, regresja VE04
   - Surfaced by: Code quality Q1
   - Files: `backend/src/auth/lockout.service.ts`, `backend/src/auth/auth.service.ts`, `backend/src/auth/auth.module.ts`
   - Verify: `pnpm --filter backend test:e2e` (VE04, V12, V13 zielone bez zmian asercji)
-- [ ] **T4 (P1, human: ~1 d / CC: ~25 min)** — auth — `setup`/`enable`/`disable` z licznikiem i sesjami (M1, A2, A4, A5) + `otplib`, `qrcode`
+- [x] **T4 (P1, human: ~1 d / CC: ~25 min)** — auth — `setup`/`enable`/`disable` z licznikiem i sesjami (M1, A2, A4, A5) + `otplib`, `qrcode`
   - Surfaced by: M1, A2, A4, A5, Q2, M4
   - Files: `backend/src/auth/mfa.service.ts`, `mfa.controller.ts`, `auth.dto.ts`, `auth.constants.ts`, `common/errors/error-codes.ts`, `backend/package.json`
   - Verify: e2e VE12, VE25, VE28; `pnpm audit` wpisany do `10`
@@ -952,7 +952,7 @@ Sequential implementation, no parallelization opportunity (jeden moduł `auth/`,
   - Surfaced by: M2, A1, Q3
   - Files: `backend/src/auth/auth.service.ts`, `auth.controller.ts`, `auth.cookies.ts`, `sessions.service.ts`, `mfa.service.ts`
   - Verify: e2e V20 (część E2), VE03, VE04 (MFA), VE26
-- [ ] **T6 (P2, human: ~2 h / CC: ~10 min)** — mail — szablony `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used`, limit 3/h
+- [x] **T6 (P2, human: ~2 h / CC: ~10 min)** — mail — szablony `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used`, limit 3/h
   - Surfaced by: P2 z /office-hours
   - Files: `backend/src/mail/mail.templates.ts`, `mail.constants.ts`, `mail.service.spec.ts`
   - Verify: `pnpm --filter backend test`

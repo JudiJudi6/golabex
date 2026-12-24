@@ -1,5 +1,4 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { type AuthUser, CurrentUser } from '../common/auth/auth-user.js';
 import { Public } from '../common/auth/public.decorator.js';
@@ -7,7 +6,6 @@ import { ApiError } from '../common/errors/api-error.js';
 import { requestContext } from '../common/http/request-context.js';
 import {
   AUTH_THROTTLE_LIMITS,
-  AUTH_THROTTLE_TTL_MS,
   EMAIL_ACCEPTED_MESSAGE,
   REFRESH_COOKIE,
   REGISTER_ACCEPTED_MESSAGE,
@@ -15,11 +13,10 @@ import {
 import { clearSessionCookies, setSessionCookies } from './auth.cookies.js';
 import { EmailDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './auth.dto.js';
 import { AuthService, type MeResponse } from './auth.service.js';
+import { limitPerMinute as limit } from './auth.throttle.js';
 import { SessionsService } from './sessions.service.js';
 
 type Accepted = { message: string };
-
-const limit = (perMinute: number) => Throttle({ default: { limit: perMinute, ttl: AUTH_THROTTLE_TTL_MS } });
 
 @Controller('auth')
 export class AuthController {
