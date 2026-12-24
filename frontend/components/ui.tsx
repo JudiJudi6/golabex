@@ -155,7 +155,7 @@ const BADGE_LOOKS: Readonly<Record<BadgeTone, string>> = {
 
 export function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center rounded-full border bg-surface px-2 py-0.5 text-sm font-medium ${BADGE_LOOKS[tone]}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full border bg-surface px-2 py-0.5 text-sm font-medium ${BADGE_LOOKS[tone]}`}>
       {children}
     </span>
   );
