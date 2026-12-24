@@ -85,7 +85,7 @@ function ScanStep({ setup, onEnabled }: { setup: SetupResponse; onEnabled: (code
 
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const text = `${codes.join('\n')}\n`;
 
   useEffect(() => {
@@ -95,8 +95,12 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   }, []);
 
   async function copy() {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
   }
 
   function download() {
@@ -115,7 +119,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         Each code signs you in once if you lose your phone. They are shown only now. Store them somewhere safe, away
         from your password.
       </p>
-      <ul className="grid grid-cols-2 gap-2 font-mono text-lg">
+      <ul className="grid grid-cols-1 gap-2 font-mono text-lg sm:grid-cols-2">
         {codes.map((code) => (
           <li key={code} className="rounded-[var(--radius-field)] border border-border bg-surface px-3 py-2">
             {code}
@@ -124,12 +128,15 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
       </ul>
       <div className="flex gap-2">
         <Button type="button" variant="secondary" onClick={() => void copy()}>
-          {copied ? 'Copied' : 'Copy'}
+          {copyState === 'copied' ? 'Copied' : 'Copy'}
         </Button>
         <Button type="button" variant="secondary" onClick={download}>
           Download .txt
         </Button>
       </div>
+      {copyState === 'failed' ? (
+        <Notice tone="error">The browser blocked copying. Download the file or write the codes down.</Notice>
+      ) : null}
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />I saved these
         codes
