@@ -1,12 +1,10 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Button, FailureNotice, Notice, TextField } from '@/components/ui';
-import { api } from '@/lib/api-client';
+import { api, ApiFailure } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
-import { SECURITY_PATH } from '@/lib/auth-routing';
-import { loginPathFor } from '@/lib/next-path';
 import { useSubmit } from '@/lib/use-submit';
 
 type SetupResponse = { otpauthUri: string; qrDataUrl: string; secret: string };
@@ -14,8 +12,23 @@ type SetupResponse = { otpauthUri: string; qrDataUrl: string; secret: string };
 type Phase = { step: 'overview' } | { step: 'scan'; setup: SetupResponse } | { step: 'codes'; codes: string[] };
 
 const WRONG_PASSWORD = { INVALID_CREDENTIALS: 'The password is not correct.' };
+const WRONG_CURRENT_PASSWORD = { INVALID_CREDENTIALS: 'The current password is not correct.' };
 const WRONG_PASSWORD_OR_CODE = { INVALID_CREDENTIALS: 'The password or code is not correct.' };
 const CODES_FILE = 'golabex-recovery-codes.txt';
+
+function useStepUpCall() {
+  const { reload } = useAuth();
+  return useCallback(
+    <T,>(call: Promise<T>) =>
+      call.catch((error: unknown) => {
+        if (error instanceof ApiFailure && error.code === 'INVALID_CREDENTIALS') {
+          void reload();
+        }
+        throw error;
+      }),
+    [reload],
+  );
+}
 
 function PasswordField({ error }: { error?: string }) {
   return (
@@ -30,9 +43,48 @@ function PasswordField({ error }: { error?: string }) {
   );
 }
 
-function SetupStep({ onReady }: { onReady: (setup: SetupResponse) => void }) {
+function ChangePassword() {
+  const stepUp = useStepUpCall();
+  const [formKey, setFormKey] = useState(0);
+  const [changed, setChanged] = useState(false);
   const { pending, failure, errors, submit } = useSubmit(
-    ({ currentPassword }) => api.post<SetupResponse>('/account/mfa/setup', { currentPassword: currentPassword ?? '' }),
+    ({ currentPassword, newPassword }) => {
+      setChanged(false);
+      return stepUp(
+        api.post('/account/password', { currentPassword: currentPassword ?? '', newPassword: newPassword ?? '' }),
+      );
+    },
+    () => {
+      setChanged(true);
+      setFormKey((key) => key + 1);
+    },
+  );
+  return (
+    <form key={formKey} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
+      <PasswordField error={errors['currentPassword']} />
+      <TextField
+        label="New password"
+        name="newPassword"
+        type="password"
+        autoComplete="new-password"
+        hint="12-128 characters"
+        required
+        error={errors['newPassword']}
+      />
+      <FailureNotice failure={failure} messages={WRONG_CURRENT_PASSWORD} />
+      {changed ? <Notice tone="success">Password changed. Other devices were signed out.</Notice> : null}
+      <Button type="submit" disabled={pending} className="self-start">
+        {pending ? 'Changing…' : 'Change password'}
+      </Button>
+    </form>
+  );
+}
+
+function SetupStep({ onReady }: { onReady: (setup: SetupResponse) => void }) {
+  const stepUp = useStepUpCall();
+  const { pending, failure, errors, submit } = useSubmit(
+    ({ currentPassword }) =>
+      stepUp(api.post<SetupResponse>('/account/mfa/setup', { currentPassword: currentPassword ?? '' })),
     onReady,
   );
   return (
@@ -48,12 +100,15 @@ function SetupStep({ onReady }: { onReady: (setup: SetupResponse) => void }) {
 }
 
 function ScanStep({ setup, onEnabled }: { setup: SetupResponse; onEnabled: (codes: string[]) => void }) {
+  const stepUp = useStepUpCall();
   const { pending, failure, errors, submit } = useSubmit(
     ({ currentPassword, code }) =>
-      api.post<{ recoveryCodes: string[] }>('/account/mfa/enable', {
-        currentPassword: currentPassword ?? '',
-        code: code ?? '',
-      }),
+      stepUp(
+        api.post<{ recoveryCodes: string[] }>('/account/mfa/enable', {
+          currentPassword: currentPassword ?? '',
+          code: code ?? '',
+        }),
+      ),
     (result) => onEnabled(result.recoveryCodes),
   );
   return (
@@ -113,8 +168,8 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   }
 
   return (
-    <section className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Save your recovery codes</h1>
+    <section className="flex flex-col gap-4">
+      <h2 className="text-xl font-semibold">Save your recovery codes</h2>
       <p>
         Each code signs you in once if you lose your phone. They are shown only now. Store them somewhere safe, away
         from your password.
@@ -149,9 +204,10 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
 }
 
 function MfaOn({ canDisable, onDisabled }: { canDisable: boolean; onDisabled: () => void }) {
+  const stepUp = useStepUpCall();
   const { pending, failure, errors, submit } = useSubmit(
     ({ currentPassword, code }) =>
-      api.post('/account/mfa/disable', { currentPassword: currentPassword ?? '', code: code ?? '' }),
+      stepUp(api.post('/account/mfa/disable', { currentPassword: currentPassword ?? '', code: code ?? '' })),
     onDisabled,
   );
   if (!canDisable) {
@@ -183,21 +239,15 @@ function MfaOn({ canDisable, onDisabled }: { canDisable: boolean; onDisabled: ()
 }
 
 function SecurityContent() {
-  const { status, me, reload } = useAuth();
-  const router = useRouter();
+  const { me, reload } = useAuth();
   const required = useSearchParams().get('setup') === 'required';
   const [phase, setPhase] = useState<Phase>({ step: 'overview' });
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (status === 'guest') {
-      router.replace(loginPathFor(SECURITY_PATH));
-    }
-  }, [status, router]);
-
-  if (status !== 'user' || me === null) {
-    return <p className="text-muted">Loading…</p>;
+  if (me === null) {
+    return null;
   }
+  const mfaPending = me.role === 'ADMIN' && !me.mfaEnabled;
 
   if (phase.step === 'codes') {
     return (
@@ -213,13 +263,18 @@ function SecurityContent() {
   }
 
   return (
-    <section className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Security</h1>
+    <section className="flex flex-col gap-4">
       {required && !me.mfaEnabled ? (
         <Notice tone="info">Administrators must enable two-factor authentication.</Notice>
       ) : null}
-      {notice === null ? null : <Notice tone="success">{notice}</Notice>}
+      {mfaPending ? null : (
+        <>
+          <h2 className="text-lg font-semibold">Password</h2>
+          <ChangePassword />
+        </>
+      )}
       <h2 className="text-lg font-semibold">Two-factor authentication</h2>
+      {notice === null ? null : <Notice tone="success">{notice}</Notice>}
       {me.mfaEnabled ? (
         <MfaOn
           canDisable={me.role !== 'ADMIN'}

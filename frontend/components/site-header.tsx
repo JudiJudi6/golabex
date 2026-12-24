@@ -1,47 +1,72 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { MFA_SETUP_PATH, SECURITY_PATH } from '@/lib/auth-routing';
+import { MFA_SETUP_PATH } from '@/lib/auth-routing';
+
+type NavLink = { href: string; label: string; active: (pathname: string) => boolean };
+
+const BROWSE: NavLink = { href: '/', label: 'Browse', active: (pathname) => pathname === '/' };
+const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') };
+const ADMIN_LINKS: NavLink[] = [
+  { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
+  { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
+  ACCOUNT,
+];
+const GUEST_LINKS: NavLink[] = [
+  BROWSE,
+  { href: '/login', label: 'Log in', active: (pathname) => pathname === '/login' },
+  { href: '/register', label: 'Register', active: (pathname) => pathname === '/register' },
+];
+const MEMBER_LINKS: NavLink[] = [BROWSE, ACCOUNT];
+const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA', active: () => true }];
 
 export function SiteHeader() {
   const { status, me, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   async function signOut() {
     await logout();
     router.push('/');
   }
 
-  const mfaPending = me?.role === 'ADMIN' && !me.mfaEnabled;
+  const links =
+    status !== 'user' || me === null
+      ? status === 'guest'
+        ? GUEST_LINKS
+        : [BROWSE]
+      : me.role !== 'ADMIN'
+        ? MEMBER_LINKS
+        : me.mfaEnabled
+          ? ADMIN_LINKS
+          : MFA_PENDING_LINKS;
 
   return (
     <header className="border-b border-border bg-surface">
-      <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center gap-4 whitespace-nowrap px-4 py-3">
+      <nav
+        aria-label="Main"
+        className="mx-auto flex max-w-6xl items-center gap-3 overflow-x-auto whitespace-nowrap px-4 py-3 text-sm sm:gap-4 sm:text-base"
+      >
         <Link href="/" className="mr-auto text-xl font-semibold text-primary">
           GołąbEx
         </Link>
-        {mfaPending ? null : (
-          <Link href="/" className="text-text hover:text-primary">
-            Browse
-          </Link>
-        )}
-        {status === 'guest' ? (
-          <>
-            <Link href="/login" className="text-text hover:text-primary">
-              Log in
+        {links.map((link) => {
+          const current = link.active(pathname);
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={current ? 'page' : undefined}
+              className={`flex min-h-11 items-center hover:text-primary ${current ? 'text-primary underline underline-offset-4' : 'text-text'}`}
+            >
+              {link.label}
             </Link>
-            <Link href="/register" className="text-text hover:text-primary">
-              Register
-            </Link>
-          </>
-        ) : null}
+          );
+        })}
         {status === 'user' && me !== null ? (
           <>
-            <Link href={mfaPending ? MFA_SETUP_PATH : SECURITY_PATH} className="text-text hover:text-primary">
-              {mfaPending ? 'Set up MFA' : 'Security'}
-            </Link>
             <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
             <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
               Log out

@@ -115,4 +115,15 @@ describe('api client', () => {
     expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', body: '{"token":"t"}' });
     expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json' });
   });
+
+  it('sends PATCH with a JSON body through the same refresh path', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json(200, { displayName: 'Anna' }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.patch('/account/profile', { displayName: 'Anna' })).resolves.toEqual({ displayName: 'Anna' });
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({ method: 'PATCH', body: '{"displayName":"Anna"}' });
+  });
 });
