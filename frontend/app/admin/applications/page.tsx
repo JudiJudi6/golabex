@@ -132,7 +132,7 @@ function ReviewPanel({ application, onClose, onDecided }: { application: AdminAp
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="button" variant="secondary" className="text-danger" autoFocus={backFromReject} onClick={() => setRejecting(true)}>
+            <Button type="button" variant="secondary-danger" autoFocus={backFromReject} onClick={() => setRejecting(true)}>
               Reject
             </Button>
             <Button type="button" disabled={approving} onClick={() => void approve()}>

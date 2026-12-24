@@ -5,11 +5,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'secondary-danger' | 'danger' };
 
 const BUTTON_LOOKS = {
   primary: 'bg-primary text-white hover:bg-primary-hover',
   secondary: 'border border-border bg-surface text-text hover:bg-primary-soft',
+  'secondary-danger': 'border border-border bg-surface text-danger hover:border-danger',
   danger: 'bg-danger text-white hover:opacity-90',
 } as const;
 
