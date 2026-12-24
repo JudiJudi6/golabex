@@ -3,7 +3,7 @@ import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } 
 import { PageQueryDto } from '../common/http/pagination.js';
 import { Trim } from '../common/http/trim.js';
 import { MULTI_LINE_TEXT_PATTERN, SINGLE_LINE_TEXT_PATTERN } from '../common/security.constants.js';
-import { PigeonBreed, PigeonSex } from '../generated/prisma/client.js';
+import { AuctionStatus, PigeonBreed, PigeonSex } from '../generated/prisma/client.js';
 import {
   AUCTION_FIELD_LENGTHS as LENGTHS,
   CATALOG_PAGE_SIZE,
@@ -134,4 +134,19 @@ export class CatalogQueryDto extends PageQueryDto {
   @Min(1)
   @Max(CATALOG_PAGE_SIZE.max)
   pageSize: number = CATALOG_PAGE_SIZE.default;
+}
+
+export class OwnAuctionsQueryDto extends PageQueryDto {
+  @IsOptional()
+  @IsEnum(AuctionStatus)
+  status?: AuctionStatus;
+}
+
+export class AdminAuctionsQueryDto extends OwnAuctionsQueryDto {
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @Length(SEARCH_LENGTH.min, SEARCH_LENGTH.max)
+  @Matches(SINGLE_LINE_TEXT_PATTERN)
+  q?: string;
 }

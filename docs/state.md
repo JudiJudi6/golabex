@@ -52,17 +52,17 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T7 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed, upload zdjęć `sharp` → WebP wszystko albo nic, usuwanie zdjęć) | T8 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T8 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed, upload zdjęć `sharp` → WebP wszystko albo nic, usuwanie zdjęć, lista własnych, lista i historia admina, blokada konta blokuje jego `ACTIVE`) | T9 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 T8** (`docs/design/auctions.md` §8 T8, `docs/design/admin.md` §2): `GET /account/auctions` (lista własnych, także
-`DRAFT`, `payment: null` do E6), `GET /admin/auctions` i `GET /admin/auctions/:id/revisions` (tylko odczyt, admin z MFA),
-blokada użytkownika w `admin-users` przełącza jego `ACTIVE` na `BLOCKED` (`blocked_reason = 'Seller account blocked'`,
-rewizja na aukcję) w tej samej transakcji, `DRAFT` bez zmian (R9). Testy: VE32 rozszerzony, V03 (lista własnych bez
-cudzych), admin bez MFA → 403. Trasy już są w `06`. Potem T9 (`seed-dev` część E4), przed T10 `/plan-design-review`
-ekranów aukcji, na końcu T11 (`/review` + `/cso`, dokumenty `08`, `09`, `fragmenty-kodu`, `scenariusz-obrony`, `raport`).
+**E4 T9** (`docs/design/auctions.md` §8 T9): część E4 `seed-dev` (`backend/src/cli/dev-seed.service.ts`): aukcje
+demonstracyjne `breeder1@example.test` w statusach `DRAFT`, `ACTIVE` (różne końce), `ENDED_NO_BIDS`, `CANCELLED`,
+`BLOCKED`, bez zdjęć, `created_at` ustawiane jawnie przed `ends_at` (CHECK `auctions_ends_after_created`),
+idempotentnie jak część E3; testy w `backend/test/seed-dev.e2e-spec.ts` (i `dev-seed.service.spec.ts`, jeśli
+logikę da się sprawdzić bez bazy); README. Potem przed T10 `/plan-design-review` ekranów aukcji, T10 frontend, na końcu
+T11 (`/review` + `/cso`, dokumenty `08`, `09`, `fragmenty-kodu`, `scenariusz-obrony`, `raport`).
 Jeden commit na zadanie, opisy commitów i PR po angielsku. Backend w Dockerze wymaga `SUPABASE_*` (z `.env` przez
 compose) i ma nowy `sharp`: przed `/qa` przebudować obraz (`docker compose up -d --build backend`). Testy e2e podmieniają
 `StorageService` atrapą (`createApp(config, [], (b) => b.overrideProvider(StorageService).useValue(fake))`), więc klucze
@@ -93,7 +93,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
 | E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); ręczne `?page=7` na `/admin/users` ląduje na stronie 1 zamiast ostatniej; przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
 | E3 UI (/design-review 2026-12-24, kosmetyka): nazwa użytkownika w nagłówku w `muted` wygląda jak nieaktywny link; znak marki 28 px wysokości; komórki tabel wyrównane do góry przy przycisku 44 px; e-mail w dialogu przeglądu łamany w środku | wygląd, bez wpływu na bezpieczeństwo; `12` §3.4 | 2026-12-24 |
-| Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, 2 razy przy E3 T8 przy bezpośrednim `node … jest` z wyjściem do pliku, w Git Bash jako exit 127; przerywa w losowym miejscu, ponowienie przechodzi) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
+| Pełne e2e na Windows padało natywnym błędem Node `0xC0000409` (w Git Bash exit 127) w losowym miejscu; od E4 T7 prawie zawsze: natywny dodatek (`sharp`, wcześniej rzadziej `argon2`) załadowany w kontekście vm jednego pliku Jest psuje proces po zniszczeniu tego kontekstu (bez `sharp` 7/7 zielonych, z `sharp` 1/3) | od E4 T8 każdy plik e2e w świeżym procesie (`maxWorkers: 1`, `workerIdleMemoryLimit: '1MB'` w `backend/test/jest-e2e.config.cjs`; dalej jeden plik naraz na wspólnej bazie): 6/6 pełnych przebiegów zielonych; SD36 | 2026-12-24 |
 | `/cso` E2 i E3 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
@@ -121,6 +121,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E4 T8: `GET /account/auctions` (własne, także `DRAFT`, `payment: null`), `GET /admin/auctions` (wszystkie statusy, `q` po tytule/obrączce, okładka tylko dla aukcji widocznych dla admina) i `/:id/revisions`; blokada konta przełącza jego `ACTIVE` na `BLOCKED` w tej samej transakcji (R9, `seller-block.ts`), `blockedAuctions` w `ADMIN_ACTION`; e2e `auction-lists.e2e-spec.ts` ×10 |
 | 2026-12-24 | E4 T7: `POST /auctions/:id/photos` (multipart tylko na tej trasie, `FilesInterceptor` po guardach, `UserThrottlerGuard` 20/h/użytkownik, `UploadSlotInterceptor` 2 naraz, `image.ts`: sygnatura + `sharp` → WebP bez metadanych, 25 Mpx), wszystko albo nic z ponownym liczeniem pod blokadą, `DELETE /:id/photos/:photoId` z usunięciem obiektu po commicie; `sharp` 0.35.6 i `@types/multer` w `10` (multer 2.5.0, libwebp 1.6.0: CVE nie dotyczą wersji); `createApp(…, customize)` do podmiany providerów; e2e 242/242, unit 134/134 |
 | 2026-12-24 | E3 zamknięty (T12): `/review` (tekst wolny przycinany na serwerze, D35, VX17, P63), `/cso --diff` (partial, bez dalszych podatności), `08` (A01 #2, #3, #5, #7, #11, #12, #17, A05 #4), `09` (P63, indeks P41-P63), `fragmenty-kodu.md` (F41, F42, indeks F38-F42), `12` (V02, V20, VX17), `raport.md` §E3, `scenariusz-obrony.md` (osoba C: RBAC, MFA admina, blokada, wnioski, VX17); `/document-release`; e2e 156/156 |
 | 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |

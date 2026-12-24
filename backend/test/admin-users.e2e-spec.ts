@@ -43,7 +43,7 @@ describe('Admin users', () => {
     expect(await prisma.session.count({ where: { userId: target.id, revokedAt: null } })).toBe(0);
     const again = await block(admin.session, target.id);
     expect(again.status).toBe(200);
-    expect(await adminActions(admin.id)).toEqual([{ action: 'block_user', targetUserId: target.id, reason: REASON }]);
+    expect(await adminActions(admin.id)).toEqual([{ action: 'block_user', targetUserId: target.id, reason: REASON, blockedAuctions: 0 }]);
     const blockedMails = (await mails.sent()).filter((mail) => mail.to === target.email);
     expect(blockedMails.map((mail) => mail.subject)).toEqual(['Your GolabEx account was blocked']);
     expect(blockedMails[0]?.text).not.toContain(REASON);

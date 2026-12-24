@@ -55,6 +55,8 @@ export const BID_STEPS = [
 
 export const TOP_BID_STEP = 10_000;
 
+export const SELLER_BLOCKED_REASON = 'Seller account blocked';
+
 export type PriceState = { startingPrice: number; currentPrice: number; bidCount: number };
 
 export function bidStep(currentPrice: number): number {

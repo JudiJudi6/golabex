@@ -1,4 +1,4 @@
-import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma } from '../generated/prisma/client.js';
+import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma, UserRole } from '../generated/prisma/client.js';
 import { minNextBid } from './auctions.constants.js';
 import type { AuctionViewer } from './can-view-auction.js';
 
@@ -25,7 +25,24 @@ export const AUCTION_DETAIL_SELECT = {
   photos: { select: { id: true, storageKey: true }, orderBy: { position: 'asc' } },
 } as const satisfies Prisma.AuctionSelect;
 
+export const ADMIN_AUCTION_SELECT = {
+  ...AUCTION_SUMMARY_SELECT,
+  createdAt: true,
+  blockedReason: true,
+  pigeon: { select: { ringNumber: true, breed: true, sex: true, hatchYear: true } },
+  seller: { select: { id: true, displayName: true } },
+} as const satisfies Prisma.AuctionSelect;
+
+export const REVISION_SELECT = {
+  id: true,
+  changes: true,
+  createdAt: true,
+  actor: { select: { id: true, displayName: true, role: true } },
+} as const satisfies Prisma.AuctionRevisionSelect;
+
 export type AuctionSummaryRecord = Prisma.AuctionGetPayload<{ select: typeof AUCTION_SUMMARY_SELECT }>;
+export type AdminAuctionRecord = Prisma.AuctionGetPayload<{ select: typeof ADMIN_AUCTION_SELECT }>;
+export type RevisionRecord = Prisma.AuctionRevisionGetPayload<{ select: typeof REVISION_SELECT }>;
 export type AuctionDetailRecord = Prisma.AuctionGetPayload<{ select: typeof AUCTION_DETAIL_SELECT }>;
 
 export type PhotoUrls = ReadonlyMap<string, string | null>;
@@ -56,6 +73,22 @@ export type AuctionDetailView = AuctionSummaryView & {
   isLeading: boolean | null;
   myAlias: null;
   myPayment: null;
+};
+
+export type OwnAuctionView = AuctionSummaryView & { payment: null };
+
+export type AdminAuctionView = AuctionSummaryView & {
+  ringNumber: string;
+  createdAt: Date;
+  blockedReason: string | null;
+  seller: { id: string; displayName: string };
+};
+
+export type RevisionView = {
+  id: string;
+  actor: { id: string; displayName: string; role: UserRole };
+  changes: Prisma.JsonValue;
+  createdAt: Date;
 };
 
 function photoUrl(urls: PhotoUrls, storageKey: string): string | null {
@@ -97,5 +130,28 @@ export function toAuctionDetail(
     isLeading: viewer === undefined ? null : viewer.id === record.highestBidderId,
     myAlias: null,
     myPayment: null,
+  };
+}
+
+export function toOwnAuction(record: AuctionSummaryRecord, urls: PhotoUrls): OwnAuctionView {
+  return { ...toAuctionSummary(record, urls), payment: null };
+}
+
+export function toAdminAuction(record: AdminAuctionRecord, urls: PhotoUrls): AdminAuctionView {
+  return {
+    ...toAuctionSummary(record, urls),
+    ringNumber: record.pigeon.ringNumber,
+    createdAt: record.createdAt,
+    blockedReason: record.blockedReason,
+    seller: { id: record.seller.id, displayName: record.seller.displayName },
+  };
+}
+
+export function toRevision(record: RevisionRecord): RevisionView {
+  return {
+    id: record.id,
+    actor: { id: record.actor.id, displayName: record.actor.displayName, role: record.actor.role },
+    changes: record.changes,
+    createdAt: record.createdAt,
   };
 }

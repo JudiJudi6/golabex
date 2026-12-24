@@ -114,10 +114,13 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   `cache(false)`, `concurrency(1)`, `limitInputPixels`, `rotate`, WebP), etap 1 wstępne sprawdzenie, etap 3 ponowne
   pod blokadą (R3); `DELETE` z usunięciem obiektu po commicie. Testy: V29, V30, V31, „wszystko albo nic”, wyścig dwóch
   uploadów (suma ≤ 5), szóste zdjęcie, upload po ofercie [→E2E]; Caddy 27 MB → 413 ręcznie w `/qa` (R8).
-- [ ] **T8 (P1)** `/account/auctions` (lista własnych, także `DRAFT`; `payment: null` do E6) oraz admin: `GET /admin/auctions`
+- [x] **T8 (P1)** `/account/auctions` (lista własnych, także `DRAFT`; `payment: null` do E6) oraz admin: `GET /admin/auctions`
   i `GET /admin/auctions/:id/revisions` (tylko odczyt; blokada aukcji w E7). Blokada użytkownika: w tej samej transakcji
   `ACTIVE` → `BLOCKED` z `blocked_reason = 'Seller account blocked'` + rewizja na aukcję; `DRAFT` bez zmian (R9).
   Testy: VE32 rozszerzony, V03 (lista własnych nie zwraca cudzych), admin bez MFA → 403 [→E2E].
+  Stan: `account-auctions.controller.ts`, `admin-auctions.controller.ts`, `seller-block.ts` (`updateManyAndReturn` +
+  rewizje, wołane z `AdminAccountsService.block` w tej samej transakcji, liczba w `ADMIN_ACTION.details.blockedAuctions`);
+  zablokowane są wszystkie `ACTIVE`, także po `ends_at` przed zamknięciem (E6 nie zamknie ich jako sprzedanych).
 - [ ] **T9 (P2)** `seed-dev` część E4 (`DRAFT`, `ACTIVE`, `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED`, bez zdjęć; `created_at`
   ustawiane jawnie przed `ends_at`, CHECK `auctions_ends_after_created`). Test: `dev-seed.service.spec.ts`.
 - [ ] **T10 (P1)** frontend po `/plan-design-review`: katalog (`/`), szczegóły (`/auctions/[id]`), szkic i edycja ze zdjęciami,

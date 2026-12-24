@@ -1,17 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
-import type { Page } from '../common/http/pagination.js';
+import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CatalogQueryDto, CreateAuctionDto, UpdateAuctionDto } from './auctions.dto.js';
+import type {
+  AdminAuctionsQueryDto,
+  CatalogQueryDto,
+  CreateAuctionDto,
+  OwnAuctionsQueryDto,
+  UpdateAuctionDto,
+} from './auctions.dto.js';
 import {
+  ADMIN_AUCTION_SELECT,
+  type AdminAuctionView,
   AUCTION_DETAIL_SELECT,
   AUCTION_SUMMARY_SELECT,
   type AuctionDetailView,
   type AuctionSummaryView,
+  type OwnAuctionView,
+  REVISION_SELECT,
+  type RevisionView,
+  toAdminAuction,
   toAuctionDetail,
   toAuctionSummary,
+  toOwnAuction,
+  toRevision,
 } from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
 import { lockEditableAuction } from './editable-auction.js';
@@ -24,6 +38,21 @@ const CLOSED_STATUSES: AuctionStatus[] = ['AWAITING_PAYMENT', 'PAID', 'UNPAID', 
 function likeLiteral(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
 }
+
+function titleOrRingSearch(q: string | undefined): Prisma.AuctionWhereInput {
+  if (q === undefined) {
+    return {};
+  }
+  const pattern = likeLiteral(q);
+  return {
+    OR: [
+      { title: { contains: pattern, mode: 'insensitive' } },
+      { pigeon: { ringNumber: { contains: pattern, mode: 'insensitive' } } },
+    ],
+  };
+}
+
+const LIST_ORDER: Prisma.AuctionOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }];
 
 const CATALOG_ORDER: Record<CatalogQueryDto['sort'], Prisma.AuctionOrderByWithRelationInput[]> = {
   ENDING_SOON: [{ endsAt: 'asc' }, { id: 'asc' }],
@@ -45,18 +74,8 @@ export class AuctionsService {
       query.status === 'ACTIVE'
         ? { status: 'ACTIVE', endsAt: { gt: now } }
         : { OR: [{ status: { in: CLOSED_STATUSES } }, { status: 'ACTIVE', endsAt: { lte: now } }] };
-    const pattern = query.q === undefined ? undefined : likeLiteral(query.q);
-    const search: Prisma.AuctionWhereInput =
-      pattern === undefined
-        ? {}
-        : {
-            OR: [
-              { title: { contains: pattern, mode: 'insensitive' } },
-              { pigeon: { ringNumber: { contains: pattern, mode: 'insensitive' } } },
-            ],
-          };
     const where: Prisma.AuctionWhereInput = {
-      AND: [statusFilter, search],
+      AND: [statusFilter, titleOrRingSearch(query.q)],
       pigeon: { breed: query.breed, sex: query.sex, hatchYear: { gte: query.minHatchYear, lte: query.maxHatchYear } },
       currentPrice: { gte: query.minPrice, lte: query.maxPrice },
     };
@@ -72,6 +91,53 @@ export class AuctionsService {
     ]);
     const urls = await this.storage.signedUrls(records.flatMap((record) => record.photos.map((photo) => photo.storageKey)));
     return { items: records.map((record) => toAuctionSummary(record, urls)), page: query.page, pageSize: query.pageSize, total };
+  }
+
+  async ownAuctions(user: AuthUser, query: OwnAuctionsQueryDto): Promise<Page<OwnAuctionView>> {
+    const where: Prisma.AuctionWhereInput = { sellerId: user.id, status: query.status };
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.auction.count({ where }),
+      this.prisma.auction.findMany({ where, select: AUCTION_SUMMARY_SELECT, orderBy: LIST_ORDER, ...pageWindow(query.page) }),
+    ]);
+    const urls = await this.storage.signedUrls(records.flatMap((record) => record.photos.map((photo) => photo.storageKey)));
+    return toPage(
+      records.map((record) => toOwnAuction(record, urls)),
+      query.page,
+      total,
+    );
+  }
+
+  async adminAuctions(admin: AuthUser, query: AdminAuctionsQueryDto): Promise<Page<AdminAuctionView>> {
+    const where: Prisma.AuctionWhereInput = { AND: [{ status: query.status }, titleOrRingSearch(query.q)] };
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.auction.count({ where }),
+      this.prisma.auction.findMany({ where, select: ADMIN_AUCTION_SELECT, orderBy: LIST_ORDER, ...pageWindow(query.page) }),
+    ]);
+    const visible = records.filter((record) => canViewAuction({ status: record.status, sellerId: record.seller.id }, admin));
+    const urls = await this.storage.signedUrls(visible.flatMap((record) => record.photos.map((photo) => photo.storageKey)));
+    return toPage(
+      records.map((record) => toAdminAuction(record, urls)),
+      query.page,
+      total,
+    );
+  }
+
+  async revisions(auctionId: string, page: number): Promise<Page<RevisionView>> {
+    const where = { auctionId };
+    const [auction, total, records] = await this.prisma.$transaction([
+      this.prisma.auction.findUnique({ where: { id: auctionId }, select: { id: true } }),
+      this.prisma.auctionRevision.count({ where }),
+      this.prisma.auctionRevision.findMany({
+        where,
+        select: REVISION_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageWindow(page),
+      }),
+    ]);
+    if (auction === null) {
+      throw new ApiError('NOT_FOUND');
+    }
+    return toPage(records.map(toRevision), page, total);
   }
 
   async create(user: AuthUser, dto: CreateAuctionDto): Promise<AuctionDetailView> {

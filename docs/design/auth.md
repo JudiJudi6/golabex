@@ -210,7 +210,8 @@ zaloguje się hasłem admina, ten podpina swój TOTP) to SD32 w `13`.
 jak `ORIGIN_REJECTED`, bo każde żądanie z podrobionym tokenem dałoby wiersz; odmowa `RolesGuard` z `details: { reason,
 route }`, E3), `LOGIN_FAILED` (agregowane per IP). Od E3 także `BREEDER_APPLICATION_SUBMITTED` (INFO) i `ADMIN_ACTION`
 (`details.action`: `block_user` WARN, `unblock_user`, `approve_application`, `reject_application` INFO; `userId` =
-admin, cel w `details.targetUserId`) oraz
+admin, cel w `details.targetUserId`; od E4 `block_user` ma też `details.blockedAuctions`, liczbę aukcji `ACTIVE`
+przełączonych na `BLOCKED`, R9) oraz
 `SEED_EXECUTED` (INFO, `seed-dev`, gdy coś dodał).
 
 ## 6. Frontend

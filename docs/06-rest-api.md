@@ -105,14 +105,14 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
 | GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
-| GET | `/auctions` | H | `?status&page` (także `DRAFT`) | `200 { items: [auctionSummary + payment?], page, pageSize, total }` (tylko własne; sprzedawca widzi stan płatności, DES-8) |
+| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: null` do E6, potem stan płatności, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
-w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
+od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
 `backend/src/breeder-applications/` (E3).
@@ -174,8 +174,8 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/breeder-applications` | `?status&page` (`status`: `PENDING`, `APPROVED`, `REJECTED`) | `200 { items: [application + applicant: { id, email, displayName }], page, pageSize, total }` (od najnowszych) |
 | POST | `/breeder-applications/:id/approve` | - | `200 application + applicant` (wnioskodawca `BUYER` → `BREEDER` w tej samej transakcji) / `409 APPLICATION_NOT_PENDING` / `404` |
 | POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200 application + applicant` / `409 APPLICATION_NOT_PENDING` / `404` |
-| GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |
-| GET | `/auctions/:id/revisions` | - | `200 { items: [{ actor, changes, createdAt }], page, pageSize, total }` |
+| GET | `/auctions` | `?status&q&page` (`q`: tytuł albo numer obrączki, `%` i `_` dosłownie) | `200 { items: [auctionSummary + { ringNumber, createdAt, blockedReason, seller: { id, displayName } }], page, pageSize, total }` (wszystkie statusy, także `DRAFT`, od najnowszych; `coverPhotoUrl` tylko dla aukcji widocznych dla admina według `canViewAuction`, dla `DRAFT` `null`) |
+| GET | `/auctions/:id/revisions` | `?page` | `200 { items: [{ id, actor: { id, displayName, role }, changes, createdAt }], page, pageSize, total }` (od najnowszych) / `404` |
 | POST | `/auctions/:id/block` | `{ reason }` | `200` |
 | POST | `/auctions/:id/unblock` | - | `200` / `409 UNBLOCK_AFTER_END` |
 | GET | `/reports` | `?status&page` | `200 { items, page, pageSize, total }` |
@@ -184,7 +184,7 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
 `:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` (`backend/src/auth/admin-users.controller.ts`) i `/breeder-applications*`
-(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`; blokada i odblokowanie aukcji w E7), `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
 sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe
