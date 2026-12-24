@@ -1,11 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
+import { ModulesContainer, Reflector } from '@nestjs/core';
 import request from 'supertest';
+import { IS_PUBLIC } from '../src/common/auth/public.decorator.js';
+import { ALLOW_WITHOUT_MFA, ALL_ROLES, ROLES } from '../src/common/auth/roles.decorator.js';
 import { createApp, errorOf, httpServer, TEST_ORIGIN, testConfig } from './create-app.js';
 
 type Route = { method: string; path: string };
 type DocumentedRoute = Route & { access: string };
+
+type RouteMetadata = Route & { isPublic: boolean; roles: string[]; allowWithoutMfa: boolean };
+
+const ROLES_BY_ACCESS: Record<string, readonly string[]> = {
+  U: ALL_ROLES,
+  B: ['BUYER', 'BREEDER'],
+  H: ['BREEDER'],
+  A: ['ADMIN'],
+  BUYER: ['BUYER'],
+};
+
+const MFA_EXEMPT_ROUTES = [
+  'GET /api/v1/auth/me',
+  'POST /api/v1/auth/logout',
+  'POST /api/v1/account/mfa/setup',
+  'POST /api/v1/account/mfa/enable',
+];
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> } };
 
@@ -22,10 +43,15 @@ function documentedRoutes(): DocumentedRoute[] {
   const lines = readFileSync(join(__dirname, '../../docs/06-rest-api.md'), 'utf8').split('\n');
   const routes: DocumentedRoute[] = [];
   let base = '';
+  let sectionAccess: string | undefined;
   for (const line of lines) {
+    if (line.startsWith('## ')) {
+      sectionAccess = undefined;
+    }
     const heading = /^## \d+\..*`(\/api\/v1[^`]*)`/.exec(line);
     if (heading !== null) {
       base = heading[1] ?? '';
+      sectionAccess = /\(wszystkie: \*\*([A-Z])\*\*\)/.exec(line)?.[1];
       continue;
     }
     const row = /^\| (GET|POST|PUT|PATCH|DELETE) \| `([^`]+)` \| ([^|]+) \|/.exec(line);
@@ -34,11 +60,44 @@ function documentedRoutes(): DocumentedRoute[] {
       routes.push({
         method: row[1] ?? '',
         path: path.startsWith('/api/') ? path : `${base}${path === '/' ? '' : path}`,
-        access: (row[3] ?? '').trim(),
+        access: sectionAccess ?? (row[3] ?? '').trim(),
       });
     }
   }
   return routes;
+}
+
+function joinPath(...parts: string[]): string {
+  return '/' + parts.flatMap((part) => part.split('/')).filter((part) => part !== '').join('/');
+}
+
+function routeMetadata(app: INestApplication): RouteMetadata[] {
+  const reflector = new Reflector();
+  const controllers = [...app.get(ModulesContainer).values()].flatMap((module) => [...module.controllers.values()]);
+  return controllers.flatMap((wrapper) => {
+    const controller = wrapper.metatype as (new (...args: never[]) => object) | null;
+    if (controller === null) {
+      return [];
+    }
+    const prototype = controller.prototype as Record<string, unknown>;
+    return Object.getOwnPropertyNames(prototype).flatMap((name) => {
+      const handler = prototype[name];
+      if (name === 'constructor' || typeof handler !== 'function' || Reflect.getMetadata(PATH_METADATA, handler) === undefined) {
+        return [];
+      }
+      const targets = [handler, controller];
+      const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod;
+      return [
+        {
+          method: RequestMethod[method],
+          path: joinPath('api/v1', Reflect.getMetadata(PATH_METADATA, controller) as string, Reflect.getMetadata(PATH_METADATA, handler) as string),
+          isPublic: reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets) === true,
+          roles: [...(reflector.getAllAndOverride<string[] | undefined>(ROLES, targets) ?? [])].sort(),
+          allowWithoutMfa: reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_MFA, targets) === true,
+        },
+      ];
+    });
+  });
 }
 
 describe('Route inventory', () => {
@@ -78,5 +137,32 @@ describe('Route inventory', () => {
         code: 'UNAUTHENTICATED',
       });
     }
+  });
+
+  it('VX16 declares roles matching 06-rest-api.md on every non-public route', () => {
+    const access = new Map(documentedRoutes().map((route) => [`${route.method} ${route.path}`, route.access]));
+    const metadata = routeMetadata(app).filter((route) => route.path.startsWith('/api/v1/'));
+    expect(metadata.map((route) => `${route.method} ${route.path}`).sort()).toEqual(apiRoutes().map((route) => `${route.method} ${route.path}`).sort());
+    const mismatches = metadata.flatMap((route) => {
+      const key = `${route.method} ${route.path}`;
+      const documented = access.get(key) ?? '';
+      if (documented.startsWith('P')) {
+        return route.isPublic && route.roles.length === 0 ? [] : [{ key, documented, roles: route.roles }];
+      }
+      const token = /^`?([A-Z]+)/.exec(documented)?.[1] ?? '';
+      const expected = [...(ROLES_BY_ACCESS[token] ?? [])].sort();
+      return !route.isPublic && expected.length > 0 && JSON.stringify(route.roles) === JSON.stringify(expected)
+        ? []
+        : [{ key, documented, roles: route.roles }];
+    });
+    expect(mismatches).toEqual([]);
+  });
+
+  it('VX16 allows a session without MFA only on the four D34 routes', () => {
+    const exempt = routeMetadata(app)
+      .filter((route) => route.allowWithoutMfa)
+      .map((route) => `${route.method} ${route.path}`)
+      .sort();
+    expect(exempt).toEqual([...MFA_EXEMPT_ROUTES].sort());
   });
 });

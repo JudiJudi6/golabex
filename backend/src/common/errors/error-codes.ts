@@ -20,6 +20,7 @@ export const ErrorCode = {
   PHOTO_LIMIT: { status: 409, message: 'Photo limit reached' },
   RING_NUMBER_TAKEN: { status: 409, message: 'This ring number is already in use' },
   APPLICATION_OPEN: { status: 409, message: 'You already have an open breeder application' },
+  APPLICATION_NOT_PENDING: { status: 409, message: 'This breeder application has already been decided' },
   REPORT_OPEN: { status: 409, message: 'You already reported this auction' },
   MFA_ALREADY_ENABLED: { status: 409, message: 'Two-factor authentication is already enabled' },
   MFA_NOT_ENABLED: { status: 409, message: 'Two-factor authentication is not enabled' },

@@ -44,13 +44,14 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | `/plan-eng-review` zrobiony (21 ustaleń → D34, R1-R10, zadania T1-T12, VE31-VE34, VX16, P60-P62) | gałąź `feat/e3-rbac` od `feat/e2-mfa`, T1 |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1 zrobione: `RolesGuard` z `@Roles`/`@AllowWithoutMfa`, VX16, VE31 na trasach testowych | T2 (`step-up.service.ts`) |
 
 ## Następny krok
 
-**E3 implementacja: gałąź `feat/e3-rbac` od `feat/e2-mfa`, zadanie T1** z `docs/design/admin.md` §7 (`RolesGuard`
-z `@Roles`, `ALL_ROLES`, `@AllowWithoutMfa` wg D34; `@Roles` na istniejących trasach E1/E2; testy VX16 i VE31),
-potem T2-T12 w kolejności z §7 (pasy w §10). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
+**E3 implementacja na gałęzi `feat/e3-rbac`, zadanie T2** z `docs/design/admin.md` §7 (przeniesienie `stepUp` i
+`settle` z `mfa.service.ts` do `step-up.service.ts` bez zmiany zachowania), potem T3-T12 w kolejności z §7 (pasy w
+§10). T1 gotowe; przy T4 i T8 dopisać do `backend/test/roles.e2e-spec.ts` asercje VE31 na prawdziwych trasach
+`PATCH /account/profile` i `/admin/users` (dziś reguła sprawdzona na kontrolerze testowym i `mfa/disable`). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
 `backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
 każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
 typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
@@ -92,7 +93,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | W TOKU (plan po `/plan-eng-review`, kod nie zaczęty) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (T1 zrobione, dalej T2) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -104,6 +105,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | E3 T1: `RolesGuard` jako czwarty `APP_GUARD` (`common/auth/roles.guard.ts`, `roles.decorator.ts`): brak `@Roles` → 403, zła rola → 403, admin bez sesji MFA → 403 `MFA_REQUIRED` poza czterema trasami `@AllowWithoutMfa`; każde 403 → `ACCESS_DENIED`; `@Roles` na `/auth/me`, `/auth/logout`, `/account/mfa/*`; VX16 (metadane tras ↔ kolumna „Upr.” w `06`) i VE31 (`roles.e2e-spec.ts`); z T9 wcześniej: `APPLICATION_NOT_PENDING` w rejestrach (VX09 pilnował rozjazdu z `06`) |
 | 2026-12-24 | `/plan-eng-review` E3: D34 (jawne `@Roles` na każdej trasie, reguła MFA admina po roli użytkownika z czterema wyjątkami `@AllowWithoutMfa`, moduły bez `users/` i `admin/`), poprawka D14; `admin.md` §1, §7-§10 (T1-T12, tryby awarii, macierz testów, rejestr R1-R10); `04`, `06` (`APPLICATION_NOT_PENDING`, idempotentna blokada, odblokowanie do `PENDING_VERIFICATION`), `02` §5, `05`, `12` (VE31-VE34, VX16), `09` (P60-P62), `14`, `notifications.md`, `ui.md`; zewnętrzny głos niedostępny |
 | 2026-12-24 | E2 zamknięty: `/document-release` (README: status, MFA w „Pierwsze konto”, hasło admina ze stdin bez TTY, wymuszenie MFA admina w UI i `--reset-mfa` dla każdej roli; `02` nota o `LockoutService.attempt()`; `06` stan tras `/account`) |
 | 2026-12-24 | E2 `/review` + `/cso` (agenty w tle, na prośbę użytkownika): atomowa blokada konta `LockoutService.attempt()` z `SELECT … FOR UPDATE` dla logowania, `mfa/verify` i step-upu, reset hasła konta z MFA nie zdejmuje blokady (D33, VE30, P59); kod spoza formatu → 400, `--reset-mfa` przy wyłączonym MFA odmawia, właściwy błąd przy wyścigu `enable`/`setup`; testy A2/A4/A5 → VE29; T9: `08`, `09` (P54-P59), `fragmenty-kodu.md` (F30-F37), `scenariusz-obrony.md`, `raport.md`, `12`; rozjazdy D3, D13, `admin.md`, `06`, `auth.md` poprawione; SD35, SD36 |

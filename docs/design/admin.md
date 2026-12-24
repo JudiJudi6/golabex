@@ -98,7 +98,7 @@ Zakres z `14` bez cięć: `RolesGuard`, profil, zmiana hasła, wniosek hodowcy, 
 `seed-dev` część kont, ekrany. Układ plików wg D34 p.5. Kolejność: T1 → T2 → (T3, T4, T5) → (T6, T7, T8) → T9 →
 T10 → T11 → T12.
 
-- [ ] **T1 (P1)** `RolesGuard`: `backend/src/common/auth/roles.decorator.ts` (`@Roles`, `ALL_ROLES`,
+- [x] **T1 (P1)** `RolesGuard`: `backend/src/common/auth/roles.decorator.ts` (`@Roles`, `ALL_ROLES`,
   `@AllowWithoutMfa`), `roles.guard.ts` jako czwarty `APP_GUARD` po `JwtAuthGuard`; pomija `@Public()`; brak
   `@Roles` → 403 `FORBIDDEN`; zła rola → 403 `FORBIDDEN`; admin bez sesji MFA poza wyjątkami → 403 `MFA_REQUIRED`;
   każde 403 → `ACCESS_DENIED` (`WARN`, `user_id`, `details: { route, reason }`). `@Roles(...ALL_ROLES)` na

@@ -857,3 +857,37 @@ przycisk „wstecz” nie wraca na stronę, z której admin został przekierowan
 
 **Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2; `/qa`
 2026-12-24 (C1, C2, C9).
+
+### F38 - `RolesGuard`: jawne role na każdej trasie, MFA admina z czterema wyjątkami
+
+**Plik i wiersze:** `backend/src/common/auth/roles.guard.ts:L21-L42`, `backend/src/common/auth/roles.decorator.ts:L4-L10`
+
+```ts
+const roles = this.reflector.getAllAndOverride<UserRole[] | undefined>(ROLES, targets);
+if (roles === undefined || roles.length === 0) {
+  return this.deny(request, user, 'roles_missing', 'FORBIDDEN');
+}
+if (!roles.includes(user.role)) {
+  return this.deny(request, user, 'role', 'FORBIDDEN');
+}
+if (user.role === 'ADMIN' && !user.mfa && this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_MFA, targets) !== true) {
+  return this.deny(request, user, 'mfa_required', 'MFA_REQUIRED');
+}
+```
+
+**Co robi:** czwarty globalny guard po `JwtAuthGuard`. Trasa bez `@Roles` jest zamknięta dla wszystkich (403), nie
+otwarta dla „dowolnego zalogowanego”. Rola pochodzi z bazy (`request.user.role` ładowane przez `JwtAuthGuard`), nie z
+tokenu. Admin, którego sesja nie przeszła MFA (`sessions.mfa = false`), dostaje 403 `MFA_REQUIRED` wszędzie poza
+czterema trasami `@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`.
+Najpierw rola, potem MFA, więc kupujący na trasie admina dostaje `FORBIDDEN`, a nie podpowiedź o MFA. Każda odmowa
+zapisuje `ACCESS_DENIED` z powodem i wzorcem trasy (bez parametrów).
+
+**Dlaczego ważne:** deny by default na poziomie ról (CLAUDE.md §1 p.2, A01). Reguła MFA idzie po roli użytkownika,
+nie trasy, więc nowa trasa dla `ALL_ROLES` nie otwiera się adminowi bez MFA (P60). Zapomniany dekorator to 403 i
+czerwony VX16, a nie cicha dziura (P62). D6 p.8, D14, D34.
+
+**Mechanizm biblioteki:** `Reflector.getAllAndOverride` czyta metadane najpierw z metody, potem z klasy, więc
+`@Roles` na klasie (`MfaController`) działa dla wszystkich jej tras, a metoda może go nadpisać.
+
+**Test:** `backend/test/roles.e2e-spec.ts`: VE31 ×5; `backend/test/route-inventory.e2e-spec.ts`: VX16 ×2 (metadane
+każdej trasy ↔ kolumna „Upr.” w `06`, wyjątki MFA dokładnie cztery).

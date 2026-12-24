@@ -520,7 +520,8 @@ step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez li
 wspólna i każda nowa jest dla admina bez MFA otwarta, fail open).
 **Dobrze:** reguła po roli użytkownika na każdej trasie z `@Roles`, z czterema jawnie oznaczonymi wyjątkami
 (`@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`); najpierw sprawdzana
-rola, potem MFA. D34. Status: PLAN (E3 T1, VE31, VX16).
+rola, potem MFA. D34. Status: ZROBIONE (`backend/src/common/auth/roles.guard.ts`, `roles.decorator.ts`; testy
+`backend/test/roles.e2e-spec.ts` VE31, `route-inventory.e2e-spec.ts` VX16).
 
 ### P61 - Odblokowanie konta, które omija weryfikację e-maila
 **Źle:** `unblock` ustawia zawsze `status = 'ACTIVE'`. Konto zablokowane przed potwierdzeniem adresu (np. zajęcie
@@ -532,5 +533,7 @@ w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: PLAN (E3 T8, VE32).
 **Źle:** `RolesGuard` przepuszcza trasę bez metadanych. Zapomniany dekorator na nowym kontrolerze admina daje dostęp
 każdemu kupującemu.
 **Dobrze:** brak `@Roles` na trasie spoza `@Public()` → 403; test metadanych porównuje role każdej trasy z kolumną
-„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: PLAN (E3 T1).
+„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: ZROBIONE
+(`backend/src/common/auth/roles.guard.ts` `roles_missing`; `backend/test/route-inventory.e2e-spec.ts` VX16,
+`roles.e2e-spec.ts` VE31).
 

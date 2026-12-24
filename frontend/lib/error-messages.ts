@@ -20,6 +20,7 @@ export const codeToMessage = {
   PHOTO_LIMIT: 'You can add up to 5 photos.',
   RING_NUMBER_TAKEN: 'This ring number is already in use.',
   APPLICATION_OPEN: 'Your breeder application is pending.',
+  APPLICATION_NOT_PENDING: 'This application has already been decided. Refresh the list.',
   REPORT_OPEN: 'You already reported this auction.',
   MFA_ALREADY_ENABLED: 'Two-factor authentication is already on.',
   MFA_NOT_ENABLED: 'Two-factor authentication is already off.',
