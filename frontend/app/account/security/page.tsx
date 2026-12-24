@@ -269,11 +269,11 @@ function SecurityContent() {
       ) : null}
       {mfaPending ? null : (
         <>
-          <h2 className="text-lg font-semibold">Password</h2>
+          <h2 className="text-xl font-semibold">Password</h2>
           <ChangePassword />
         </>
       )}
-      <h2 className="text-lg font-semibold">Two-factor authentication</h2>
+      <h2 className="text-xl font-semibold">Two-factor authentication</h2>
       {notice === null ? null : <Notice tone="success">{notice}</Notice>}
       {me.mfaEnabled ? (
         <MfaOn

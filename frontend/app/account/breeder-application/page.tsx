@@ -152,7 +152,7 @@ export default function BreederApplicationPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Breeder application</h2>
+      <h2 className="text-xl font-semibold">Breeder application</h2>
       {load.phase === 'loading' ? (
         <div aria-busy="true" className="flex flex-col gap-3">
           <p className="sr-only">Loading…</p>

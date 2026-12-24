@@ -49,7 +49,7 @@ export default function ProfilePage() {
   }
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Profile</h2>
+      <h2 className="text-xl font-semibold">Profile</h2>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
         <dt className="text-muted">Email</dt>
         <dd className="break-all">{me.email}</dd>
