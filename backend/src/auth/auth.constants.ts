@@ -26,6 +26,7 @@ export const RECOVERY_CODE_GROUP_LENGTH = 5;
 export const RECOVERY_CODE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 export const MFA_ISSUER = 'GolabEx';
 export const EMAIL_MAX_LENGTH = 254;
+export const DISPLAY_NAME_PATTERN = /^[\p{L}\p{N} _.-]{3,40}$/u;
 export const ADMIN_DISPLAY_NAME = 'Administrator';
 export const MFA_SECRET_BYTES = 20;
 export const TOTP_EPOCH_TOLERANCE_SECONDS = 30;
@@ -53,6 +54,7 @@ export const AUTH_THROTTLE_LIMITS = {
   mfaEnable: 5,
   mfaDisable: 5,
   mfaVerify: 5,
+  passwordChange: 5,
 } as const;
 export const REGISTER_ACCEPTED_MESSAGE = 'If the address can be registered, we sent a confirmation email.';
 export const EMAIL_ACCEPTED_MESSAGE = 'If an account needs it, we sent an email with the next step.';

@@ -84,11 +84,15 @@ describe('RolesGuard', () => {
       const response = await client().get(path, accessCookie(admin.session));
       expect({ path, status: response.status, code: errorOf(response).code }).toEqual({ path, status: 403, code: 'MFA_REQUIRED' });
     }
+    const profile = await client().patch('/account/profile', { displayName: 'Admin Renamed' }, accessCookie(admin.session));
+    expect(profile.status).toBe(403);
+    expect(errorOf(profile).code).toBe('MFA_REQUIRED');
     const disable = await client().post('/account/mfa/disable', { currentPassword: STRONG_PASSWORD, code: '123456' }, accessCookie(admin.session));
     expect(disable.status).toBe(403);
     expect(errorOf(disable).code).toBe('MFA_REQUIRED');
     expect((await client().get('/auth/me', accessCookie(admin.session))).status).toBe(200);
     expect((await denials(admin.id)).map((details) => (details as { reason: string }).reason)).toEqual([
+      'mfa_required',
       'mfa_required',
       'mfa_required',
       'mfa_required',

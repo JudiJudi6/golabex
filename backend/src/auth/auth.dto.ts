@@ -1,5 +1,6 @@
 import { IsEmail, IsString, Matches, MaxLength } from 'class-validator';
 import {
+  DISPLAY_NAME_PATTERN,
   EMAIL_MAX_LENGTH,
   PASSWORD_INPUT_MAX_LENGTH,
   SECOND_FACTOR_INPUT_MAX_LENGTH,
@@ -7,8 +8,6 @@ import {
   TOKEN_PATTERN,
   TOTP_CODE_PATTERN,
 } from './auth.constants.js';
-
-const DISPLAY_NAME_PATTERN = /^[\p{L}\p{N} _.-]{3,40}$/u;
 
 export class EmailDto {
   @IsEmail()
@@ -48,6 +47,18 @@ export class CurrentPasswordDto {
   @IsString()
   @MaxLength(PASSWORD_INPUT_MAX_LENGTH)
   currentPassword!: string;
+}
+
+export class ProfileDto {
+  @IsString()
+  @Matches(DISPLAY_NAME_PATTERN)
+  displayName!: string;
+}
+
+export class PasswordChangeDto extends CurrentPasswordDto {
+  @IsString()
+  @MaxLength(PASSWORD_INPUT_MAX_LENGTH)
+  newPassword!: string;
 }
 
 export class MfaEnableDto extends CurrentPasswordDto {

@@ -56,6 +56,15 @@ export class Client {
     return body === undefined ? call : call.send(body);
   }
 
+  patch(path: string, body: object, cookies: Record<string, string> = {}) {
+    return request(httpServer(this.app))
+      .patch(`/api/v1${path}`)
+      .set('Origin', TEST_ORIGIN)
+      .set('X-Forwarded-For', this.ip)
+      .set('Cookie', cookieHeader(cookies))
+      .send(body);
+  }
+
   get(path: string, cookies: Record<string, string> = {}) {
     return request(httpServer(this.app))
       .get(`/api/v1${path}`)

@@ -108,7 +108,8 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
-blokada konta przez `LockoutService`, D33). `/profile`, `/password` i `/breeder-application` powstają w E3, `/auctions`
+blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
+`/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` powstaje w E3, `/auctions`
 w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
 
 Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).

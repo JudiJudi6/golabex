@@ -2,7 +2,7 @@ export type MailTemplates = {
   'verify-email': { token: string };
   'registration-attempt': Record<string, never>;
   'password-reset': { token: string };
-  'password-changed': Record<string, never>;
+  'password-changed': { signedOut: 'all' | 'others' };
   'account-locked': { minutes: number };
   'mfa-enabled': Record<string, never>;
   'mfa-disabled': Record<string, never>;
@@ -34,10 +34,12 @@ const renderers: Renderers = {
       'Use this link to set a new password. It is valid for 30 minutes. If you did not ask for a reset, ignore this email.',
       `${appOrigin}/reset-password#token=${encodeURIComponent(token)}`,
     ),
-  'password-changed': () =>
+  'password-changed': ({ signedOut }) =>
     plain(
       'Your GolabEx password was changed',
-      'Your password was changed and every session was signed out. If this was not you, reset your password now.',
+      signedOut === 'all'
+        ? 'Your password was changed and every session was signed out. If this was not you, reset your password now.'
+        : 'Your password was changed and your other sessions were signed out. If this was not you, reset your password now.',
     ),
   'account-locked': ({ minutes }) =>
     plain(

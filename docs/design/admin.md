@@ -106,12 +106,12 @@ T10 → T11 → T12.
   (metadane: sekcja `06` z „(wszystkie: **A**)” daje rolę domyślną) i VE31. Weryfikacja: istniejące e2e E1/E2 zielone.
 - [x] **T2 (P2)** `backend/src/auth/step-up.service.ts`: przeniesienie `stepUp` i `settle` z `mfa.service.ts`
   (L197-L227) bez zmiany zachowania; `MfaService` korzysta z nowego serwisu. Weryfikacja: `mfa.e2e-spec.ts` bez zmian.
-- [ ] **T3 (P2)** `backend/src/common/http/pagination.ts`: DTO `page` (≥ 1, domyślnie 1), stały `pageSize` 20 i
+- [x] **T3 (P2)** `backend/src/common/http/pagination.ts`: DTO `page` (≥ 1, domyślnie 1), stały `pageSize` 20 i
   kształt `{ items, page, pageSize, total }` dla list admina (dwa wywołania w E3, kolejne w E4/E7).
-- [ ] **T4 (P1)** `PATCH /account/profile` (`auth/account.controller.ts`, `account.service.ts`): `displayName` tym
+- [x] **T4 (P1)** `PATCH /account/profile` (`auth/account.controller.ts`, `account.service.ts`): `displayName` tym
   samym wzorcem co rejestracja (`DISPLAY_NAME_PATTERN` przeniesiony do `auth.constants.ts`), odpowiedź = obiekt `/me`;
   inne pola w ciele → 400 (V04).
-- [ ] **T5 (P1)** `POST /account/password`: `StepUpService` (złe `currentPassword` liczone do blokady, blokada z tej
+- [x] **T5 (P1)** `POST /account/password`: `StepUpService` (złe `currentPassword` liczone do blokady, blokada z tej
   ścieżki unieważnia wszystkie sesje, D6 p.9), polityka D5 dla `newPassword`, nowy hash, unieważnienie pozostałych
   sesji (bieżąca zostaje z tym samym `mfa`), zdarzenie `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie
   „other sessions”. Limit 5/min/IP. Test VE34.

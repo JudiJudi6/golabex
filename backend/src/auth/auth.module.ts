@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AppConfig } from '../config/app-config.js';
 import { MailModule } from '../mail/mail.module.js';
+import { AccountController } from './account.controller.js';
+import { AccountService } from './account.service.js';
 import { ACCESS_TOKEN_TTL_SECONDS, JWT_AUDIENCE, JWT_ISSUER } from './auth.constants.js';
 import { AdminAccountsService } from './admin-accounts.service.js';
 import { AuthController } from './auth.controller.js';
@@ -31,8 +33,8 @@ import { StepUpService } from './step-up.service.js';
       }),
     }),
   ],
-  controllers: [AuthController, MfaController],
-  providers: [AdminAccountsService, AuthService, LockoutService, MfaService, PasswordsService, SessionsService, StepUpService],
+  controllers: [AccountController, AuthController, MfaController],
+  providers: [AccountService, AdminAccountsService, AuthService, LockoutService, MfaService, PasswordsService, SessionsService, StepUpService],
   exports: [AdminAccountsService],
 })
 export class AuthModule {}

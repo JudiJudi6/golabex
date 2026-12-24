@@ -891,3 +891,33 @@ czerwony VX16, a nie cicha dziura (P62). D6 p.8, D14, D34.
 
 **Test:** `backend/test/roles.e2e-spec.ts`: VE31 ×5; `backend/test/route-inventory.e2e-spec.ts`: VX16 ×2 (metadane
 każdej trasy ↔ kolumna „Upr.” w `06`, wyjątki MFA dokładnie cztery).
+
+### F39 - Zmiana hasła: step-up, polityka, jedna transakcja
+
+**Plik i wiersze:** `backend/src/auth/account.service.ts:L34-L49`
+
+```ts
+const user = await this.stepUp.confirmPassword(auth, dto.currentPassword, context);
+assertPasswordPolicy('newPassword', dto.newPassword, user.email);
+const passwordHash = await this.passwords.hash(dto.newPassword);
+await this.prisma.$transaction(async (tx) => {
+  const updated = await tx.user.updateMany({ where: { id: user.id, status: 'ACTIVE' }, data: { passwordHash } });
+  if (updated.count === 0) {
+    throw new ApiError('UNAUTHENTICATED');
+  }
+  await this.sessions.revokeOthers(user.id, auth.sessionId, 'password_changed', tx);
+  await this.events.record({ type: 'PASSWORD_CHANGED', severity: 'INFO', userId: user.id, context }, tx);
+});
+```
+
+**Co robi:** najpierw potwierdzenie bieżącym hasłem przez `StepUpService` (zła próba liczy się do tej samej blokady
+co logowanie; piąta blokuje konto i unieważnia wszystkie sesje), potem polityka D5 dla nowego hasła, Argon2id poza
+transakcją. Zmiana hasha, unieważnienie pozostałych sesji i zdarzenie idą w jednej transakcji, więc nie ma stanu
+„nowe hasło, stare sesje żyją”. Warunek `status = 'ACTIVE'` zamyka wyścig z równoległą blokadą konta przez admina.
+Bieżąca sesja zostaje z tym samym `mfa`; e-mail `password-changed` wychodzi po commicie.
+
+**Dlaczego ważne:** przejęta sesja (ukradzione ciasteczko) nie wystarczy do przejęcia konta, bo zmiana hasła wymaga
+znajomości obecnego, a zgadywanie kończy się blokadą (A07, D6 p.9). Po zmianie hasła wszystkie inne urządzenia są
+wylogowane (D5).
+
+**Test:** `backend/test/account.e2e-spec.ts`: VE34 ×4.
