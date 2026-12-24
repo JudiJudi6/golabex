@@ -7,6 +7,16 @@ export const AUCTION_FIELD_LENGTHS = {
 
 export const MIN_HATCH_YEAR = 1990;
 
+export const HATCH_YEAR_FILTER = { min: MIN_HATCH_YEAR, max: 9999 } as const;
+
+export const SEARCH_LENGTH = { min: 1, max: 100 } as const;
+
+export const CATALOG_PAGE_SIZE = { default: 20, max: 50 } as const;
+
+export const CATALOG_STATUSES = ['ACTIVE', 'ENDED'] as const;
+
+export const CATALOG_SORTS = ['ENDING_SOON', 'NEWEST', 'PRICE_ASC', 'PRICE_DESC'] as const;
+
 export const DURATION_HOURS = { min: 1, max: 336 } as const;
 
 export const MAX_BID_AMOUNT = 99_999_999;

@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { Response } from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { accessCookie, Client, type SessionCookies, signedInAs } from './auth-helpers.js';
+import { accessCookie, adminWithMfa, Client, type SessionCookies, signedInAs } from './auth-helpers.js';
 import { createApp, errorOf } from './create-app.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
@@ -43,7 +43,14 @@ function draftBody(overrides: Record<string, unknown> = {}): Record<string, unkn
   };
 }
 
+function uniqueToken(): string {
+  return [...randomBytes(10)].map((byte) => String.fromCharCode(97 + (byte % 26))).join('');
+}
+
+type CatalogPage = { items: { id: string; title: string; status: string; currentPrice: number }[]; page: number; pageSize: number; total: number };
+
 const detailOf = (response: Response) => response.body as Detail;
+const catalogOf = (response: Response) => response.body as CatalogPage;
 const fieldsOf = (response: Response) => (errorOf(response).fields ?? []).map((field) => field.field);
 
 describe('Auctions: drafts and publishing', () => {
@@ -234,6 +241,175 @@ describe('Auctions: drafts and publishing', () => {
       expect(again.status).toBe(409);
       expect(errorOf(again).code).toBe('AUCTION_NOT_DRAFT');
       expect(await prisma.auctionRevision.count({ where: { auctionId: draft.id } })).toBe(2);
+    });
+  });
+
+  describe('catalog and detail', () => {
+    const catalog = (query: string, cookies: Record<string, string> = {}) => client().get(`/auctions?${query}`, cookies);
+    const detail = (id: string, cookies: Record<string, string> = {}) => client().get(`/auctions/${id}`, cookies);
+
+    async function listing(session: SessionCookies, token: string, overrides: Record<string, unknown> = {}): Promise<string> {
+      const draft = await draftOf(session, draftBody({ title: `Pigeon ${token}`, ...overrides }));
+      expect((await publish(session, draft.id)).status).toBe(200);
+      return draft.id;
+    }
+
+    async function setState(id: string, status: 'DRAFT' | 'ACTIVE_ENDED' | 'ENDED_NO_BIDS' | 'CANCELLED' | 'BLOCKED'): Promise<void> {
+      const past = { createdAt: new Date(Date.now() - 2 * HOUR_MS), endsAt: new Date(Date.now() - HOUR_MS) };
+      const data =
+        status === 'DRAFT'
+          ? { status, endsAt: null }
+          : status === 'ACTIVE_ENDED'
+            ? { status: 'ACTIVE' as const, ...past }
+            : { status, ...past, blockedReason: status === 'BLOCKED' ? 'Fake ring number reported' : null };
+      await prisma.auction.update({ where: { id }, data });
+    }
+
+    const idsOf = (response: Response) => catalogOf(response).items.map((item) => item.id);
+
+    it('VX07 lists only running auctions by default and keeps drafts, blocked, cancelled and expired ones out', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const token = uniqueToken();
+      const running = await listing(breeder.session, token);
+      const hidden = await Promise.all(['DRAFT', 'CANCELLED', 'BLOCKED', 'ACTIVE_ENDED'].map(() => listing(breeder.session, token)));
+      await setState(hidden[0] as string, 'DRAFT');
+      await setState(hidden[1] as string, 'CANCELLED');
+      await setState(hidden[2] as string, 'BLOCKED');
+      await setState(hidden[3] as string, 'ACTIVE_ENDED');
+      const response = await catalog(`q=${token}`, accessCookie(breeder.session));
+      expect(response.status).toBe(200);
+      expect(idsOf(response)).toEqual([running]);
+      expect(catalogOf(response)).toMatchObject({ page: 1, pageSize: 20, total: 1 });
+    });
+
+    it('VX07 lists ended auctions, including active ones past their end time, under status=ENDED', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const token = uniqueToken();
+      const running = await listing(breeder.session, token);
+      const expired = await listing(breeder.session, token);
+      const noBids = await listing(breeder.session, token);
+      await setState(expired, 'ACTIVE_ENDED');
+      await setState(noBids, 'ENDED_NO_BIDS');
+      const response = await catalog(`q=${token}&status=ENDED`);
+      expect(idsOf(response).sort()).toEqual([expired, noBids].sort());
+      expect(idsOf(response)).not.toContain(running);
+    });
+
+    it('V05 returns catalog items with exactly the auctionSummary fields', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const token = uniqueToken();
+      await listing(breeder.session, token);
+      const item = (await catalog(`q=${token}`)).body as { items: Record<string, unknown>[] };
+      expect(Object.keys(item.items[0] ?? {}).sort()).toEqual(
+        ['id', 'title', 'breed', 'sex', 'hatchYear', 'currentPrice', 'bidCount', 'endsAt', 'status', 'coverPhotoUrl'].sort(),
+      );
+    });
+
+    it('VX07 filters by breed, sex, hatch year, price and ring number, and sorts by price', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const token = uniqueToken();
+      const cheapKing = await listing(breeder.session, token, { breed: 'KING', sex: 'FEMALE', hatchYear: 2020, startingPrice: 1_000 });
+      const ring = uniqueRing();
+      const dearHomer = await listing(breeder.session, token, { ringNumber: ring, hatchYear: 2023, startingPrice: 90_000 });
+      expect(idsOf(await catalog(`q=${token}&breed=KING`))).toEqual([cheapKing]);
+      expect(idsOf(await catalog(`q=${token}&sex=MALE`))).toEqual([dearHomer]);
+      expect(idsOf(await catalog(`q=${token}&minHatchYear=2021&maxHatchYear=2023`))).toEqual([dearHomer]);
+      expect(idsOf(await catalog(`q=${token}&maxPrice=1000`))).toEqual([cheapKing]);
+      expect(idsOf(await catalog(`q=${token}&sort=PRICE_DESC`))).toEqual([dearHomer, cheapKing]);
+      expect(idsOf(await catalog(`q=${token}&sort=PRICE_ASC`))).toEqual([cheapKing, dearHomer]);
+      expect(idsOf(await catalog(`q=${encodeURIComponent(ring.toLowerCase())}`))).toEqual([dearHomer]);
+      const secondPage = await catalog(`q=${token}&sort=PRICE_ASC&pageSize=1&page=2`);
+      expect(idsOf(secondPage)).toEqual([dearHomer]);
+      expect(catalogOf(secondPage)).toMatchObject({ page: 2, pageSize: 1, total: 2 });
+    });
+
+    it.each([`' OR 1=1 --`, `%`, `_`, `\\`, `'; DROP TABLE auctions; --`])('V33 treats %s in q as literal text', async (payload) => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const token = uniqueToken();
+      await listing(breeder.session, token);
+      const literal = await listing(breeder.session, token, { title: `Pigeon ${payload} ${token}` });
+      expect(idsOf(await catalog(`q=${encodeURIComponent(`${payload} ${token}`)}`))).toEqual([literal]);
+      const response = await catalog(`q=${encodeURIComponent(payload)}&status=ACTIVE`);
+      expect(response.status).toBe(200);
+      expect(catalogOf(response).items.every((item) => item.title.includes(payload))).toBe(true);
+      expect(await prisma.auction.count()).toBeGreaterThan(0);
+    });
+
+    it.each([
+      ['sort=title', 'sort'],
+      ['sort=endsAt;DROP', 'sort'],
+      ['status=DRAFT', 'status'],
+      ['pageSize=51', 'pageSize'],
+      ['page=0', 'page'],
+      ['minPrice=-1', 'minPrice'],
+      ['maxHatchYear=99999999999', 'maxHatchYear'],
+      ['breed=EAGLE', 'breed'],
+      ['sellerId=x', 'sellerId'],
+      ['q=', 'q'],
+    ])('V33 rejects the query %s with a field error', async (query, field) => {
+      const response = await catalog(query);
+      expect(response.status).toBe(400);
+      expect(fieldsOf(response)).toContain(field);
+    });
+
+    it('VX07 shows a draft only to its owner', async () => {
+      const owner = await signedInAs(app, 'BREEDER');
+      const other = await signedInAs(app, 'BUYER');
+      const draft = await draftOf(owner.session);
+      expect((await detail(draft.id)).status).toBe(404);
+      const foreign = await detail(draft.id, accessCookie(other.session));
+      expect(foreign.status).toBe(404);
+      expect(errorOf(foreign).code).toBe('NOT_FOUND');
+      const own = await detail(draft.id, accessCookie(owner.session));
+      expect(own.status).toBe(200);
+      expect(detailOf(own)).toMatchObject({ status: 'DRAFT', isOwner: true });
+    });
+
+    it('VX18 shows a blocked auction to its owner and to an admin with MFA, not to a guest, a buyer or an admin without MFA', async () => {
+      const owner = await signedInAs(app, 'BREEDER');
+      const buyer = await signedInAs(app, 'BUYER');
+      const adminWithoutMfa = await signedInAs(app, 'ADMIN');
+      const admin = await adminWithMfa(app);
+      const id = await listing(owner.session, uniqueToken());
+      await setState(id, 'BLOCKED');
+      expect((await detail(id)).status).toBe(404);
+      expect((await detail(id, accessCookie(buyer.session))).status).toBe(404);
+      expect((await detail(id, accessCookie(adminWithoutMfa.session))).status).toBe(404);
+      expect((await detail(id, accessCookie(owner.session))).status).toBe(200);
+      const seenByAdmin = await detail(id, accessCookie(admin.session));
+      expect(seenByAdmin.status).toBe(200);
+      expect(detailOf(seenByAdmin)).toMatchObject({ status: 'BLOCKED', isOwner: false });
+    });
+
+    it('VX18 serves a guest without a cookie and answers 401 to an invalid cookie', async () => {
+      const owner = await signedInAs(app, 'BREEDER');
+      const id = await listing(owner.session, uniqueToken());
+      const guest = await detail(id);
+      expect(guest.status).toBe(200);
+      expect(detailOf(guest)).toMatchObject({ status: 'ACTIVE', isOwner: null, isLeading: null });
+      for (const response of [await detail(id, { '__Host-gx_access': 'not-a-jwt' }), await catalog('', { '__Host-gx_access': 'not-a-jwt' })]) {
+        expect(response.status).toBe(401);
+        expect(errorOf(response).code).toBe('UNAUTHENTICATED');
+      }
+    });
+
+    it('VX08 never returns myAlias or myPayment to a guest, another user or the seller', async () => {
+      const owner = await signedInAs(app, 'BREEDER');
+      const buyer = await signedInAs(app, 'BUYER');
+      const id = await listing(owner.session, uniqueToken());
+      await prisma.auction.update({ where: { id }, data: { status: 'UNPAID', createdAt: new Date(Date.now() - 2 * HOUR_MS), endsAt: new Date(Date.now() - HOUR_MS) } });
+      for (const cookies of [{}, accessCookie(buyer.session), accessCookie(owner.session)]) {
+        const response = await detail(id, cookies);
+        expect(response.status).toBe(200);
+        expect(detailOf(response)).toMatchObject({ status: 'UNPAID', myAlias: null, myPayment: null });
+      }
+    });
+
+    it('VX07 answers 404 for an unknown auction and 400 for an id that is not a UUID', async () => {
+      expect((await detail(UNKNOWN_ID)).status).toBe(404);
+      const malformed = await detail('1 OR 1=1');
+      expect(malformed.status).toBe(400);
+      expect(fieldsOf(malformed)).toEqual(['id']);
     });
   });
 

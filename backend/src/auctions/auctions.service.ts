@@ -1,18 +1,74 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
+import type { Page } from '../common/http/pagination.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateAuctionDto, UpdateAuctionDto } from './auctions.dto.js';
-import { AUCTION_DETAIL_SELECT, type AuctionDetailView, toAuctionDetail } from './auctions.view.js';
+import type { CatalogQueryDto, CreateAuctionDto, UpdateAuctionDto } from './auctions.dto.js';
+import {
+  AUCTION_DETAIL_SELECT,
+  AUCTION_SUMMARY_SELECT,
+  type AuctionDetailView,
+  type AuctionSummaryView,
+  toAuctionDetail,
+  toAuctionSummary,
+} from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
 import { lockEditableAuction } from './editable-auction.js';
 
 const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
 
+const CLOSED_STATUSES: AuctionStatus[] = ['AWAITING_PAYMENT', 'PAID', 'UNPAID', 'ENDED_NO_BIDS'];
+
+function likeLiteral(text: string): string {
+  return text.replace(/[\\%_]/g, '\\$&');
+}
+
+const CATALOG_ORDER: Record<CatalogQueryDto['sort'], Prisma.AuctionOrderByWithRelationInput[]> = {
+  ENDING_SOON: [{ endsAt: 'asc' }, { id: 'asc' }],
+  NEWEST: [{ createdAt: 'desc' }, { id: 'asc' }],
+  PRICE_ASC: [{ currentPrice: 'asc' }, { id: 'asc' }],
+  PRICE_DESC: [{ currentPrice: 'desc' }, { id: 'asc' }],
+};
+
 @Injectable()
 export class AuctionsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async catalog(query: CatalogQueryDto): Promise<Page<AuctionSummaryView>> {
+    const now = await this.databaseNow();
+    const statusFilter: Prisma.AuctionWhereInput =
+      query.status === 'ACTIVE'
+        ? { status: 'ACTIVE', endsAt: { gt: now } }
+        : { OR: [{ status: { in: CLOSED_STATUSES } }, { status: 'ACTIVE', endsAt: { lte: now } }] };
+    const pattern = query.q === undefined ? undefined : likeLiteral(query.q);
+    const search: Prisma.AuctionWhereInput =
+      pattern === undefined
+        ? {}
+        : {
+            OR: [
+              { title: { contains: pattern, mode: 'insensitive' } },
+              { pigeon: { ringNumber: { contains: pattern, mode: 'insensitive' } } },
+            ],
+          };
+    const where: Prisma.AuctionWhereInput = {
+      AND: [statusFilter, search],
+      pigeon: { breed: query.breed, sex: query.sex, hatchYear: { gte: query.minHatchYear, lte: query.maxHatchYear } },
+      currentPrice: { gte: query.minPrice, lte: query.maxPrice },
+    };
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.auction.count({ where }),
+      this.prisma.auction.findMany({
+        where,
+        select: AUCTION_SUMMARY_SELECT,
+        orderBy: CATALOG_ORDER[query.sort],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+    ]);
+    const urls = new Map<string, string | null>();
+    return { items: records.map((record) => toAuctionSummary(record, urls)), page: query.page, pageSize: query.pageSize, total };
+  }
 
   async create(user: AuthUser, dto: CreateAuctionDto): Promise<AuctionDetailView> {
     if (dto.hatchYear > new Date().getUTCFullYear()) {

@@ -74,6 +74,7 @@ Szybki indeks:
 | P61 | Odblokowanie konta, które omija weryfikację e-maila | A01 | ZROBIONE |
 | P62 | Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany” | A01 | ZROBIONE |
 | P63 | Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu | A06, A09 | ZROBIONE |
+| P64 | Wyszukiwanie `contains` bez ucieczki znaków `%` i `_` | A05 | ZROBIONE |
 
 ---
 
@@ -570,3 +571,12 @@ w bazie tekst przycięty; hasła bez przycinania. D35. Status: ZROBIONE (`backen
 `backend/src/common/http/admin.dto.ts`, `backend/src/auth/auth.dto.ts`,
 `backend/src/breeder-applications/breeder-applications.dto.ts`; testy VX17 w `backend/test/account.e2e-spec.ts`,
 `admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`).
+
+### P64 - Wyszukiwanie `contains` bez ucieczki znaków `%` i `_`
+**Źle:** `where: { title: { contains: query.q, mode: 'insensitive' } }` z surowym `q`. Prisma buduje `ILIKE '%' || q || '%'`
+z parametrem (to nie jest SQL injection), ale nie ucieka znaków wzorca: `q=%` zwraca cały katalog, `_` pasuje do
+dowolnego znaku, a długie wzorce typu `%_%_%_…` kosztują bazę więcej niż zwykłe wyszukiwanie.
+**Dobrze:** przed zapytaniem ucieczka `\`, `%` i `_` odwrotnym ukośnikiem (domyślny znak ucieczki `LIKE` w
+PostgreSQL); długość `q` 1-100 w DTO. Status: ZROBIONE (`backend/src/auctions/auctions.service.ts` `likeLiteral`;
+testy V33 w `backend/test/auctions.e2e-spec.ts`: `%`, `_`, `\` i ładunki SQL dają tylko tytuły z tym tekstem;
+bez ucieczki padają przypadki `%` i `_`).

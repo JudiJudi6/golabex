@@ -63,7 +63,8 @@ WHERE id = $1 AND seller_id = $u AND status = 'DRAFT'` + rewizja. 0 wierszy: bra
 - Domyślnie `status=ACTIVE`, `sort=ENDING_SOON` (DES-11). `ACTIVE` = status `ACTIVE` i `ends_at > teraz`; `ENDED` =
   `AWAITING_PAYMENT|PAID|UNPAID|ENDED_NO_BIDS` oraz `ACTIVE` po `ends_at` (do E6 nie ma harmonogramu zamykania, D28;
   R5). Nigdy `DRAFT`/`BLOCKED`/`CANCELLED`.
-- `q` (1-100 znaków): `ILIKE` przez Prismę (`contains`, `mode: 'insensitive'`) na tytule i numerze obrączki.
+- `q` (1-100 znaków): `ILIKE` przez Prismę (`contains`, `mode: 'insensitive'`) na tytule i numerze obrączki; znaki
+  `\`, `%`, `_` z ucieczką, bo Prisma ich nie ucieka (P64).
 - Filtry jako typowane pola DTO; `sort` enum → stały `orderBy`; `pageSize` ≤ 50.
 - Okładka: signed URL pierwszego zdjęcia z cache'u (`uploads.md` §2); brak albo błąd storage → `coverPhotoUrl: null`.
 - Katalog nie jest na żywo: frontend odświeża go przy powrocie focusu i co 60 s (DES-11).
@@ -102,7 +103,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   z tagiem). Testy: VX07, V04 (`endsAt`, `sellerId`, `currentPrice`, `status` w ciele → 400), granice D8/D31 [→E2E].
 - [x] **T4 (P1)** edycja i anulowanie przez `lockEditableAuction` (R2), rewizje z różnicą pól. Testy: V03 (cudza → 404),
   oferta istnieje (wstawiona w teście bezpośrednio do `bids` i `bid_count`) → 409, po `ends_at` → 409 [→E2E].
-- [ ] **T5 (P1)** katalog i szczegóły: filtry jako DTO, `sort` enum → stały `orderBy`, `pageSize` 1-50, `ACTIVE`/`ENDED` wg
+- [x] **T5 (P1)** katalog i szczegóły: filtry jako DTO, `sort` enum → stały `orderBy`, `pageSize` 1-50, `ACTIVE`/`ENDED` wg
   R5, okładka z cache podpisów. Testy: V33 (`q` z ładunkami SQL, `sort` spoza enum → 400), szkic/`BLOCKED`/`CANCELLED`
   nie w katalogu, `ACTIVE` po `ends_at` w `ENDED`, VX08 (część E4: brak pól płatności i aliasu) [→E2E].
 - [ ] **T6 (P1)** `StorageService` (D37: `fetch` do Storage API z limitami czasu, bez `@supabase/supabase-js`), konfiguracja
