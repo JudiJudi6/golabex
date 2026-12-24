@@ -50,6 +50,24 @@ describe('api client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('VX15 does not refresh and repeat a step-up request rejected for a wrong password', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValue(json(401, { error: { code: 'INVALID_CREDENTIALS', message: 'x', requestId: 'r3' } }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.post('/account/mfa/setup', { currentPassword: 'wrong' })).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('VX15 does not refresh after a rejected MFA verification', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockResolvedValue(unauthenticated());
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.post('/auth/mfa/verify', { code: '123456' })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not refresh after a failed login', async () => {
     const fetchMock = jest
       .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()

@@ -22,6 +22,8 @@ export const codeToMessage = {
   APPLICATION_OPEN: 'Your breeder application is pending.',
   REPORT_OPEN: 'You already reported this auction.',
   MFA_ALREADY_ENABLED: 'Two-factor authentication is already on.',
+  MFA_NOT_ENABLED: 'Two-factor authentication is already off.',
+  MFA_SETUP_REQUIRED: 'Start the setup again.',
   PAYMENT_NOT_PENDING: 'The payment window is closed.',
   PAYMENT_WINDOW_CLOSING: 'The payment window is about to close.',
   UNBLOCK_AFTER_END: 'The auction cannot be unblocked after its end time.',

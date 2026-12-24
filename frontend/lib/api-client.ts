@@ -25,7 +25,7 @@ export type ApiClientDeps = { fetch: typeof fetch; locks?: LockManagerLike };
 
 const API_PREFIX = '/api/v1';
 const REFRESH_PATH = '/auth/refresh';
-const NO_RETRY_PATHS = new Set(['/auth/login', REFRESH_PATH]);
+const NO_RETRY_PATHS = new Set(['/auth/login', '/auth/mfa/verify', REFRESH_PATH]);
 
 export function createApiClient(deps: ApiClientDeps) {
   let refreshing: Promise<boolean> | null = null;
@@ -49,7 +49,11 @@ export function createApiClient(deps: ApiClientDeps) {
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     let response = await send(path, method, body);
-    if (response.status === 401 && !NO_RETRY_PATHS.has(path) && (await refreshOnce())) {
+    if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
+      const failure = await failureOf(response);
+      if (failure.code !== 'UNAUTHENTICATED' || !(await refreshOnce())) {
+        throw failure;
+      }
       response = await send(path, method, body);
     }
     if (!response.ok) {

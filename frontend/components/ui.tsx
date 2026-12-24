@@ -3,6 +3,7 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 import { useId } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
+import type { ErrorCodeName } from '@/lib/error-messages';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' };
 
@@ -61,13 +62,16 @@ export function Notice({ tone, children }: { tone: 'info' | 'success' | 'error';
   );
 }
 
-export function FailureNotice({ failure }: { failure: ApiFailure | null }) {
+type FailureNoticeProps = { failure: ApiFailure | null; messages?: Partial<Record<ErrorCodeName, string>> };
+
+export function FailureNotice({ failure, messages = {} }: FailureNoticeProps) {
   if (failure === null || failure.code === 'VALIDATION_FAILED') {
     return null;
   }
+  const message = messages[failure.code] ?? failure.message;
   const wait = failure.retryAfterSeconds === null ? '' : ` (about ${failure.retryAfterSeconds} s)`;
   const reference = failure.code === 'INTERNAL_ERROR' && failure.requestId !== null ? ` Reference: ${failure.requestId}` : '';
-  return <Notice tone="error">{`${failure.message}${wait}${reference}`}</Notice>;
+  return <Notice tone="error">{`${message}${wait}${reference}`}</Notice>;
 }
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {

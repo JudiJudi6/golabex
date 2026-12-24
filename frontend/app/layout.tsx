@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { AdminMfaGate } from '@/components/admin-mfa-gate';
 import { SiteHeader } from '@/components/site-header';
 import { AuthProvider } from '@/lib/auth-context';
 import './globals.css';
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <AuthProvider>
+          <AdminMfaGate />
           <SiteHeader />
           <main id="main" className="mx-auto max-w-6xl px-4 py-8">
             {children}
