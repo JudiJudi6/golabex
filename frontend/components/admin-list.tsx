@@ -36,5 +36,5 @@ export function EmptyRow({ columns, children }: { columns: number; children: Rea
   );
 }
 
-export const TH = 'px-3 py-2 text-left text-sm font-medium text-muted';
+export const TH = 'whitespace-nowrap px-3 py-2 text-left text-sm font-medium text-muted';
 export const TD = 'px-3 py-3 align-top';

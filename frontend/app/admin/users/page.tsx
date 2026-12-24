@@ -176,7 +176,7 @@ function UsersContent() {
             <caption className="sr-only">Users</caption>
             <thead>
               <tr>
-                <th scope="col" className={TH}>User</th>
+                <th scope="col" className={`${TH} min-w-56`}>User</th>
                 <th scope="col" className={TH}>Role</th>
                 <th scope="col" className={TH}>Status</th>
                 <th scope="col" className={TH}>MFA</th>

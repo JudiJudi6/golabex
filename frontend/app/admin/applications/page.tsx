@@ -192,10 +192,10 @@ function ApplicationsContent() {
             <caption className="sr-only">{APPLICATION_STATUS_LABELS[status]} breeder applications</caption>
             <thead>
               <tr>
-                <th scope="col" className={TH}>Applicant</th>
-                <th scope="col" className={TH}>Farm</th>
-                <th scope="col" className={TH}>Registry no.</th>
-                <th scope="col" className={TH}>Region</th>
+                <th scope="col" className={`${TH} min-w-56`}>Applicant</th>
+                <th scope="col" className={`${TH} min-w-40`}>Farm</th>
+                <th scope="col" className={`${TH} min-w-36`}>Registry no.</th>
+                <th scope="col" className={`${TH} min-w-32`}>Region</th>
                 <th scope="col" className={TH}>Submitted</th>
                 <th scope="col" className={TH}>{status === 'PENDING' ? 'Action' : 'Decision'}</th>
               </tr>
