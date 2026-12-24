@@ -48,8 +48,8 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
-| `otplib` | 13.x | TOTP |
-| `qrcode` | 1.5.x | QR do konfiguracji MFA |
+| `otplib` | 13.x | TOTP; v13 ciągnie `@otplib/core`, `hotp`, `totp`, `uri`, `plugin-crypto-noble` (`@noble/hashes`), `plugin-base32-scure` (`@scure/base`); API: async `verify` z `epochTolerance` i `timeStep` (przegląd E2) |
+| `qrcode` | 1.5.x | QR do konfiguracji MFA; zależności `dijkstrajs`, `pngjs`, `yargs@15` (`yargs` tylko dla bin, nieużywany przez `toDataURL`); `pnpm audit` przy dodaniu w E2 (D13 przeglądu E2) |
 | `helmet` | 9.x | nagłówki bezpieczeństwa API |
 | `cookie-parser` | 1.4.x | odczyt ciasteczek |
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
@@ -83,6 +83,14 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 Bez nowych zależności: transport e-mail przez `fetch` (R1), agregacja zdarzeń i semafor Argon2 we własnym kodzie,
 serializacja odświeżania przez Web Locks API przeglądarki.
 
+### 2.5. Dodane w E2 (wersje z `pnpm-lock.yaml`, 2026-12-24)
+
+| Komponent | Wersja | Rola | Uwagi |
+|---|---|---|---|
+| `otplib` (→ `@otplib/core`, `hotp`, `totp`, `uri`, `plugin-crypto-noble`, `plugin-base32-scure` 13.6.0) | 13.6.0 | generowanie sekretu, URI `otpauth://` i weryfikacja TOTP | `verify` z `epochTolerance: 30`, zwracany `timeStep` zapisywany warunkowym `UPDATE` (ochrona przed powtórką); `afterTimeStep` nieużywany |
+| `qrcode` | 1.5.4 | QR jako data URL w `mfa/setup` | używamy tylko `toDataURL`; `yargs` z jego zależności służy wyłącznie binarce CLI |
+| `@types/qrcode` | 1.5.6 | typy (dev) | - |
+
 ## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)
 
 Lista **kandydatów do analizy**, znanych z historii tych komponentów. Przy analizie dla każdego potwierdzamy
@@ -111,5 +119,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 | Data | Narzędzie | Wynik | Działanie |
 |---|---|---|---|
 | 2026-12-23 (E1) | `pnpm audit --audit-level=low` | 9 ostrzeżeń (4 high, 5 moderate), wszystkie przechodnie przez narzędzia: `prisma` CLI → `mysql2` (GHSA-3f6p-5ww8-9rcr, GHSA-rgwj-5xj2-c3m3, GHSA-f763-mv98-7rv9), `@prisma/config` → `deepmerge-ts` (GHSA-ggr8-5vv4-36mx) i `effect` (GHSA-7589-6fvf-x4pw); `jest` → `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) i `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) | **NIE DOTYCZY UŻYCIA**: `mysql2` to sterownik MySQL dołączony do CLI Prismy, a używamy wyłącznie PostgreSQL przez `@prisma/adapter-pg`; `deepmerge-ts` i `effect` przetwarzają tylko nasz `prisma.config.ts` w czasie migracji, bez danych od użytkownika; `glob`/`minimatch` działają tylko w runnerze testów na naszych wzorcach. Aktualizacja wymaga nowszej Prismy, przypiętej na 7.9.1 z powodu provenance (§2): **ZAAKCEPTOWANE** do E8, sprawdzić ponownie przy aktualizacji Prismy |
+| 2026-12-24 (E2) | `pnpm audit --prod` po dodaniu `otplib` 13.6.0 i `qrcode` 1.5.4 | „No known vulnerabilities found” (zależności produkcyjne) | brak działań; ostrzeżenia narzędziowe z E1 bez zmian |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |

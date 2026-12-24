@@ -76,7 +76,7 @@ przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
 | `/breeder/auctions` | moje aukcje ze stanem płatności | H | `GET /account/auctions` |
 | `/breeder/auctions/new` | kreator: Details → Photos (0-5) → Review & publish | H | `POST /auctions`, `/photos`, `/publish` |
 | `/breeder/auctions/[id]/edit` | edycja szkicu albo aukcji bez ofert | H + właściciel | `PATCH /auctions/:id`, `/photos` |
-| `/admin` | przekierowanie do `/admin/reports` | A | - |
+| `/admin` | przekierowanie do `/admin/reports` (do E7: `/admin/users`) | A | - |
 | `/admin/users`, `/admin/applications`, `/admin/auctions`, `/admin/reports`, `/admin/events` | panel admina | A | `/admin/*` |
 | `/admin/auctions/[id]` | rewizje pole po polu (przed/po) | A | `GET /admin/auctions/:id/revisions` |
 | `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |
@@ -103,11 +103,14 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
   serwera, a kontrolowany `<input value>` przy hydratacji nadpisywał tekst wpisany przed załadowaniem JS (/qa E1,
   ISSUE-001). Ostatnio wysłane wartości są dostępne jako `values` (np. e-mail w „Check your inbox”).
 - Konfiguracja MFA (wymaga hasła): QR jako `<img src="data:…">`, sekret tekstem, pole kodu; po włączeniu pełnoekranowe
-  kody odzyskiwania w siatce Plex Mono, „Copy” i „Download .txt” (Blob po stronie klienta; jeśli CSP zablokuje,
-  zostaje „Copy”), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.
+  kody odzyskiwania w siatce Plex Mono (jedna kolumna poniżej `sm`, dwie od `sm`), „Copy” i „Download .txt” (Blob po
+  stronie klienta); gdy przeglądarka odmówi zapisu do schowka, komunikat „The browser blocked copying…” (/qa
+  2026-12-24, ISSUE-001), wymagany checkbox „I saved these codes”, ostrzeżenie `beforeunload`.
 - Po zmianie hasła i włączeniu MFA: „Other devices were signed out”.
-- Admin bez MFA: zamknięta powłoka (logo, Log out), „Administrators must enable two-factor authentication”, po
-  zapisaniu kodów przejście do `/admin`.
+- Admin bez MFA: zamknięta powłoka (logo, „Set up MFA”, Log out), „Administrators must enable two-factor
+  authentication”; po zapisaniu kodów zostaje na `/account/security` z pełnym nagłówkiem, przejście do `/admin`
+  dochodzi w E3 razem z panelem.
+- Nagłówek na wąskim ekranie: nazwa użytkownika ukryta poniżej `sm`, linki nie zawijają się (/qa 2026-12-24).
 
 ## 7. Strona aukcji (DES-2, DES-3, DES-5, DES-6)
 

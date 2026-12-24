@@ -107,6 +107,12 @@ sequenceDiagram
     end
 ```
 
+Sprawdzenie blokady, porównanie hasła albo kodu i zliczenie porażki idą w jednej transakcji z `SELECT … FOR UPDATE`
+na wierszu użytkownika (`LockoutService.attempt()`, `backend/src/auth/lockout.service.ts`, D33). Równoległe próby na
+jedno konto są więc szeregowane i po piątej porażce kolejne nie są już oceniane. Argon2id liczy się przed transakcją,
+poza blokadą wiersza. Ten sam mechanizm obsługuje `mfa/verify`, potwierdzenie hasłem (`currentPassword`) w `mfa/setup`, `mfa/enable`
+i `mfa/disable` oraz kod TOTP w `mfa/enable` i `mfa/disable`.
+
 ### 4.2. Złożenie oferty
 
 ```mermaid
@@ -195,15 +201,13 @@ GolabEx/
       main.ts, app.module.ts
       config/               walidacja .env, stałe bezpieczeństwa
       common/               guardy, dekoratory, filtr wyjątków, logowanie, prisma
-      auth/                 rejestracja, logowanie, sesje, reset, MFA
-      users/                profil, konto
-      breeder-applications/
+      auth/                 rejestracja, logowanie, sesje, reset, MFA, profil i hasło (/account), blokowanie użytkowników przez admina (D34)
+      breeder-applications/ wniosek hodowcy: strona użytkownika i decyzje admina
       auctions/             katalog, CRUD, zdjęcia, historia zmian
       bids/                 składanie ofert, reguły
       realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
       payments/             Stripe Checkout, webhook
       reports/              zgłoszenia
-      admin/                endpointy administratora
       security-events/      dziennik, alerty
       mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
       storage/              Supabase, przetwarzanie zdjęć

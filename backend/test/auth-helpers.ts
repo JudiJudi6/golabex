@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request, { type Response } from 'supertest';
 import { PasswordsService } from '../src/auth/passwords.service.js';
@@ -9,10 +9,11 @@ import { httpServer, TEST_ORIGIN } from './create-app.js';
 
 export const STRONG_PASSWORD = 'blue racing pigeon over Krakow';
 
-let ipCounter = 0;
+const IPV4_HOST_SPACE = 2 ** 24;
+let ipCounter = randomInt(IPV4_HOST_SPACE);
 
 export function uniqueIp(): string {
-  ipCounter += 1;
+  ipCounter = (ipCounter + 1) % IPV4_HOST_SPACE;
   return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
 }
 
@@ -67,9 +68,13 @@ export type SessionCookies = { access: string; refresh: string };
 
 export async function login(app: INestApplication, email: string, password = STRONG_PASSWORD): Promise<SessionCookies> {
   const response = await new Client(app).post('/auth/login', { email, password });
-  if (response.status !== 200) {
-    throw new Error(`Login failed with ${response.status}`);
+  if (response.status !== 200 || (response.body as { mfaRequired?: boolean }).mfaRequired !== false) {
+    throw new Error(`Login did not create a session (status ${response.status})`);
   }
+  return sessionCookiesOf(response);
+}
+
+export function sessionCookiesOf(response: Response): SessionCookies {
   const cookies = cookiesOf(response);
   return { access: cookies.get('__Host-gx_access')?.value ?? '', refresh: cookies.get('__Secure-gx_refresh')?.value ?? '' };
 }

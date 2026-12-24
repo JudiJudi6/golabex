@@ -4,25 +4,33 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { ResendVerification } from '@/components/resend-verification';
-import { AuthCard, Button, FailureNotice, TextField } from '@/components/ui';
+import { AuthCard, Button, FailureNotice, Notice, TextField } from '@/components/ui';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { afterLoginPath } from '@/lib/auth-routing';
 import { safeNextPath } from '@/lib/next-path';
 import { useSubmit } from '@/lib/use-submit';
 
 function LoginForm() {
   const router = useRouter();
-  const next = safeNextPath(useSearchParams().get('next'));
+  const searchParams = useSearchParams();
+  const next = safeNextPath(searchParams.get('next'));
+  const expired = searchParams.get('expired') === '1';
   const { reload } = useAuth();
   const { pending, failure, values, errors, submit } = useSubmit(
     ({ email, password }) => api.post<{ mfaRequired: boolean }>('/auth/login', { email, password }),
-    () => {
+    (result) => {
+      if (result.mfaRequired) {
+        router.replace(afterLoginPath(result, next));
+        return;
+      }
       void reload().then(() => router.replace(next));
     },
   );
 
   return (
     <AuthCard title="Log in">
+      {expired ? <Notice tone="info">Session timed out, sign in again.</Notice> : null}
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
         <TextField
           label="Email"

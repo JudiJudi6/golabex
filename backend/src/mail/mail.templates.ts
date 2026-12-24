@@ -4,6 +4,9 @@ export type MailTemplates = {
   'password-reset': { token: string };
   'password-changed': Record<string, never>;
   'account-locked': { minutes: number };
+  'mfa-enabled': Record<string, never>;
+  'mfa-disabled': Record<string, never>;
+  'mfa-recovery-code-used': { remaining: number };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -40,6 +43,21 @@ const renderers: Renderers = {
     plain(
       'Your GolabEx account is temporarily locked',
       `After too many failed sign-in attempts your account is locked for ${minutes} minutes. If this was not you, change your password.`,
+    ),
+  'mfa-enabled': () =>
+    plain(
+      'Two-factor authentication is on',
+      'Two-factor authentication was turned on for your GolabEx account and other sessions were signed out. If this was not you, reset your password now.',
+    ),
+  'mfa-disabled': () =>
+    plain(
+      'Two-factor authentication is off',
+      'Two-factor authentication was turned off for your GolabEx account and other sessions were signed out. If this was not you, reset your password and turn it back on.',
+    ),
+  'mfa-recovery-code-used': ({ remaining }) =>
+    plain(
+      'A recovery code was used to sign in',
+      `Someone signed in to your GolabEx account with a recovery code. You have ${remaining} unused codes left. If this was not you, reset your password now.`,
     ),
 };
 

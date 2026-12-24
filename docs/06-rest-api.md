@@ -32,10 +32,10 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 |---|---|---|---|
 | <a id="VALIDATION_FAILED"></a>`VALIDATION_FAILED` | 400 | pole ma zły typ, zakres, format albo nie istnieje w DTO; `fields: [{ field, code }]` | błąd pod polem, focus na pierwszym |
 | <a id="INVALID_TOKEN"></a>`INVALID_TOKEN` | 400 | token weryfikacji albo resetu nieważny, wygasły lub użyty | formularz ponownego wysłania |
-| <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=` |
-| <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny |
+| <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=`; wyjątek `/auth/mfa/verify`: bez odświeżenia, od razu `/login?expired=1&next=` (wygasłe wyzwanie, VX15) |
+| <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny, bez odświeżenia i ponowienia (jedna próba = jedno zliczenie blokady, D33) |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
-| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | trasa admina bez sesji po MFA | `/account/security?setup=required` |
+| <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | użytkownik z rolą `ADMIN` i sesją bez MFA na trasie innej niż `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable` (reguła w `RolesGuard`, od E3, D6 p.8, D34) | `/account/security?setup=required` |
 | <a id="ORIGIN_REJECTED"></a>`ORIGIN_REJECTED` | 403 | „Origin header missing or not equal to the application origin” | błąd ogólny z `requestId` |
 | <a id="EMAIL_NOT_VERIFIED"></a>`EMAIL_NOT_VERIFIED` | 403 | poprawne hasło, e-mail niepotwierdzony | akcja „Resend verification e-mail” |
 | <a id="NOT_FOUND"></a>`NOT_FOUND` | 404 | zasób nie istnieje albo nie należy do użytkownika / jest dla niego niewidoczny (D14) | nakładka niedostępności |
@@ -51,8 +51,11 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="PHOTO_LIMIT"></a>`PHOTO_LIMIT` | 409 | po dodaniu byłoby więcej niż 5 zdjęć | komunikat z limitem |
 | <a id="RING_NUMBER_TAKEN"></a>`RING_NUMBER_TAKEN` | 409 | numer obrączki należy do innego właściciela albo gołąb jest już wystawiony | błąd pod polem |
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
+| <a id="APPLICATION_NOT_PENDING"></a>`APPLICATION_NOT_PENDING` | 409 | decyzja o wniosku, który nie jest już `PENDING` (np. drugi admin zdecydował wcześniej, od E3) | odświeżenie listy wniosków |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
-| <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` przy włączonym MFA (ENG-12) | widok „MFA on” |
+| <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` albo `mfa/enable` przy włączonym MFA (ENG-12) | widok „MFA on” |
+| <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
+| <a id="MFA_NOT_ENABLED"></a>`MFA_NOT_ENABLED` | 409 | `mfa/disable` przy wyłączonym MFA | widok „MFA off” |
 | <a id="PAYMENT_NOT_PENDING"></a>`PAYMENT_NOT_PENDING` | 409 | płatność opłacona albo wygasła | „Payment window closed on <data>” |
 | <a id="PAYMENT_WINDOW_CLOSING"></a>`PAYMENT_WINDOW_CLOSING` | 409 | do terminu płatności < 30 min, nowa sesja Stripe niemożliwa (ENG-6); `details.dueAt` | komunikat z terminem |
 | <a id="UNBLOCK_AFTER_END"></a>`UNBLOCK_AFTER_END` | 409 | odblokowanie aukcji po `ends_at` | komunikat |
@@ -76,15 +79,18 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | POST | `/verify-email` | P | `{ token }` | `204` / `400 INVALID_TOKEN` | 10/min/IP |
 | POST | `/resend-verification` | P | `{ email }` | `202` zawsze | 3/min/IP |
 | POST | `/login` | P | `{ email, password }` | `200 { mfaRequired: boolean }` + ciasteczka sesji albo wyzwania MFA / `401 INVALID_CREDENTIALS` / `403 EMAIL_NOT_VERIFIED` | 5/min/IP + blokada konta |
-| POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` | 5/min/IP + blokada konta |
+| POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` / `400` (kod spoza formatu, bez liczenia) | 5/min/IP + atomowa blokada konta (D33) |
 | POST | `/refresh` | P (ciasteczko refresh) | - | `204` + nowe ciasteczka / `401` | 30/min/IP |
 | POST | `/logout` | U | - | `204`, ciasteczka wyczyszczone, sesja unieważniona / `401` (klient odświeża sesję i ponawia, VX14) | - |
 | POST | `/forgot-password` | P | `{ email }` | `202` zawsze (także dla konta `PENDING_VERIFICATION`, ENG-11) | 3/min/IP |
 | POST | `/reset-password` | P | `{ token, newPassword }` | `204`, wszystkie sesje unieważnione / `400 INVALID_TOKEN` | 5/min/IP |
 | GET | `/me` | U | - | `200 { id, email, displayName, role, mfaEnabled, mfaSession }` | - |
 
-Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `/login` zawsze zwraca
-`mfaRequired: false`. Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
+Stan: trasy z tabeli działają od E1, `/mfa/verify` i gałąź MFA w `/login` od E2. Dla konta z MFA `/login` ustawia
+ciasteczko wyzwania `__Host-gx_mfa` (JWT z `aud = golabex-mfa`, 5 min) zamiast ciasteczek sesji i nie zeruje licznika
+blokady (`design/auth.md` §4.2 p.6). `/mfa/verify`: `user` to ten sam obiekt co w `/me`; brak lub wygaśnięcie wyzwania,
+konto nieaktywne albo z wyłączonym MFA → `401 UNAUTHENTICATED`; zły kod i blokada → `401 INVALID_CREDENTIALS`, zły
+kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_THROTTLE_LIMITS` w `backend/src/auth/auth.constants.ts`.
 
 ## 3. Konto `/api/v1/account`
 
@@ -92,14 +98,18 @@ Stan: wszystkie trasy z tabeli działają od E1 poza `/mfa/verify` (E2); do E2 `
 |---|---|---|---|---|
 | PATCH | `/profile` | U | `{ displayName }` | `200 { user }` |
 | POST | `/password` | U | `{ currentPassword, newPassword }` | `204`, inne sesje unieważnione |
-| POST | `/mfa/setup` | U | `{ currentPassword }` | `200 { otpauthUri, qrDataUrl, secret }` (sekret oczekujący do `enable`) / `401` / `409 MFA_ALREADY_ENABLED` |
-| POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione |
-| POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` | `204` |
+| POST | `/mfa/setup` | U | `{ currentPassword }` | `200 { otpauthUri, qrDataUrl, secret }` (sekret oczekujący do `enable`) / `401 INVALID_CREDENTIALS` (liczone do blokady) / `409 MFA_ALREADY_ENABLED`; 5/min/IP |
+| POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione / `401` (liczone do blokady) / `409 MFA_ALREADY_ENABLED` / `409 MFA_SETUP_REQUIRED`; 5/min/IP |
+| POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
 | GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
 | GET | `/auctions` | H | `?status&page` (także `DRAFT`) | `200 { items: [auctionSummary + payment?], page, pageSize, total }` (tylko własne; sprzedawca widzi stan płatności, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` | `201 { application }` / `409 APPLICATION_OPEN` |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
+
+Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
+blokada konta przez `LockoutService`, D33). `/profile`, `/password` i `/breeder-application` powstają w E3, `/auctions`
+w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
 
 Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 
@@ -147,11 +157,11 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | Metoda | Ścieżka | Żądanie | Odpowiedź |
 |---|---|---|---|
 | GET | `/users` | `?q&role&status&page` | `200 { items: [{ id, email, displayName, role, status, mfaEnabled, createdAt }], page, pageSize, total }` |
-| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` / `403 FORBIDDEN` dla siebie i innego admina |
-| POST | `/users/:id/unblock` | - | `200` / `403 FORBIDDEN` jak wyżej |
+| POST | `/users/:id/block` | `{ reason }` (5-500 znaków) | `200` (także gdy już zablokowany, bez skutków ubocznych) / `403 FORBIDDEN` dla siebie i innego admina / `404` |
+| POST | `/users/:id/unblock` | - | `200` (konto bez potwierdzonego e-maila wraca do `PENDING_VERIFICATION`) / `403 FORBIDDEN` jak wyżej / `404` |
 | GET | `/breeder-applications` | `?status&page` | `200 { items, page, pageSize, total }` |
-| POST | `/breeder-applications/:id/approve` | - | `200` |
-| POST | `/breeder-applications/:id/reject` | `{ reason }` | `200` |
+| POST | `/breeder-applications/:id/approve` | - | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
+| POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200` / `409 APPLICATION_NOT_PENDING` / `404` |
 | GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |
 | GET | `/auctions/:id/revisions` | - | `200 { items: [{ actor, changes, createdAt }], page, pageSize, total }` |
 | POST | `/auctions/:id/block` | `{ reason }` | `200` |
@@ -161,6 +171,9 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/security-events` | `?type&severity&userId&from&to&page` | `200 { items: [{ id, createdAt, type, severity, userId, ip, requestId, details }], page, pageSize, total }` |
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
+`:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` i `/breeder-applications*` powstają w E3
+(`design/admin.md` §7), `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe
 

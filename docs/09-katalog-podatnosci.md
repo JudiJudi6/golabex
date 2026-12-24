@@ -50,7 +50,7 @@ Szybki indeks:
 | P37 | autoryzacja tylko w middleware Next.js | A01, A03 | PLAN |
 | P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
 | P39 | wywołanie zewnętrznego API w transakcji | A10 | PLAN |
-| P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | PLAN |
+| P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | ZROBIONE |
 
 ---
 
@@ -68,7 +68,7 @@ frontend w ogóle nie widzi tokenu (D3).
 **Dobrze:** `jwtService.verifyAsync(token, { algorithms: ['HS256'], issuer: 'golabex', audience: 'golabex-api' })`;
 token wyzwania MFA ma `audience: 'golabex-mfa'` i nie przejdzie jako sesja; sekret ≥ 32 bajty walidowany przy starcie.
 **Test:** token z `alg: none`, z innym `aud`, przeterminowany, podpisany innym sekretem → 401.
-**Kod:** `backend/src/auth/auth.module.ts` (`verifyOptions`), `backend/src/common/auth/jwt-auth.guard.ts` (`verify`), `backend/src/config/app-config.ts` (`MIN_JWT_SECRET_BYTES`); `backend/test/auth.e2e-spec.ts` V07. Token wyzwania MFA z `aud: golabex-mfa` powstaje w E2
+**Kod:** `backend/src/auth/auth.module.ts` (`verifyOptions`), `backend/src/common/auth/jwt-auth.guard.ts` (`verify`), `backend/src/config/app-config.ts` (`MIN_JWT_SECRET_BYTES`), `backend/src/auth/sessions.service.ts` (`issueMfaChallenge`, `verifyMfaChallenge`: `audience: 'golabex-mfa'`); `backend/test/auth.e2e-spec.ts` V07, `backend/test/mfa.e2e-spec.ts` V20 (wyzwanie odrzucone jako access token, access token odrzucony jako wyzwanie)
 
 ### P03 - Rola z tokenu zamiast z bazy
 **Źle:** `if (payload.role === 'ADMIN')`: po odebraniu roli lub blokadzie konta token działa do wygaśnięcia.
@@ -233,7 +233,7 @@ i dostaje token, gdy ofiara kliknie.
 **Dobrze:** `UPDATE sessions SET revoked_at = now() WHERE user_id = … AND revoked_at IS NULL` przy zmianie/resecie
 hasła i blokadzie (D3, D29).
 **Test:** dwie sesje, zmiana hasła w jednej → druga dostaje 401 przy następnym żądaniu i przy refresh.
-**Kod:** `backend/src/auth/sessions.service.ts` (`revokeAll`), `backend/src/auth/auth.service.ts` (`resetPassword`), `backend/src/common/auth/jwt-auth.guard.ts` (status konta przy każdym żądaniu); `backend/test/auth.e2e-spec.ts` V10, V08. Zmiana hasła zalogowanego użytkownika w E2, blokada przez admina w E7
+**Kod:** `backend/src/auth/sessions.service.ts` (`revokeAll`), `backend/src/auth/auth.service.ts` (`resetPassword`), `backend/src/common/auth/jwt-auth.guard.ts` (status konta przy każdym żądaniu); `backend/test/auth.e2e-spec.ts` V10, V08. Włączenie i wyłączenie MFA unieważnia inne sesje (`sessions.service.ts` `revokeOthers`; `backend/test/mfa.e2e-spec.ts` VE29), `--reset-mfa` wszystkie (`admin-cli.e2e-spec.ts` VE27). Zmiana hasła zalogowanego użytkownika w E3 (`design/auth.md` §8), blokada przez admina w E7
 
 ### P26 - Porównanie sekretów operatorem `===`
 **Źle:** `if (code === expected)`: czas porównania zależy od liczby zgodnych znaków.
@@ -322,9 +322,13 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 ### P40 - Powtórzenie kodu TOTP, brak limitu prób
 **Źle:** `authenticator.check(code, secret)` bez zapamiętania kroku; 6 cyfr = 1 000 000 kombinacji bez limitu.
 **Dobrze:** zapamiętany `mfa_last_step`, odrzucenie kodu z tego samego lub wcześniejszego kroku; limit 5/min/IP
-i licznik prób jak przy haśle (D6).
-**Test:** ten sam poprawny kod dwa razy → drugi 401; 6. próba w minucie → 429.
-**Kod:** -
+i licznik prób jak przy haśle (D6). Zapis kroku jednym warunkowym `UPDATE … WHERE mfa_last_step IS NULL OR
+mfa_last_step < $s` z kontrolą liczby wierszy (P42); `enable` zapisuje krok kodu, którym włączono MFA, więc ten sam
+kod nie zaloguje drugi raz (A2 z /plan-eng-review E2). `afterTimeStep` z `otplib` nieużywane: źródłem prawdy jest warunek w bazie. Status: ZROBIONE.
+**Test:** `backend/test/mfa.e2e-spec.ts` V20 (powtórzony kod i kod z `enable` → 401), VE29, VE03 (dwa równoległe
+`mfa/verify` z tym samym kodem → jeden 200, jeden 401), VE26 (złe kody liczone do blokady mimo ponownego hasła);
+429: VE25 na `mfa/setup` (ten sam dekorator `limitPerMinute` 5/min/IP co `mfa/verify`; osobnego testu 429 dla `mfa/verify` brak).
+**Kod:** `backend/src/auth/mfa.service.ts` (`consumeTotp`, `matchTotp`, `enable`), `backend/src/auth/auth.service.ts` (`verifyMfa`), `backend/src/auth/auth.controller.ts` (`@limit(AUTH_THROTTLE_LIMITS.mfaVerify)`)
 
 ### P41 - Czas startu transakcji zamiast czasu po blokadzie
 **Źle:** `SELECT … FOR UPDATE` i porównanie `ends_at` z `now()`; `now()` to czas **rozpoczęcia** transakcji, więc
@@ -337,15 +341,15 @@ oferta, która czekała na blokadę dłużej niż do końca aukcji, przechodzi.
 **Źle:** `findFirst({ where: { tokenHash, usedAt: null } })`, a potem `update({ usedAt: now })`; dwa równoległe
 żądania przechodzą oba sprawdzenie (TOCTOU, CWE-367).
 **Dobrze:** jedno `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` i kontrola liczby wierszy; to samo
-dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: ZROBIONE dla tokenów e-mail i refresh; TOTP w E2.
-**Test:** VE03. **Kod:** `backend/src/auth/auth.service.ts` (`verifyEmail`, `resetPassword`: `updateMany` z `usedAt: null`), `backend/src/auth/sessions.service.ts` (`refresh`)
+dla kroku TOTP, kodu zapasowego i licznika prób (`… RETURNING`) (ENG-3). Status: ZROBIONE.
+**Test:** VE03 (`backend/test/auth.e2e-spec.ts`: refresh, token weryfikacji, token resetu; `backend/test/mfa.e2e-spec.ts`: kod TOTP i kod zapasowy w `mfa/verify` i `disable`). **Kod:** `backend/src/auth/auth.service.ts` (`verifyEmail`, `resetPassword`: `updateMany` z `usedAt: null`), `backend/src/auth/sessions.service.ts` (`refresh`), `backend/src/auth/mfa.service.ts` (`consumeTotp`: `$executeRaw` z `mfa_last_step < step`; `consumeSecondFactor`: `updateMany` z `userId`, `codeHash`, `usedAt: null`), `backend/src/auth/lockout.service.ts` (`registerFailure`: `UPDATE … RETURNING`)
 
 ### P43 - Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia
 **Źle:** w `$transaction` inkrementacja `failed_login_count`, a potem `throw new UnauthorizedException()`; rollback
 cofa licznik, więc blokada konta nigdy nie zadziała, a zdarzenie `LOGIN_FAILED` znika.
 **Dobrze:** zapisy ścieżki odrzucenia commitowane osobno przed zwróceniem błędu; transakcja biznesowa zwraca obiekt
 wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: ZROBIONE.
-**Test:** VE04. **Kod:** `backend/src/auth/auth.service.ts` (`login`: zdarzenie `LOGIN_FAILED` i blokada konta zapisywane poza transakcją logowania, licznik z okna 15 min liczony zapytaniem)
+**Test:** VE04, VE25, VE26. **Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: licznik z okna 15 min, `locked_until`, `ACCOUNT_LOCKED`; od E2 wyciągnięty z `auth.service.ts`), `backend/src/auth/auth.service.ts` (`login`, `verifyMfa`: transakcja zwraca wynik, `INVALID_CREDENTIALS` rzucane dopiero po niej), `backend/src/auth/mfa.service.ts` (step-up)
 
 ### P44 - Limit „per użytkownik” liczony przed uwierzytelnieniem
 **Źle:** jeden globalny `ThrottlerGuard` przed `JwtAuthGuard` z kluczem `user?.id ?? ip`; użytkownika jeszcze nie ma,
@@ -406,3 +410,127 @@ następne wejście na stronę loguje użytkownika ponownie (na wspólnym kompute
 który unieważnia sesję po stronie serwera. Bez nowego publicznego endpointu (D3). Wykryte w `/review` E1. Status: ZROBIONE.
 **Test:** VX14 (`frontend/lib/api-client.test.ts`); powtórka curl: logout bez access 401, refresh 204, logout 204, refresh po wylogowaniu 401.
 **Kod:** `frontend/lib/api-client.ts` (`NO_RETRY_PATHS` bez `/auth/logout`), `backend/src/auth/auth.controller.ts` (`logout`)
+
+### P52 - Trasa step-up jako wyrocznia hasła
+**Źle:** `mfa/setup`, `enable` i `disable` sprawdzają `currentPassword`, ale błąd zwraca tylko 401. Złodziej sesji
+zgaduje hasło właściciela z wielu IP bez limitu konta, choć logowanie blokuje konto po 5 próbach (CWE-307).
+**Dobrze:** każde miejsce, które sprawdza hasło albo kod, podnosi ten sam licznik blokady (zapis commitowany osobno);
+blokada z trasy step-up unieważnia wszystkie sesje. D6 p.9, wykryte w /plan-eng-review E2. Status: ZROBIONE.
+**Test:** `backend/test/mfa.e2e-spec.ts` VE25 ×4 (5 złych haseł w `setup` → blokada i 0 aktywnych sesji, złe kody
+w `enable` i `disable` liczone tak samo, 6. żądanie w minucie → 429), VE04 (poprawne hasło przy blokadzie → 401, sesja
+zostaje). Blokada z `/auth/login` sesji nie rusza: `backend/test/auth.e2e-spec.ts` VE04.
+**Kod:** `backend/src/auth/lockout.service.ts` (`LockoutService`: wspólny licznik dla hasła i kodu, informacja, że blokada właśnie powstała), `backend/src/auth/mfa.service.ts` (`stepUp`; przy nowej blokadzie `revokeAll(…, 'lockout')`)
+
+### P53 - Licznik prób zerowany przez pierwszy składnik
+**Źle:** poprawne hasło zeruje licznik nieudanych prób, zanim użytkownik poda kod MFA. Napastnik znający hasło co 15
+minut odzyskuje 5 prób kodu (~480 na dobę), więc drugi składnik da się w końcu zgadnąć (CWE-307).
+**Dobrze:** dla konta z MFA licznik zeruje dopiero udane `mfa/verify`, w tej samej transakcji co sesja. D6 p.10,
+wykryte w /plan-eng-review E2. Status: ZROBIONE.
+**Test:** `backend/test/mfa.e2e-spec.ts` VE26 ×2 (4 złe kody, ponowne hasło, 1 zły kod → blokada; udane `mfa/verify`
+zeruje licznik i okno).
+**Kod:** `backend/src/auth/auth.service.ts` (`login`: gałąź `mfaEnabled` zwraca wyzwanie bez `lockout.reset`; `verifyMfa`: `lockout.reset` w tej samej transakcji co `sessions.create`)
+
+### P54 - Sekret TOTP jawnie w bazie albo szyfrowany bez uwierzytelnienia
+**Źle:** `mfa_secret = 'JBSWY3DP…'` w kolumnie tekstowej: kopia bazy albo odczyt przez SQLi daje generator kodów dla
+każdego konta. Równie źle AES-CBC/CTR ze stałym IV albo bez tagu: ten sam sekret daje ten sam szyfrogram,
+a podmienionego szyfrogramu nikt nie wykryje (CWE-312, CWE-329).
+**Dobrze:** AES-256-GCM, losowy IV 12 B przy każdym zapisie, tag 16 B, zapis `version(1) || iv || tag || ciphertext`;
+klucz 32 B z `MFA_ENCRYPTION_KEY` walidowany przy starcie (brak klucza = brak startu); zły tag albo nieznana wersja
+→ wyjątek, nigdy wartość awaryjna. Sekret oczekujący (`setup`) w osobnej kolumnie, też zaszyfrowany (D6 p.2, p.6).
+Model chroni przed odczytem bazy, nie przed zapisem (SD33). Status: ZROBIONE.
+**Test:** `backend/src/auth/mfa.crypto.spec.ts` V21 ×3 (szyfrogram bez sekretu i inny przy każdym wywołaniu, zmieniony
+bajt → błąd tagu, inny klucz i nieznana wersja → błąd); `backend/test/mfa.e2e-spec.ts` VE12 (w bazie tylko szyfrogram
+sekretu oczekującego); `app-config.spec.ts` VX01 (zły klucz zatrzymuje start).
+**Kod:** `backend/src/auth/mfa.crypto.ts` (`encryptSecret`, `decryptSecret`), `backend/src/auth/auth.constants.ts` (`MFA_SECRET_FORMAT_VERSION`, `MFA_IV_BYTES`, `MFA_TAG_BYTES`), `backend/src/config/app-config.ts` (`MFA_ENCRYPTION_KEY`)
+
+### P55 - Kody zapasowe: hash bez klucza, wyszukanie bez `user_id`, odczyt przed zużyciem
+**Źle:** `sha256(code)` w bazie (krótszy niż token sekret po wycieku bazy da się przeszukać offline); wyszukanie
+`findFirst({ where: { codeHash } })` bez `userId` (kod jednego konta działa na innym przy kolizji albo błędzie
+zapytania); `findFirst`, a potem `update({ usedAt })` (dwa równoległe żądania zużywają ten sam kod, P42); kody z
+poprzedniego włączenia MFA nadal ważne.
+**Dobrze:** HMAC-SHA-256 z kluczem wyprowadzonym HKDF-SHA-256 z `MFA_ENCRYPTION_KEY` (etykieta
+`golabex-recovery-codes`, więc jeden sekret nie służy bezpośrednio dwóm celom); normalizacja przed HMAC (małe litery,
+bez myślników i spacji, tylko alfabet base32); zużycie jednym `updateMany` z `userId`, `codeHash` i `usedAt: null`;
+`enable` usuwa stare kody i zapisuje 10 nowych, pokazanych raz (D6 p.4, ENG-28). Użycie kodu przy logowaniu daje
+zdarzenie `MFA_RECOVERY_CODE_USED` i e-mail z liczbą pozostałych kodów. Status: ZROBIONE.
+**Test:** `backend/src/auth/mfa.crypto.spec.ts` VE28 ×3 (format i unikalność, normalizacja, klucz pochodny ≠ klucz
+szyfrowania); `backend/test/mfa.e2e-spec.ts` VE28 ×3 (kod bez myślników, kod innego użytkownika i stare kody po
+ponownym `enable` → 401, drugi raz ten sam kod → 401, e-mail), VE03 (równoległe użycie).
+**Kod:** `backend/src/auth/mfa.crypto.ts` (`deriveRecoveryCodeKey`, `generateRecoveryCodes`, `normalizeRecoveryCode`, `recoveryCodeHash`), `backend/src/auth/mfa.service.ts` (`consumeSecondFactor`, `enable`), `backend/src/auth/auth.service.ts` (`verifyMfa`)
+
+### P56 - Wyzwanie MFA jako przepustka bez ponownego sprawdzenia konta
+**Źle:** po haśle serwer wydaje token wyzwania podpisany tym samym kluczem i z tym samym `aud` co sesja (wyzwanie
+działa jako access token); albo `mfa/verify` ufa samemu wyzwaniu: konto zablokowane, z resetem MFA albo z blokadą
+prób w ciągu 5 minut wyzwania i tak dostaje sesję (CWE-287, CWE-613).
+**Dobrze:** wyzwanie to JWT z `aud = golabex-mfa` w osobnym ciasteczku `__Host-gx_mfa` (5 min, `HttpOnly`, `Secure`,
+`SameSite=Strict`), guard sesji przyjmuje tylko `aud = golabex-api`; `verifyMfa` czyta konto z bazy i wymaga
+`ACTIVE`, `mfa_enabled = true` i braku `locked_until`; sesja z `mfa = true` powstaje dopiero po kodzie (D6 p.5, p.7,
+A1 z /plan-eng-review E2). Ograniczenie: wyzwanie przeżywa reset hasła w tym oknie, drugi krok nadal wymaga kodu
+(SD34). Status: ZROBIONE.
+**Test:** `backend/test/mfa.e2e-spec.ts` V20 (hasło → tylko ciasteczko wyzwania, bez sesji; zamiana tokenów → 401;
+wyzwanie po zablokowaniu konta albo resecie MFA → 401 bez sesji), VE04 (poprawny kod przy blokadzie → 401, kod nie
+zużyty).
+**Kod:** `backend/src/auth/sessions.service.ts` (`issueMfaChallenge`, `verifyMfaChallenge`), `backend/src/auth/auth.cookies.ts` (`setMfaChallengeCookie`), `backend/src/auth/auth.service.ts` (`login`, `verifyMfa`), `backend/src/auth/auth.controller.ts` (`verifyMfa`)
+
+### P57 - Klient ponawia każde 401 po odświeżeniu sesji
+**Źle:** klient API po każdym 401 robi refresh i powtarza żądanie. Na trasie step-up 401 znaczy „złe hasło albo
+kod”, a nie „wygasła sesja”: jedna próba użytkownika liczy się do blokady dwa razy, a powtórzone `mfa/verify` zużywa
+drugą próbę kodu (CWE-307 po stronie klienta).
+**Dobrze:** refresh i ponowienie tylko po kodzie `UNAUTHENTICATED`; `/auth/login`, `/auth/mfa/verify` i
+`/auth/refresh` nigdy nie są ponawiane. Wylogowanie nadal przechodzi refresh (P51). Status: ZROBIONE.
+**Test:** `frontend/lib/api-client.test.ts` VX15 ×2 (step-up z `INVALID_CREDENTIALS` i odrzucone `mfa/verify` bez
+refreshu i ponowienia); `/qa` 2026-12-24 (C9: złe hasło w step-upie, użytkownik zostaje zalogowany).
+**Kod:** `frontend/lib/api-client.ts` (`NO_RETRY_PATHS`, warunek `failure.code !== 'UNAUTHENTICATED'` w `request`)
+
+### P58 - Administrator wyłącza własne MFA; odzyskanie ręcznym SQL
+**Źle:** `disable` działa dla każdej roli: przejęta sesja admina plus jego hasło zdejmuje drugi składnik z konta,
+które ma go mieć obowiązkowo. Odzyskanie po utracie telefonu przez ręczny `UPDATE users SET mfa_enabled = false`
+nie zostawia zdarzenia ani e-maila i nie wylogowuje sesji. Hasło nowego admina podane jako argument CLI zostaje
+w historii powłoki i w `ps`.
+**Dobrze:** `disable` dla roli `ADMIN` → 403 `FORBIDDEN` przed sprawdzeniem hasła; reset tylko `create-admin
+--reset-mfa --email …` z dostępem do kontenera: jedna transakcja czyści sekrety, krok i kody, unieważnia wszystkie
+sesje, zapisuje `MFA_DISABLED` (`WARN`, `actor = cli`), po commicie e-mail do właściciela. Hasło admina tylko ze stdin
+(ukryte w TTY, z potoku pierwsza linia). D6 p.6, p.11, D13. Status: ZROBIONE.
+**Test:** `backend/test/mfa.e2e-spec.ts` VE29 (admin → 403 `FORBIDDEN`); `backend/test/admin-cli.e2e-spec.ts` VE27
+(utworzenie admina z `ADMIN_CREATED`, istniejący e-mail bez zmiany roli, hasło spoza polityki, reset MFA z sesjami
+i zdarzeniem, nieznany e-mail); binarka sprawdzona ręcznie 2026-12-24 (`12-weryfikacja.md` VE27).
+**Kod:** `backend/src/auth/mfa.service.ts` (`disable`), `backend/src/auth/admin-accounts.service.ts` (`createAdmin`, `resetMfa`), `backend/src/cli/create-admin.ts` (`readPassword`, `--reset-mfa`), `frontend/app/account/security/page.tsx` (admin nie widzi formularza wyłączenia: tylko UX)
+
+### P59 - Blokada konta sprawdzana przed weryfikacją, a porażka zapisywana po niej
+**Źle:** `if (user.lockedUntil > now) throw …; const ok = await verify(code); if (!ok) await registerFailure(user)`.
+Odczyt `locked_until` i zapis porażki to dwa osobne zapytania. Napastnik z hasłem, challenge MFA (ważny 5 min)
+i wieloma adresami IP (limit 5/min jest per IP) wysyła naraz setki kodów: każde żądanie przechodzi sprawdzenie
+blokady, zanim zapisze się pierwsza porażka, więc w jednym cyklu blokady zgaduje setki kodów zamiast 5 (CWE-367,
+CWE-307). Ten sam wzorzec w step-upie: zapytanie z trafionym hasłem czekające w kolejce Argon2 dostaje sekret TOTP
+mimo blokady i unieważnionych sesji. Druga pułapka obok: reset hasła zeruje licznik i blokadę, a licznik obejmuje
+porażki MFA, więc dostęp do skrzynki ofiary pozwala odnawiać próby kodu.
+**Dobrze:** `LockoutService.attempt()`: jedna transakcja z `SELECT … FOR UPDATE` na wierszu użytkownika, sprawdzenie
+blokady, weryfikacja i zapis porażki. Równoległe próby na jednym koncie są szeregowane przez Postgresa, po piątej
+porażce reszta widzi blokadę i nie jest oceniana. Argon2id liczony przed transakcją, więc blokada wiersza nie trwa
+przez hashowanie. Reset hasła konta z MFA nie zeruje licznika ani blokady. D33. Status: ZROBIONE.
+**Test:** `backend/test/auth.e2e-spec.ts` VE30 (20 równoległych złych haseł z różnych IP → dokładnie 5
+`LOGIN_FAILED`, 15 `LOGIN_LOCKED`); `backend/test/mfa.e2e-spec.ts` VE30 (to samo dla 20 kodów `mfa/verify` i 20 haseł
+step-up; reset hasła nie zdejmuje blokady konta z MFA; pusty kod → 400 bez liczenia).
+**Kod:** `backend/src/auth/lockout.service.ts` (`attempt`, `registerFailure`), `backend/src/auth/auth.service.ts`
+(`login`, `verifyMfa`, `resetPassword`), `backend/src/auth/mfa.service.ts` (`stepUp`, `enable`, `disable`, `settle`)
+
+### P60 - Wymuszenie MFA admina, które odcina drogę do konfiguracji MFA albo jest otwarte dla nowych tras
+**Źle:** reguła „trasa z `ADMIN` w `@Roles` wymaga sesji z MFA” bez wyjątków (admin bez MFA nie dojdzie do
+`/account/mfa/setup`, zakleszczenie) albo reguła tylko dla tras z `@Roles('ADMIN')` jako jedyną rolą (każda trasa
+wspólna i każda nowa jest dla admina bez MFA otwarta, fail open).
+**Dobrze:** reguła po roli użytkownika na każdej trasie z `@Roles`, z czterema jawnie oznaczonymi wyjątkami
+(`@AllowWithoutMfa()`: `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable`); najpierw sprawdzana
+rola, potem MFA. D34. Status: PLAN (E3 T1, VE31, VX16).
+
+### P61 - Odblokowanie konta, które omija weryfikację e-maila
+**Źle:** `unblock` ustawia zawsze `status = 'ACTIVE'`. Konto zablokowane przed potwierdzeniem adresu (np. zajęcie
+cudzego e-maila, D29 p.1) staje się aktywne bez kliknięcia linku.
+**Dobrze:** `ACTIVE` tylko przy `email_verified_at IS NOT NULL`, w przeciwnym razie `PENDING_VERIFICATION`; warunek
+w tym samym `UPDATE`. D34, `design/admin.md` §1. Status: PLAN (E3 T8, VE32).
+
+### P62 - Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany”
+**Źle:** `RolesGuard` przepuszcza trasę bez metadanych. Zapomniany dekorator na nowym kontrolerze admina daje dostęp
+każdemu kupującemu.
+**Dobrze:** brak `@Roles` na trasie spoza `@Public()` → 403; test metadanych porównuje role każdej trasy z kolumną
+„Upr.” w `06` (VX16), więc trasa bez dekoratora nie przejdzie CI. D14, D34. Status: PLAN (E3 T1).
+

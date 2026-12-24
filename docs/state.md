@@ -24,36 +24,43 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
-`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty).
+`feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, E2 zamknięty).
 E1 działa: rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja refresh z wykrywaniem reuse,
 wylogowanie, reset hasła, dziennik zdarzeń z agregacją, moduł `mail` (Mailpit lokalnie); frontend: klient API,
 `AuthProvider`, ekrany auth. Testy 2026-12-23: backend unit 29, e2e 64, frontend 26, lint i typecheck czyste.
 Przeszły `/qa`, `/review` (poprawiony błąd wylogowania, VX14), `/cso` (partial, bez podatności) i `/document-release`.
 `.env` ma wygenerowane lokalnie sekrety; klucze usług zewnętrznych puste. W bazie dev zostaje konto testowe `/qa`
 `qa-1@example.test` (dane syntetyczne).
+E2 działa: TOTP z szyfrowanym sekretem (AES-256-GCM) i ochroną przed powtórzeniem, kody zapasowe (HMAC),
+logowanie dwuetapowe z wyzwaniem `__Host-gx_mfa`, step-up hasłem dla `setup`/`enable`/`disable`, atomowa blokada
+konta wspólna dla hasła i kodu (D33), admin bez wyłączania MFA, CLI `create-admin` z `--reset-mfa`; frontend
+`/login/mfa`, `/account/security`, `AdminMfaGate`. Testy 2026-12-24: backend unit 35, e2e 104, frontend 31, lint
+i typecheck czyste. Przeszły `/qa`, `/review`, `/cso` (partial; dwie podatności z blokady zamknięte w D33)
+i `/document-release`.
+W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@example.test`, `qa-buyer-26061@example.test`
+(syntetyczne).
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| - | | | |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | `/plan-eng-review` zrobiony (21 ustaleń → D34, R1-R10, zadania T1-T12, VE31-VE34, VX16, P60-P62) | gałąź `feat/e3-rbac` od `feat/e2-mfa`, T1 |
 
 ## Następny krok
 
-**E2 MFA (plan):** utwórz gałąź `feat/e2-mfa` od `feat/e1-auth` i uruchom `/plan-eng-review` na
-`docs/design/auth.md` (część MFA: TOTP, kody zapasowe, wyzwanie po haśle, `MfaGuard`, `create-admin`), razem z
-wierszem E2 w `14-plan-implementacji.md` i decyzjami D6, D3, D29. Wynik: poprawki planu w `docs/` po polsku,
-macierz testów, bez kodu. Do testów e2e: `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d postgres`
-(port 5433 na hoście, `DEV_DB_PORT` w `.env`; zwykłe `docker compose up` odtwarza postgresa bez tego portu).
-Przed E2 zapytaj użytkownika o `git push` (remote jeszcze nie ma, sekcja niżej).
+**E3 implementacja: gałąź `feat/e3-rbac` od `feat/e2-mfa`, zadanie T1** z `docs/design/admin.md` §7 (`RolesGuard`
+z `@Roles`, `ALL_ROLES`, `@AllowWithoutMfa` wg D34; `@Roles` na istniejących trasach E1/E2; testy VX16 i VE31),
+potem T2-T12 w kolejności z §7 (pasy w §10). Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
+`backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
+każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
+typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Termin oddania projektu i obrony | data; od niej zależy, które poziomy zakresu z `14` (CEO-7) realizujemy | 2026-12-23 |
-| Podział prac w zespole | propozycja w `14-plan-implementacji.md` (A: auth/MFA, B: aukcje/licytacja/upload, C: RBAC/admin/płatności/logi/infra) albo inny; kto commituje którą część (PDF §8) | 2026-12-23 |
-| Repozytorium GitHub (opcjonalnie teraz, potrzebne w E0b) | utworzyć repo (prywatne + dostęp prowadzącego albo publiczne), podać URL; agent doda remote i zapyta o push | 2026-12-23 |
+| Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
+| Repozytorium GitHub (potrzebne w E0b) | użytkownik poda URL wkrótce (2026-12-24); agent doda remote i zapyta o push | 2026-12-23 |
 | Supabase (od E4) | projekt, **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` w `.env` | 2026-12-23 |
 | Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
@@ -68,6 +75,9 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
+| `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
+| Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, potem 5 przebiegów zielonych) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
+| `/cso` E2 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
 | Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
@@ -81,8 +91,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
 | E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
-| E2 MFA | - | |
-| E3 RBAC i konto | - | |
+| E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
+| E3 RBAC i konto | W TOKU (plan po `/plan-eng-review`, kod nie zaczęty) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |
@@ -94,6 +104,14 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-24 | `/plan-eng-review` E3: D34 (jawne `@Roles` na każdej trasie, reguła MFA admina po roli użytkownika z czterema wyjątkami `@AllowWithoutMfa`, moduły bez `users/` i `admin/`), poprawka D14; `admin.md` §1, §7-§10 (T1-T12, tryby awarii, macierz testów, rejestr R1-R10); `04`, `06` (`APPLICATION_NOT_PENDING`, idempotentna blokada, odblokowanie do `PENDING_VERIFICATION`), `02` §5, `05`, `12` (VE31-VE34, VX16), `09` (P60-P62), `14`, `notifications.md`, `ui.md`; zewnętrzny głos niedostępny |
+| 2026-12-24 | E2 zamknięty: `/document-release` (README: status, MFA w „Pierwsze konto”, hasło admina ze stdin bez TTY, wymuszenie MFA admina w UI i `--reset-mfa` dla każdej roli; `02` nota o `LockoutService.attempt()`; `06` stan tras `/account`) |
+| 2026-12-24 | E2 `/review` + `/cso` (agenty w tle, na prośbę użytkownika): atomowa blokada konta `LockoutService.attempt()` z `SELECT … FOR UPDATE` dla logowania, `mfa/verify` i step-upu, reset hasła konta z MFA nie zdejmuje blokady (D33, VE30, P59); kod spoza formatu → 400, `--reset-mfa` przy wyłączonym MFA odmawia, właściwy błąd przy wyścigu `enable`/`setup`; testy A2/A4/A5 → VE29; T9: `08`, `09` (P54-P59), `fragmenty-kodu.md` (F30-F37), `scenariusz-obrony.md`, `raport.md`, `12`; rozjazdy D3, D13, `admin.md`, `06`, `auth.md` poprawione; SD35, SD36 |
+| 2026-12-24 | E2 T8: `/login/mfa` (TOTP albo kod zapasowy), `/account/security` (setup z QR, enable, kody raz z Copy/Download, disable; admin bez wyłączania), `AdminMfaGate`, klient API ponawia tylko po `UNAUTHENTICATED` (VX15); `/qa` na 375 i 1280 px: poprawione schowek, nagłówek i siatka kodów |
+| 2026-12-24 | E2 T7: `backend/src/cli/create-admin.ts` (hasło ze stdin, `--reset-mfa`), `AdminAccountsService`, README „Konto administratora” |
+| 2026-12-24 | E2 T5: logowanie dwuetapowe (wyzwanie `__Host-gx_mfa`, `POST /auth/mfa/verify` z TOTP albo kodem zapasowym, licznik zerowany dopiero po drugim składniku), claim `mfa` usunięty z access JWT; helper e2e `uniqueIp` z losowym początkiem (kolizja IP między plikami testów) |
+| 2026-12-24 | E2 T2-T4, T6: szyfrowanie sekretu TOTP i HMAC kodów (V21), `LockoutService` (blokada z logowania nie rusza sesji), `/account/mfa/setup`, `enable`, `disable` z licznikiem blokady i unieważnianiem sesji, `otplib` 13.6.0 i `qrcode` 1.5.4 (`pnpm audit --prod` czysty), szablony maili MFA |
+| 2026-12-24 | `/office-hours` + `/plan-eng-review` E2: wymuszenie MFA admina w `RolesGuard` (E3) zamiast `MfaGuard`, błędy step-up liczone do blokady, licznik zerowany po `mfa/verify`, `create-admin --reset-mfa`, e-maile o MFA, otplib 13 API (D6 p.8-13, P52-P53, VE25-VE28, SD32-SD34) |
 | 2026-12-23 | E1 zamknięty: `/document-release` (README: pierwsze konto i Mailpit, `06` stan tras auth, `08` VX14, `02` moduł `mail`); wszystkie testy zielone |
 | 2026-12-23 | E1 `/cso --diff` (statyczny, partial): brak potwierdzonych podatności; skanery nadal tylko w CI (E0b) |
 | 2026-12-23 | E1 `/review`: wylogowanie po wygaśnięciu access tokenu kończy sesję (klient odświeża i powtarza logout, VX14, P51); SD27 uzupełniony o kanał czasowy forgot/resend |

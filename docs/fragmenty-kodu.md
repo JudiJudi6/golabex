@@ -39,7 +39,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F11 | rotacja refresh i wykrywanie reuse | `backend/src/auth/sessions.service.ts` | E1 |
 | F12 | OriginGuard (CSRF) | `backend/src/common/auth/origin.guard.ts` | E0a |
 | F13 | tokeny e-mail (generowanie, hash, jednorazowość) | `backend/src/auth/tokens.ts`, `backend/src/auth/auth.service.ts` | E1 |
-| F14 | szyfrowanie sekretu TOTP AES-256-GCM | `backend/src/auth/mfa-crypto.ts` | E2 |
+| F14 | szyfrowanie sekretu TOTP AES-256-GCM | `backend/src/auth/mfa.crypto.ts` | E2 |
 | F15 | weryfikacja TOTP z ochroną przed powtórzeniem | `backend/src/auth/mfa.service.ts` | E2 |
 | F16 | warunek właściciela w zapytaniu | `backend/src/auctions/auctions.service.ts` | E4 |
 | F17 | upload: sygnatura bajtów i przekodowanie sharp | `backend/src/storage/image-processor.ts` | E4 |
@@ -50,11 +50,19 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts` | E6 |
 | F23 | zamykanie aukcji idempotentne | `backend/src/scheduler/close-auctions.task.ts` | E6 |
 | F24 | zapis zdarzeń bezpieczeństwa i alerty | `backend/src/security-events/*` | E7 |
-| F25 | licznik nieudanych logowań i blokada konta | `backend/src/auth/auth.service.ts` | E1 |
+| F25 | licznik nieudanych logowań i blokada konta | `backend/src/auth/auth.service.ts` (od E2 `lockout.service.ts`, F34) | E1 |
 | F26 | agregacja zdarzeń bezpieczeństwa per IP | `backend/src/security-events/security-events.service.ts` | E1 |
 | F27 | praca po commicie | `backend/src/common/after-commit.ts` | E1 |
 | F28 | limity wysyłki e-maili | `backend/src/mail/mail.service.ts` | E1 |
 | F29 | token z fragmentu URL, formularze czytane przy wysłaniu | `frontend/lib/url-token.ts`, `frontend/lib/use-submit.ts` | E1 |
+| F30 | kody zapasowe: HKDF, generowanie, normalizacja, HMAC | `backend/src/auth/mfa.crypto.ts` | E2 |
+| F31 | zużycie kodu zapasowego jednym warunkowym zapytaniem | `backend/src/auth/mfa.service.ts` | E2 |
+| F32 | wyzwanie MFA z osobnym `aud` i ciasteczkiem | `backend/src/auth/sessions.service.ts`, `auth.service.ts`, `auth.cookies.ts`, `auth.controller.ts` | E2 |
+| F33 | `verifyMfa`: konto z bazy, drugi składnik i sesja w jednej transakcji | `backend/src/auth/auth.service.ts` | E2 |
+| F34 | atomowa blokada konta wspólna dla hasła, kodu i step-upu (`LockoutService.attempt`, D33) | `backend/src/auth/lockout.service.ts`, `backend/src/auth/mfa.service.ts` | E2 |
+| F35 | włączenie MFA: warunkowe przeniesienie sekretu, krok, nowe kody, inne sesje | `backend/src/auth/mfa.service.ts` | E2 |
+| F36 | admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin | `backend/src/auth/mfa.service.ts`, `admin-accounts.service.ts`, `backend/src/cli/create-admin.ts` | E2 |
+| F37 | frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED` | `frontend/lib/auth-routing.ts`, `frontend/components/admin-mfa-gate.tsx`, `frontend/lib/api-client.ts` | E2 |
 
 ## Wpisy
 
@@ -426,6 +434,9 @@ SQL (P08); `make_interval` i `now()` liczy Postgres, więc zegar procesu nie ma 
 **Test:** `backend/test/auth.e2e-spec.ts`: V15 (blokada mimo zmiany IP), VE04 (pięć równoległych prób, stare
 porażki poza oknem).
 
+**Po E2:** kod przeniesiony do `backend/src/auth/lockout.service.ts` (`LockoutService`) i używany też przez MFA;
+aktualny fragment: F34.
+
 ### F26 - Agregacja zdarzeń bezpieczeństwa per IP
 
 **Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L75-L122`
@@ -530,3 +541,319 @@ zmienia URL bez przeładowania i bez nowego wpisu w historii. Next.js renderuje 
 a kontrolowany `<input value>` przy hydratacji nadpisuje DOM stanem Reacta.
 
 **Test:** `frontend/lib/url-token.test.ts`: VX13; /qa E1 (`12-weryfikacja.md` §3.1).
+
+## Wpisy E2
+
+Zakresy wierszy według stanu gałęzi `feat/e2-mfa` po poprawkach z `/review` i `/cso` (D33). Obszar osoby A (uwierzytelnianie, sesje, MFA)
+w `14-plan-implementacji.md`; F36 dotyka też obszaru osoby C (admin). Poprawka D33 z przeglądu `/cso` E2 (blokada
+sprawdzana i zapisywana atomowo w `LockoutService.attempt()`) zmienia `lockout.service.ts`, `auth.service.ts`
+i ścieżki step-up, a przegląd zmienia też `admin-accounts.service.ts` (`resetMfa` odmawia, gdy MFA wyłączone): po
+commicie poprawek F33, F34 i F36 (zakresy i treść) oraz zakresy w `mfa.service.ts` do aktualizacji.
+
+### F14 - Szyfrowanie sekretu TOTP: AES-256-GCM z bajtem wersji
+
+**Plik i wiersze:** `backend/src/auth/mfa.crypto.ts:L17-L35`, `backend/src/auth/auth.constants.ts:L19-L21`,
+`backend/src/config/app-config.ts:L64-L67`
+
+```ts
+export function encryptSecret(key: Buffer, secret: string): Uint8Array<ArrayBuffer> {
+  const iv = randomBytes(MFA_IV_BYTES);
+  const cipher = createCipheriv(CIPHER, key, iv, { authTagLength: MFA_TAG_BYTES });
+  const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+  const sealed = Buffer.concat([Buffer.from([MFA_SECRET_FORMAT_VERSION]), iv, cipher.getAuthTag(), ciphertext]);
+  return new Uint8Array(sealed);
+}
+```
+
+**Co robi:** sekret TOTP (aktywny i oczekujący z `setup`) trafia do bazy jako `version(1) || iv(12) || tag(16) ||
+ciphertext` w kolumnie `bytea`. `decryptSecret` odrzuca nieznaną wersję i za krótki zapis, ustawia tag i odszyfrowuje;
+zmieniony bajt albo inny klucz kończą się wyjątkiem. Klucz to 32 bajty z `MFA_ENCRYPTION_KEY` (base64), sprawdzane
+przy starcie.
+
+**Dlaczego ważne:** kopia bazy albo odczyt przez SQLi nie daje generatora kodów (P54, A04, D6 p.2, T23); podmiana
+szyfrogramu jest wykrywana, a nie daje „jakiegoś” sekretu. Bajt wersji pozwala później zmienić klucz albo format bez
+zgadywania, jak zapisano stare rekordy. Brak klucza zatrzymuje start (fail closed, D19).
+
+**Mechanizm biblioteki:** `node:crypto` w trybie GCM liczy tag uwierzytelniający razem z szyfrowaniem; `getAuthTag()`
+jest dostępne dopiero po `final()`, a `decipher.final()` rzuca, gdy tag się nie zgadza. GCM wymaga, żeby para
+(klucz, IV) nigdy się nie powtórzyła, dlatego IV jest losowany przy każdym zapisie, a nie stały.
+
+**Test:** `backend/src/auth/mfa.crypto.spec.ts`: V21 ×3; `backend/test/mfa.e2e-spec.ts`: VE12 (w bazie tylko
+szyfrogram sekretu oczekującego); `backend/src/config/app-config.spec.ts`: VX01 (zły klucz).
+
+### F30 - Kody zapasowe: klucz z HKDF, generowanie, normalizacja, HMAC
+
+**Plik i wiersze:** `backend/src/auth/mfa.crypto.ts:L37-L59`, `backend/src/auth/mfa.service.ts:L57-L60`
+
+```ts
+export function deriveRecoveryCodeKey(key: Buffer): Buffer {
+  return Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), RECOVERY_CODE_KEY_INFO, 32));
+}
+
+export function recoveryCodeHash(recoveryKey: Buffer, normalizedCode: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(createHmac('sha256', recoveryKey).update(normalizedCode).digest());
+}
+```
+
+**Co robi:** przy starcie serwis wyprowadza z `MFA_ENCRYPTION_KEY` osobny klucz HMAC (HKDF-SHA-256, etykieta
+`golabex-recovery-codes`). `generateRecoveryCodes` tworzy 10 kodów po 20 znaków z alfabetu base32 (100 bitów),
+zapis `xxxxx-xxxxx-xxxxx-xxxxx`. Przed HMAC kod jest normalizowany (małe litery, bez myślników i spacji); wejście
+spoza alfabetu albo o złej długości daje `null` i nie trafia do bazy.
+
+**Dlaczego ważne:** w bazie jest tylko HMAC, więc wyciek tabeli `mfa_recovery_codes` bez klucza z `.env` nie pozwala
+sprawdzać kandydatów offline (P55, A04, D6 p.4). Jeden sekret w `.env` nie służy bezpośrednio do szyfrowania i do
+HMAC (rozdział kluczy). Normalizacja sprawia, że kod przepisany z kartki wielkimi literami albo bez myślników działa.
+
+**Mechanizm biblioteki:** `hkdfSync` implementuje HKDF z RFC 5869 (ekstrakcja i rozwinięcie); różne `info` dają
+niezależne klucze z tego samego materiału. `byte & 31` mapuje losowy bajt na 32-znakowy alfabet bez obciążenia
+rozkładu, bo 256 jest wielokrotnością 32.
+
+**Test:** `backend/src/auth/mfa.crypto.spec.ts`: VE28 ×3 (format i unikalność, normalizacja, klucz pochodny ≠ klucz
+szyfrowania).
+
+### F15 - Weryfikacja TOTP z ochroną przed powtórzeniem
+
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L176-L195`, `:L92-L100` (`enable` zapisuje krok)
+
+```ts
+const step = BigInt(timeStep);
+const updated = await tx.$executeRaw`
+  UPDATE users SET mfa_last_step = ${step}
+  WHERE id = ${userId}::uuid AND (mfa_last_step IS NULL OR mfa_last_step < ${step})`;
+return updated === 1;
+```
+
+**Co robi:** `matchTotp` odszyfrowuje sekret i sprawdza kod przez `otplib` z tolerancją 30 s (krok wcześniej i
+później); zwraca numer kroku czasowego. `consumeTotp` zapisuje ten krok jednym warunkowym `UPDATE`: kod przechodzi
+tylko wtedy, gdy jego krok jest późniejszy niż ostatnio użyty. `enable` od razu zapisuje krok kodu, którym włączono MFA.
+
+**Dlaczego ważne:** podsłuchany albo podejrzany przez ramię kod nie zadziała drugi raz, nawet w tym samym oknie
+30 s, a dwa równoległe żądania z tym samym kodem nie przejdą oba (P40, P42, A07, D6 p.3, T35). Kod z `enable` nie
+loguje (A2 z /plan-eng-review E2).
+
+**Mechanizm biblioteki:** w `otplib` 13 `verify` jest asynchroniczne, przyjmuje `epochTolerance` w sekundach (zamiast
+`window` z v12) i zwraca `{ valid, timeStep }`. Opcja `afterTimeStep` nie jest używana: źródłem prawdy jest warunek
+w bazie, który działa także między procesami. `$executeRaw` z tagged template zwraca liczbę zmienionych wierszy,
+a wartości idą jako parametry.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: V20 (powtórzony kod i kod z `enable` → 401), VE29, VE03 (dwa równoległe
+`mfa/verify` i dwa równoległe `disable` z tym samym kodem → dokładnie jeden sukces).
+
+### F31 - Zużycie kodu zapasowego jednym warunkowym zapytaniem
+
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L157-L174`
+
+```ts
+const used = await tx.mfaRecoveryCode.updateMany({
+  where: { userId: user.id, codeHash: recoveryCodeHash(this.recoveryKey, normalized), usedAt: null },
+  data: { usedAt: new Date() },
+});
+return used.count === 1 ? 'recovery' : null;
+```
+
+**Co robi:** `consumeSecondFactor` rozpoznaje 6 cyfr jako TOTP (F15), a resztę normalizuje jako kod zapasowy
+i zużywa jednym `updateMany` z `userId`, hashem i `usedAt: null`. Wywołuje go `mfa/verify` (F33) i `disable`, zawsze
+wewnątrz transakcji, która tworzy sesję albo wyłącza MFA.
+
+**Dlaczego ważne:** kod działa raz i tylko na koncie, do którego należy (P55, P42, A07, D6 p.4, ENG-28); gdy
+transakcja się wycofa, kod nie jest zużyty, a gdy się uda, sesja i zużycie kodu są jednym faktem.
+
+**Mechanizm biblioteki:** Postgres blokuje zmieniany wiersz do końca transakcji; drugie równoległe `UPDATE` czeka
+i po commicie pierwszego nie znajduje już wiersza z `used_at IS NULL`, więc dostaje 0.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: VE28 ×3 (kod bez myślników, kod innego użytkownika i stare kody po
+ponownym `enable` → 401, drugie użycie → 401), VE03.
+
+### F32 - Wyzwanie MFA z osobnym `aud` i ciasteczkiem
+
+**Plik i wiersze:** `backend/src/auth/sessions.service.ts:L75-L87`, `backend/src/auth/auth.service.ts:L125-L131` (`login` przy MFA),
+`backend/src/auth/auth.cookies.ts:L28-L34`, `backend/src/auth/auth.controller.ts:L73-L90`
+
+```ts
+issueMfaChallenge(userId: string): Promise<string> {
+  return this.jwt.signAsync({ sub: userId }, { audience: MFA_CHALLENGE_AUDIENCE, expiresIn: MFA_CHALLENGE_TTL_SECONDS });
+}
+```
+
+**Co robi:** poprawne hasło konta z MFA nie tworzy sesji, tylko JWT wyzwania (`sub`, `aud = golabex-mfa`, 5 min)
+w ciasteczku `__Host-gx_mfa` (`HttpOnly`, `Secure`, `SameSite=Strict`) i odpowiedź `{ mfaRequired: true }`.
+`POST /auth/mfa/verify` czyta tylko to ciasteczko; po sukcesie ustawia ciasteczka sesji i usuwa wyzwanie.
+
+**Dlaczego ważne:** samo hasło nie daje dostępu (A07, D6 p.5); wyzwanie nie działa jako access token, a access token
+nie działa jako wyzwanie, bo każde z nich jest weryfikowane z innym `aud` (P02, P56). Krótki czas życia ogranicza
+okno ataku na drugi składnik.
+
+**Mechanizm biblioteki:** `@nestjs/jwt` 12 scala opcje wywołania z `signOptions`/`verifyOptions` modułu, więc
+wyzwanie dziedziczy `HS256` i `iss`, a nadpisuje tylko `aud` i `expiresIn`; `jsonwebtoken.verify` odrzuca token
+z innym `aud` niż oczekiwany.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: V20 ×5 (ciasteczko wyzwania bez sesji i z atrybutami, sesja `mfa = true`
+po kodzie i usunięte wyzwanie, brak wyzwania i zamiana tokenów → 401).
+
+### F33 - `verifyMfa`: konto z bazy, drugi składnik i sesja w jednej transakcji
+
+**Plik i wiersze:** `backend/src/auth/auth.service.ts:L142-L183`
+
+```ts
+const attempt = await this.lockout.attempt(user, context, { type: 'MFA_FAILED', reason: 'verify' }, async (tx) => {
+  const factor = await this.mfa.consumeSecondFactor(tx, user, code);
+  if (factor === null) {
+    return null;
+  }
+  await this.lockout.reset(tx, user.id);
+  const session = await this.sessions.create(user.id, context, tx, true);
+```
+
+**Co robi:** po weryfikacji wyzwania serwis czyta konto z bazy: brak, status inny niż `ACTIVE` albo wyłączone MFA →
+401 `UNAUTHENTICATED`. Dalej wszystko dzieje się w `LockoutService.attempt()` (F34), czyli w jednej transakcji
+z blokadą wiersza użytkownika: aktywna blokada → 401 bez sprawdzania kodu; zużycie kodu (F15, F31), zerowanie
+licznika i sesja z `mfa = true`; przy kodzie zapasowym `MFA_RECOVERY_CODE_USED` i liczba pozostałych kodów, po commicie
+e-mail. Porażka podnosi wspólny licznik w tej samej transakcji i kończy się `INVALID_CREDENTIALS`.
+
+**Dlaczego ważne:** konto zablokowane albo z resetem MFA w ciągu 5 minut wyzwania nie dostaje sesji (P56, A1);
+równoległa seria kodów z wielu IP nie zgadnie więcej niż 5 razy w cyklu blokady (P59, D33);
+licznik zeruje dopiero drugi składnik, więc znajomość hasła nie odnawia prób kodu (P53, D6 p.10); e-mail o użyciu
+kodu zapasowego pozwala właścicielowi zauważyć przejęcie (D6 p.12).
+
+**Mechanizm biblioteki:** interaktywne `$transaction` Prismy wycofuje wszystkie zapisy, gdy callback rzuci (np. błąd
+odszyfrowania sekretu), więc sesja nie powstaje bez zużytego kodu i odwrotnie.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: V20 (sesja po kodzie, wyzwanie po blokadzie konta albo resecie MFA), VE04
+(poprawny kod przy blokadzie → 401, kod nie zużyty), VE26 ×2, VE28 (e-mail z liczbą pozostałych kodów), VE03,
+VE30 (20 równoległych złych kodów → ocenione dokładnie 5; pusty kod → 400 bez liczenia).
+
+### F34 - Atomowa blokada konta wspólna dla hasła, kodu i step-upu (D33)
+
+**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L27-L91`, `backend/src/auth/mfa.service.ts:L197-L227`
+
+```ts
+const outcome = await this.prisma.$transaction(async (tx): Promise<AttemptOutcome<T>> => {
+  const rows = await tx.$queryRaw<{ locked_until: Date | null }[]>`
+    SELECT locked_until FROM users WHERE id = ${subject.id}::uuid FOR UPDATE`;
+  const lockedUntil = rows[0]?.locked_until ?? null;
+  if (lockedUntil !== null && lockedUntil > new Date()) {
+    return { status: 'locked' };
+  }
+  const value = await check(tx);
+  if (value !== null) {
+    return { status: 'passed', value };
+  }
+  return { status: 'failed', locked: await this.registerFailure(tx, subject, context, failure) };
+});
+```
+
+**Co robi:** `LockoutService.attempt()` (wyciągnięty z `auth.service.ts`, F25) w jednej transakcji blokuje wiersz
+użytkownika, sprawdza `locked_until`, wywołuje przekazaną weryfikację i przy porażce od razu liczy ją w oknie 15 minut
+(`UPDATE … RETURNING`); przy piątej ustawia `locked_until` i zapisuje `ACCOUNT_LOCKED`, e-mail idzie po commicie.
+Korzystają z niego logowanie, `mfa/verify`, step-up (`setup`, `enable`, `disable`) i kod TOTP przy `enable`/`disable`.
+Argon2id hasła liczy się przed transakcją, a do `attempt()` trafia gotowy wynik. W `mfa.service.ts` `settle()` przy
+nowej blokadzie ze step-upu unieważnia **wszystkie** sesje konta; blokada z `/auth/login` i `mfa/verify` sesji nie
+rusza. Reset hasła konta z MFA nie zdejmuje blokady (`auth.service.ts`, `resetPassword`).
+
+**Dlaczego ważne:** sprawdzenie blokady i zapis porażki są atomowe, więc równoległe próby z wielu IP nie przechodzą
+sprawdzenia „przed” zapisem pierwszej porażki (P59, CWE-367); przejęta sesja nie jest wyrocznią hasła ani kodu (P52,
+D6 p.9), a porażki hasła i kodu liczą się razem (D30 p.4). Gdyby logowanie wylogowywało przy blokadzie, każdy znający
+e-mail mógłby wylogować właściciela.
+
+**Mechanizm biblioteki:** `SELECT … FOR UPDATE` w Postgresie blokuje wiersz do końca transakcji; druga transakcja
+na tym samym koncie czeka i widzi zapis pierwszej. `$queryRaw` z tagged template parametryzuje wartości.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: VE25 ×4, VE04 (step-up przy blokadzie), VE26 ×2, VE30 (20 równoległych
+haseł step-up i 20 kodów → dokładnie 5 porażek; blokada z `mfa/verify` nie wylogowuje; reset hasła nie zdejmuje
+blokady konta z MFA); `backend/test/auth.e2e-spec.ts`: VE04 (blokada z logowania nie unieważnia sesji), VE30
+(20 równoległych haseł → dokładnie 5 porażek).
+
+### F35 - Włączenie MFA: warunkowe przeniesienie sekretu, krok, nowe kody, inne sesje
+
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L75-L122`
+
+```ts
+const moved = await tx.user.updateMany({
+  where: { id: user.id, mfaEnabled: false, mfaPendingSecretEnc: { equals: pending } },
+  data: {
+    mfaEnabled: true,
+    mfaSecretEnc: pending,
+    mfaPendingSecretEnc: null,
+    mfaLastStep: BigInt(timeStep),
+  },
+});
+```
+
+**Co robi:** po haśle (step-up) i poprawnym kodzie z sekretu oczekującego `enable` w jednej transakcji przenosi
+sekret oczekujący do aktywnego tylko wtedy, gdy MFA jest wyłączone i sekret oczekujący jest wciąż ten sam, zapisuje
+krok kodu, usuwa stare kody zapasowe i zapisuje 10 nowych (zwracane raz), unieważnia inne sesje i oznacza bieżącą
+sesję jako `mfa = true`, zapisuje `MFA_ENABLED`; po commicie e-mail `mfa-enabled`. Bez `setup` → 409
+`MFA_SETUP_REQUIRED`, przy włączonym → 409 `MFA_ALREADY_ENABLED`; gdy warunek nie trafił, bo równoległy `setup`
+podmienił sekret, ponowny odczyt daje właściwy kod (`MFA_SETUP_REQUIRED`, gdy MFA nadal wyłączone).
+
+**Dlaczego ważne:** nieudane `enable` nie zmienia aktywnego sekretu, a równoległy `setup` z innej karty nie zostanie
+włączony z nieaktualnym sekretem (D6 p.6, ENG-12); złodziej sesji, który zdążył się zalogować, traci sesję w chwili
+włączenia MFA (A2); kody z poprzedniego włączenia przestają działać.
+
+**Mechanizm biblioteki:** Prisma `updateMany` z warunkiem na kolumnę `Bytes` (`equals`) to porównanie w `WHERE`
+po stronie bazy; zwracana liczba wierszy mówi, czy warunek nadal był spełniony.
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: VE29 (enable bez setup, krok, inne sesje, e-mail, kod z `enable` drugi raz), VE12 ×3.
+
+### F36 - Admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin
+
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L124-L127`, `backend/src/auth/admin-accounts.service.ts:L60-L81`,
+`backend/src/cli/create-admin.ts:L67-L76`, `:L104-L106`
+
+```ts
+await this.prisma.$transaction(async (tx) => {
+  await tx.user.update({
+    where: { id: user.id },
+    data: { mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaLastStep: null },
+  });
+  await tx.mfaRecoveryCode.deleteMany({ where: { userId: user.id } });
+  await this.sessions.revokeAll(user.id, 'mfa_reset', tx);
+  await this.events.record({ type: 'MFA_DISABLED', severity: 'WARN', userId: user.id, details: CLI_ACTOR }, tx);
+});
+```
+
+**Co robi:** `disable` dla roli `ADMIN` kończy się 403 `FORBIDDEN` przed sprawdzeniem hasła. Jedyną drogą zdjęcia MFA
+z konta admina jest `node dist/cli/create-admin.js --email <e-mail> --reset-mfa` uruchomione w kontenerze (działa dla
+konta o dowolnej roli; gdy MFA jest wyłączone, odmawia bez zmian, zdarzenia i e-maila): jedna transakcja czyści sekrety, krok i kody, unieważnia wszystkie sesje i zapisuje `MFA_DISABLED` z `actor = cli`, po
+commicie e-mail do właściciela. Tworzenie admina czyta hasło wyłącznie ze stdin (w TTY ukryte i powtórzone,
+z potoku pierwsza linia), sprawdza politykę haseł i odmawia dla istniejącego e-maila bez zmiany jego roli.
+
+**Dlaczego ważne:** przejęta sesja admina plus jego hasło nie zdejmie obowiązkowego drugiego składnika (P58, A01,
+D6 p.6); odzyskanie po utracie telefonu zostawia ślad w dzienniku i e-mail, zamiast ręcznego SQL (D6 p.11); hasło nie
+trafia do historii powłoki ani `ps`; rola `ADMIN` nie jest nadawana przez API (D13).
+
+**Mechanizm biblioteki:** `NestFactory.createApplicationContext` składa te same moduły co API (Prisma, zdarzenia,
+mail) bez serwera HTTP; `node:util` `parseArgs` w trybie `strict` odrzuca nieznane flagi (kod wyjścia 2).
+
+**Test:** `backend/test/mfa.e2e-spec.ts`: VE29 (admin → 403 `FORBIDDEN`); `backend/test/admin-cli.e2e-spec.ts`:
+VE27; binarka ręcznie 2026-12-24 (`12-weryfikacja.md` VE27).
+
+### F37 - Frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED`
+
+**Plik i wiersze:** `frontend/lib/auth-routing.ts:L6-L15`, `frontend/components/admin-mfa-gate.tsx:L8-L20`,
+`frontend/lib/api-client.ts:L28`, `:L50-L58`
+
+```ts
+if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
+  const failure = await failureOf(response);
+  if (failure.code !== 'UNAUTHENTICATED' || !(await refreshOnce())) {
+    throw failure;
+  }
+  response = await send(path, method, body);
+}
+```
+
+**Co robi:** po haśle z `mfaRequired` klient przechodzi na `/login/mfa?next=…`; `AdminMfaGate` w głównym layoucie
+przekierowuje admina bez MFA na `/account/security?setup=required` z każdej innej strony. Klient API odświeża sesję
+i powtarza żądanie tylko po kodzie `UNAUTHENTICATED`; `/auth/login`, `/auth/mfa/verify` i `/auth/refresh` nie są
+ponawiane.
+
+**Dlaczego ważne:** jedna próba hasła albo kodu użytkownika to jedna porażka w liczniku blokady, a nie dwie (P57,
+D30). Przekierowanie admina to tylko UX: serwer egzekwuje MFA admina regułą w `RolesGuard` od E3 (A01 #17, CLAUDE.md
+§1 p.2: frontend niczego nie egzekwuje).
+
+**Mechanizm biblioteki:** `router.replace` z Next.js App Router zmienia trasę bez nowego wpisu w historii, więc
+przycisk „wstecz” nie wraca na stronę, z której admin został przekierowany.
+
+**Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2; `/qa`
+2026-12-24 (C1, C2, C9).

@@ -224,6 +224,7 @@ erDiagram
 | `payment_checkout_sessions.stripe_session_id UNIQUE` (NULL dozwolony), `UNIQUE (payment_id, attempt)` | jedna próba = jedna sesja Stripe, klucz idempotencji z id próby (D12, ENG-8) |
 | `stripe_events.id PRIMARY KEY` | idempotencja webhooka (D12) |
 | częściowy `UNIQUE (user_id) WHERE status = 'PENDING'` na `breeder_applications` | jeden otwarty wniosek |
+| długości pól wniosku (DTO, bez zmiany schematu, E3): `farm_name` 3-100, `registry_number` 3-40, `region` 2-60, `motivation` 20-1000 | ograniczenie wejścia bez migracji zamrożonego schematu |
 | częściowy `UNIQUE (auction_id, reporter_id) WHERE status = 'OPEN'` na `reports` | jedno otwarte zgłoszenie |
 | `refresh_tokens.token_hash UNIQUE`, `email_tokens.token_hash UNIQUE` | wyszukiwanie po hashu, brak kolizji |
 | `auction_photos UNIQUE (auction_id, position)` | jednoznaczna kolejność zdjęć |

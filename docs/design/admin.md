@@ -1,21 +1,37 @@
 # Design: panel administratora i moderacja
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E3/E7). Decyzje: D6, D13, D14, D15, D27, D29, D32.
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 i /plan-eng-review E3 2026-12-24 (część E3 gotowa do implementacji,
+zadania w §7; E7 bez zmian). Decyzje: D6, D13, D14, D15, D27, D29, D32, D34.
 Zagrożenia: T19, T32, T33; MUC10.
 
 ## 1. Zasady
 
-- Wszystkie trasy `/api/v1/admin/*`: `@Roles('ADMIN')` + `MfaGuard` na kontrolerze; `MfaGuard` czyta `sessions.mfa`
-  z bazy (ENG-29).
+- Wszystkie trasy `/api/v1/admin/*`: `@Roles('ADMIN')` na kontrolerze. `RolesGuard` (D34): każda trasa chroniona
+  ma jawne `@Roles`; użytkownik z rolą `ADMIN` i sesją `mfa = false` dostaje 403 `MFA_REQUIRED` na każdej trasie
+  poza czterema z `@AllowWithoutMfa()` (`GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup`,
+  `POST /account/mfa/enable`). Najpierw sprawdzana rola (403 `FORBIDDEN`), potem MFA. Bez osobnego `MfaGuard`.
+- Moduły (D34 p.5): blokowanie użytkowników w `auth` (`admin-users.controller.ts` + `AdminAccountsService`),
+  wnioski hodowcy w `breeder-applications` (kontroler użytkownika i kontroler admina), aukcje i zgłoszenia admina
+  w `auctions` i `reports` (E4, E7). Katalogu `admin/` nie ma.
 - Każda akcja zmieniająca stan zapisuje zdarzenie `ADMIN_ACTION` z typem akcji, celem i uzasadnieniem.
 - Admin nie blokuje siebie ani innego admina (403 `FORBIDDEN`), nie nadaje roli `ADMIN` (D13).
 - Uzasadnienie (`reason`, 5-500 znaków) obowiązkowe przy blokadzie użytkownika, aukcji i odrzuceniu wniosku.
+- `:id` spoza formatu UUID → 400 `VALIDATION_FAILED`; nieistniejący → 404 `NOT_FOUND`.
+- Blokada i odblokowanie są idempotentne: zmiana stanu warunkowym `UPDATE … WHERE id = $1 AND role <> 'ADMIN' AND
+  status <> 'BLOCKED'` (odpowiednio `= 'BLOCKED'`); 0 wierszy przy istniejącym celu w docelowym stanie → 200 bez
+  zdarzenia i e-maila. Cel z rolą `ADMIN` (także sam admin) → 403 `FORBIDDEN`.
+- Odblokowanie przywraca `ACTIVE` tylko kontu z `email_verified_at`; konto zablokowane przed potwierdzeniem e-maila
+  wraca do `PENDING_VERIFICATION` (inaczej odblokowanie omijałoby weryfikację adresu, P61).
+- Decyzja o wniosku w jednej transakcji: `UPDATE breeder_applications … WHERE id = $1 AND status = 'PENDING'`
+  (0 wierszy → 409 `APPLICATION_NOT_PENDING`; dwie równoległe decyzje → dokładnie jedna wygrywa), przy zatwierdzeniu
+  `UPDATE users SET role = 'BREEDER' WHERE id = $2 AND role = 'BUYER'`. Status konta wnioskodawcy nie blokuje
+  decyzji (zablokowany pozostaje zablokowany). E-mail `breeder-application-decided` po commicie.
 
 ## 2. Funkcje
 
 | Ekran | Operacje | Efekty uboczne |
 |---|---|---|
-| Users | lista z wyszukiwaniem (e-mail, nazwa), filtry roli/statusu; `POST /users/:id/block`, `/unblock` (DX-12) | blokada: wszystkie sesje unieważnione, aktywne aukcje użytkownika `BLOCKED`, jego płatności `PENDING` → `sessions.expire` → `EXPIRED`; aukcje, w których prowadzi, kończą się normalnie i po terminie przechodzą w `UNPAID` (ENG-31); e-mail |
+| Users | lista z wyszukiwaniem (e-mail, nazwa), filtry roli/statusu; `POST /users/:id/block`, `/unblock` (DX-12) | blokada: wszystkie sesje unieważnione, zdarzenie `ADMIN_ACTION`, e-mail `account-blocked` bez treści uzasadnienia (E3); aktywne aukcje użytkownika `BLOCKED` (dochodzi w E4 do tej samej transakcji), jego płatności `PENDING` → `sessions.expire` → `EXPIRED` (E6); aukcje, w których prowadzi, kończą się normalnie i po terminie przechodzą w `UNPAID` (ENG-31) |
 | Breeder applications | lista `PENDING`; zatwierdzenie / odrzucenie | zatwierdzenie: rola `BREEDER` (działa od następnego żądania), e-mail |
 | Auctions | lista wszystkich statusów (także `DRAFT`); historia zmian pole po polu; blokada / odblokowanie | blokada: status `BLOCKED`, broadcast `auction.blocked`, płatność `PENDING` → `sessions.expire` → `EXPIRED` (sesja `complete` zostawia `PENDING`, D12 p.8); odblokowanie tylko przed `ends_at` (inaczej 409 `UNBLOCK_AFTER_END`), po `ends_at` `BLOCKED` jest stanem końcowym |
 | Reports | lista `OPEN`; oddalenie / blokada aukcji z notatką | zgłoszenie `DISMISSED` / `ACTION_TAKEN` |
@@ -30,9 +46,9 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
 `pnpm cli:create-admin`, `pnpm cli:seed-dev`.
 
 ### 3.1. `create-admin --email <e-mail>` (DX-7)
-- Przy TTY pyta o hasło dwukrotnie bez echa; z `--password-stdin` czyta jeden wiersz ze stdin; bez TTY i bez flagi
-  kończy się natychmiast exit 2 i stderr „create-admin: stdin is not a TTY; pipe the password and pass
-  --password-stdin”. Opcji `--password` w argumentach nie ma (historia powłoki, `ps`).
+- Przy TTY pyta o hasło dwukrotnie bez echa; bez TTY czyta pierwszą linię stdin (potok). Flagi `--password-stdin`
+  nie ma (poprawka E2, D13 p.5); nieznana flaga albo brak `--email` → exit 2 z linią „Usage: …”. Opcji `--password`
+  w argumentach nie ma (historia powłoki, `ps`).
 - Polityka haseł D5; naruszenie nazywa regułę (długość 12-128, lista popularnych haseł, zawiera e-mail).
 - Istniejący e-mail → exit 1 „email already registered”, konto i rola bez zmian (D13).
 - Konto `ACTIVE`, rola `ADMIN`, bez MFA (pierwsze logowanie wymusza konfigurację), zdarzenie `ADMIN_CREATED` (`HIGH`).
@@ -57,9 +73,9 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
 
 ## 4. Odzyskiwanie konta administratora (ENG-30)
 
-Utracony TOTP albo przejęte konto admina: polecenia SQL superusera na serwerze, opisane w
-`11-scenariusz-wdrozenia.md` (unieważnienie sesji, `status = 'BLOCKED'`, wyczyszczenie MFA), bez dodatkowego CLI.
-Wpis w `13` (brak samoobsługowego odzyskiwania).
+Utracony TOTP: `create-admin --reset-mfa --email <e-mail>` na serwerze (`design/auth.md` §4.10, D6 p.11; zastępuje
+ręczny SQL z ENG-30): czyści MFA, unieważnia sesje, zostawia zdarzenie i e-mail. Przejęte konto admina: dodatkowo
+`status = 'BLOCKED'` poleceniem SQL z `11-scenariusz-wdrozenia.md`. Wpis w `13` (brak samoobsługowego odzyskiwania).
 
 ## 5. Alerty
 
@@ -70,7 +86,196 @@ poza id użytkownika), maks. 1 na typ na 10 min (licznik w pamięci; przy wielu 
 ## 6. Testy
 
 Każda trasa admina bez roli → 403, admin bez MFA → 403 `MFA_REQUIRED`, po `mfa/enable` trasa działa w tej samej
-sesji; blokada siebie/innego admina → 403; CLI: hasło przez stdin z flagą tworzy admina; bez TTY i flagi exit 2
-w < 2 s; istniejący e-mail → exit 1, rola bez zmian; seed przy `production` i bez `NODE_ENV` → błąd; bez admina →
+sesji; blokada siebie/innego admina → 403; CLI: hasło z potoku tworzy admina; nieznana flaga albo brak `--email`
+→ exit 2; istniejący e-mail → exit 1, rola bez zmian; seed przy `production` i bez `NODE_ENV` → błąd; bez admina →
 błąd; brak/słabe `SEED_DEMO_PASSWORD` → błąd; drugie uruchomienie nie zmienia liczby wierszy; błąd w środku części
 nie zostawia jej wierszy; `--ending-in` poza zakresem → exit 2.
+Macierz testów E3 w §9.
+
+## 7. Zakres E3 i zadania (po /plan-eng-review 2026-12-24)
+
+Zakres z `14` bez cięć: `RolesGuard`, profil, zmiana hasła, wniosek hodowcy, admin: użytkownicy i wnioski,
+`seed-dev` część kont, ekrany. Układ plików wg D34 p.5. Kolejność: T1 → T2 → (T3, T4, T5) → (T6, T7, T8) → T9 →
+T10 → T11 → T12.
+
+- [ ] **T1 (P1)** `RolesGuard`: `backend/src/common/auth/roles.decorator.ts` (`@Roles`, `ALL_ROLES`,
+  `@AllowWithoutMfa`), `roles.guard.ts` jako czwarty `APP_GUARD` po `JwtAuthGuard`; pomija `@Public()`; brak
+  `@Roles` → 403 `FORBIDDEN`; zła rola → 403 `FORBIDDEN`; admin bez sesji MFA poza wyjątkami → 403 `MFA_REQUIRED`;
+  każde 403 → `ACCESS_DENIED` (`WARN`, `user_id`, `details: { route, reason }`). `@Roles(...ALL_ROLES)` na
+  `/auth/me`, `/auth/logout`, `/account/mfa/*`; `@AllowWithoutMfa()` na czterech trasach z D34 p.2. Test VX16
+  (metadane: sekcja `06` z „(wszystkie: **A**)” daje rolę domyślną) i VE31. Weryfikacja: istniejące e2e E1/E2 zielone.
+- [ ] **T2 (P2)** `backend/src/auth/step-up.service.ts`: przeniesienie `stepUp` i `settle` z `mfa.service.ts`
+  (L197-L227) bez zmiany zachowania; `MfaService` korzysta z nowego serwisu. Weryfikacja: `mfa.e2e-spec.ts` bez zmian.
+- [ ] **T3 (P2)** `backend/src/common/http/pagination.ts`: DTO `page` (≥ 1, domyślnie 1), stały `pageSize` 20 i
+  kształt `{ items, page, pageSize, total }` dla list admina (dwa wywołania w E3, kolejne w E4/E7).
+- [ ] **T4 (P1)** `PATCH /account/profile` (`auth/account.controller.ts`, `account.service.ts`): `displayName` tym
+  samym wzorcem co rejestracja (`DISPLAY_NAME_PATTERN` przeniesiony do `auth.constants.ts`), odpowiedź = obiekt `/me`;
+  inne pola w ciele → 400 (V04).
+- [ ] **T5 (P1)** `POST /account/password`: `StepUpService` (złe `currentPassword` liczone do blokady, blokada z tej
+  ścieżki unieważnia wszystkie sesje, D6 p.9), polityka D5 dla `newPassword`, nowy hash, unieważnienie pozostałych
+  sesji (bieżąca zostaje z tym samym `mfa`), zdarzenie `PASSWORD_CHANGED`, e-mail `password-changed` w wariancie
+  „other sessions”. Limit 5/min/IP. Test VE34.
+- [ ] **T6 (P1)** `breeder-applications`: `POST /account/breeder-application` (`@Roles('BUYER')`; długości w DTO, opisane w `05` §4:
+  `farmName` 3-100, `registryNumber` 3-40, `region` 2-60, `motivation` 20-1000, zwykły tekst; limit 5/min/IP), naruszenie częściowego
+  `UNIQUE` (P2002) → 409 `APPLICATION_OPEN`; `GET /account/breeder-application` (`ALL_ROLES`) zwraca ostatni wniosek
+  użytkownika albo `null` (tożsamość tylko z sesji, brak `:id`, więc brak IDOR z konstrukcji).
+- [ ] **T7 (P1)** admin wniosków (`breeder-applications/admin-breeder-applications.controller.ts`): lista
+  `?status&page`, `approve`, `reject` z `reason`; reguły §1 (warunkowe `UPDATE`, 409 `APPLICATION_NOT_PENDING`),
+  zdarzenie `ADMIN_ACTION`, e-mail `breeder-application-decided` po commicie. Test VE33.
+- [ ] **T8 (P1)** admin użytkowników (`auth/admin-users.controller.ts`, `AdminAccountsService.block/unblock/list`):
+  lista `?q&role&status&page` (szukanie po e-mailu i nazwie, `contains` + `mode: insensitive`, jawne mapowanie bez
+  hasha i sekretów MFA, V05), `block` z `reason` (status, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail
+  `account-blocked`), `unblock` (reguła `email_verified_at` z §1). Test VE32.
+- [ ] **T9 (P2)** rejestry: `APPLICATION_NOT_PENDING` (409) w `error-codes.ts`, `06` §1.1 i `frontend/lib/error-messages.ts`
+  (VX09); typy zdarzeń `ADMIN_ACTION`, `PASSWORD_CHANGED`, `BREEDER_APPLICATION_SUBMITTED`; szablony `account-blocked`,
+  `breeder-application-decided`, wariant `password-changed` (`notifications.md`).
+- [ ] **T10 (P2)** `backend/src/cli/seed-dev.ts`, część E3 (§3.2) z testem VX03.
+- [ ] **T11 (P2)** frontend: `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application`
+  (stany z `ui.md` §9), `/admin` → `/admin/users` (do E7), `/admin/users`, `/admin/applications`; po zmianie roli
+  odświeżenie `/me`. Przed kodem `/plan-design-review`, po kodzie `/design-review` i `/qa`.
+- [ ] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
+  `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`.
+
+## 8. Tryby awarii (E3)
+
+| Ścieżka | Realna awaria | Obsługa | Test | Widoczność |
+|---|---|---|---|---|
+| `RolesGuard` | nowa trasa bez `@Roles` | 403 + `ACCESS_DENIED`; VX16 nie przepuści jej do merge | VX16 | jawny błąd |
+| reguła MFA | admin zakleszczony bez dostępu do `mfa/setup` | cztery wyjątki z D34 p.2 | VE31 | - |
+| reguła MFA | zapomniany wyjątek otwiera trasę adminowi bez MFA | lista wyjątków porównywana w VX16 | VX16 | - |
+| blokada użytkownika | e-mail nie wychodzi (Mailpit/Resend) | `runAfterCommit`, blokada i tak zatwierdzona, `EMAIL_FAILED` | VE32 (mock) | dziennik |
+| blokada użytkownika | dwa kliknięcia „Block” | warunkowy `UPDATE`, drugi 200 bez zdarzenia | VE32 | - |
+| odblokowanie | konto niepotwierdzone staje się `ACTIVE` | reguła `email_verified_at` | VE32 | - |
+| decyzja o wniosku | dwóch adminów naraz | warunkowy `UPDATE`, drugi 409 `APPLICATION_NOT_PENDING` | VE33 | komunikat w UI |
+| wniosek | dwa równoległe `POST` | częściowy `UNIQUE`, drugi 409 `APPLICATION_OPEN` | e2e T6 | komunikat w UI |
+| zmiana hasła | przejęta sesja zgaduje `currentPassword` | licznik blokady, blokada unieważnia sesje | VE34 | e-mail `account-locked` |
+| zmiana hasła | błąd po zmianie hasha, przed unieważnieniem sesji | jedna transakcja, rollback | VE34 | 500 z `requestId` |
+
+Brak trybu awarii bez testu, bez obsługi i niewidocznego jednocześnie.
+
+## 9. Macierz testów E3
+
+| Test | Plik | Asercja |
+|---|---|---|
+| VX16 | `backend/test/route-inventory.e2e-spec.ts` | każda trasa spoza `@Public()` ma `@Roles`; role = kolumna „Upr.” w `06`; `@AllowWithoutMfa` = 4 trasy z D34 |
+| VE31 | `backend/test/roles.e2e-spec.ts` | kupujący na `/admin/users` → 403 `FORBIDDEN` (nie `MFA_REQUIRED`); admin bez MFA: `/admin/users` i `PATCH /account/profile` → 403 `MFA_REQUIRED`, `/auth/me`, `mfa/setup`, `mfa/enable`, `logout` → 2xx; po `enable` w tej samej sesji `/admin/users` → 200; każde 403 zapisuje `ACCESS_DENIED` |
+| V02 (E3) | `roles.e2e-spec.ts` | ✘ z `04`: `BREEDER` i `ADMIN` na `POST /account/breeder-application` → 403; `BUYER`/`BREEDER` na `/admin/*` → 403 |
+| V20 (E3) | `roles.e2e-spec.ts` | admin bez MFA → 403 `MFA_REQUIRED` na pierwszej trasie admina |
+| VE32 | `backend/test/admin-users.e2e-spec.ts` | blokada: sesje celu unieważnione, następne żądanie celu 401, `ADMIN_ACTION`, e-mail; drugie „block” 200 bez zdarzenia; cel admin/sam → 403; zły UUID → 400, nieznany → 404; odblokowanie niepotwierdzonego → `PENDING_VERIFICATION`; `reason` 4 i 501 znaków → 400 |
+| VE33 | `backend/test/breeder-applications.e2e-spec.ts` | równoległe `approve` + `reject` → dokładnie jedna 200, druga 409; po zatwierdzeniu następne żądanie ma rolę `BREEDER` bez ponownego logowania; drugi `POST` wniosku → 409; po odrzuceniu nowy wniosek → 201 |
+| VE34 | `backend/test/account.e2e-spec.ts` | złe `currentPassword` → 401 liczone do blokady; piąte → blokada i unieważnione wszystkie sesje; poprawna zmiana: inne sesje 401, bieżąca działa, stare hasło nie loguje, e-mail wysłany; słabe `newPassword` → 400 z regułą |
+| V04 (E3) | `account.e2e-spec.ts`, `breeder-applications.e2e-spec.ts` | `role`, `status`, `userId` w ciele profilu i wniosku → 400 |
+| V05 (E3) | `admin-users.e2e-spec.ts` | klucze elementu listy dokładnie `{ id, email, displayName, role, status, mfaEnabled, createdAt }`; `q=%` nie zwraca wszystkich |
+| VX03 | `backend/test/seed-dev.e2e-spec.ts` | odmowa przy `production`, bez admina, słabe hasło; idempotencja części E3 |
+
+## 10. Przegląd /plan-eng-review E3 (2026-12-24)
+
+Cel: ten dokument, `04-rbac.md` i wiersz E3 z `14-plan-implementacji.md`, porównane z kodem E1/E2 na `feat/e2-mfa`
+(`e75d163`). Użytkownik był nieobecny i polecił rozstrzygać samodzielnie, wybierając rekomendowane opcje; każda
+decyzja poniżej ma odpowiedź „auto (preferencja użytkownika z 2026-12-24)”.
+
+### Ustalenia
+
+Architektura:
+- [P1] (9/10) §1 (wcześniej L8-9) i `backend/src/auth/mfa.controller.ts:10` (`@Controller('account/mfa')` bez `@Roles`):
+  reguła MFA „trasa z `ADMIN`” odcinała admina bez MFA od `mfa/setup` (zakleszczenie) → R1, D34 p.2.
+- [P1] (9/10) `backend/src/auth/auth.controller.ts:109`, `:137` (`logout`, `me` bez `@Public` i bez `@Roles`) wobec
+  D14 „brak `@Roles` = 403”: włączenie `RolesGuard` odcina wszystkich od konta → R2, D34 p.1, VX16.
+- [P2] (9/10) D14 nadal wymieniało `MfaGuard`, odrzucony w D6 p.8 → poprawione w `decisions.md`.
+- [P1] (8/10) `06` §6 `unblock` → zawsze `ACTIVE`; `schema.prisma:128-129` (`status`, `emailVerifiedAt`) pozwala
+  odróżnić konto niepotwierdzone → R3, P61.
+- [P2] (8/10) §2 skutki blokady zależne od aukcji i płatności, których w E3 nie ma → R4 (rozłożenie na E3/E4/E6).
+- [P2] (8/10) decyzje o wniosku bez reguły współbieżności i kodu błędu → R7, `APPLICATION_NOT_PENDING`.
+- [P2] (8/10) blokada/odblokowanie bez reguł idempotencji, 404 i 400 → R8.
+
+Jakość kodu:
+- [P2] (8/10) `backend/src/auth/mfa.service.ts:197-227` (`stepUp`, `settle` prywatne) potrzebne też zmianie hasła →
+  R9, `step-up.service.ts` (dwa wywołujące, ten sam kontrakt: hasło, `LockoutService.attempt`, unieważnienie sesji
+  przy blokadzie).
+- [P2] (7/10) dwie listy admina z tym samym kształtem stronicowania (`06` §6) → R10, `common/http/pagination.ts`.
+- [P2] (8/10) §2 „e-mail” przy blokadzie bez szablonu w `notifications.md` → R5, `account-blocked`.
+- [P2] (7/10) `backend/src/mail/mail.templates.ts:37-40` „every session was signed out” nie pasuje do zmiany hasła,
+  która zostawia bieżącą sesję → R6, wariant szablonu.
+- [P2] (9/10) §6 opisywał test CLI z flagą `--password-stdin`, której nie ma (D13 p.5) → poprawione.
+- [P3] (8/10) `ui.md` §5: `/admin` → `/admin/reports`, które powstaje w E7 → do E7 `/admin/users`.
+
+Testy: 8 luk (VX16, VE31-VE34, V02/V04/V05 w części E3, VX03), macierz w §9, artefakt testów dla `/qa`:
+`~/.gstack/projects/GolabEx/lukas-feat-e2-mfa-eng-review-test-plan-20261224-142711.md`.
+
+Wydajność: brak ustaleń. Lista użytkowników sortuje po `created_at` bez indeksu i szuka `ILIKE` bez trigramów;
+skala projektu to dziesiątki do setek kont (skala produkcyjna nieznana), więc pełny skan jest akceptowalny.
+Wnioski mają indeks `(status, created_at)` (`schema.prisma:233`).
+
+Zewnętrzny głos: Codex niezainstalowany; natywny recenzent (agent Plan) nie oddał pełnego raportu w 5 minut i został
+zatrzymany. Brak zewnętrznego pokrycia (nie liczy się jako czysty przegląd).
+
+### Przepływ `RolesGuard` (D34)
+
+```
+żądanie → IpThrottlerGuard → OriginGuard → JwtAuthGuard ─┬─ @Public() ─────────────────────────────→ kontroler
+                                                          └─ sesja OK → RolesGuard
+                                                                          │ brak @Roles ────────→ 403 FORBIDDEN + ACCESS_DENIED
+                                                                          │ rola ∉ @Roles ──────→ 403 FORBIDDEN + ACCESS_DENIED
+                                                                          │ ADMIN ∧ ¬mfa ∧ ¬@AllowWithoutMfa
+                                                                          │                ────→ 403 MFA_REQUIRED + ACCESS_DENIED
+                                                                          └─ w pozostałych przypadkach → kontroler
+```
+
+### Co już istnieje (ponowne użycie)
+
+`LockoutService.attempt()` (D33) i `SessionsService.revokeAll(userId, reason, tx)` (`sessions.service.ts:96`) dla
+zmiany hasła i blokady; `AdminAccountsService` (`--reset-mfa`) rozszerzany o blokowanie; `runAfterCommit` dla
+e-maili; `SecurityEventsService.record`; częściowy `UNIQUE` na wnioskach (`schema.prisma:232`) zamiast sprawdzania
+w kodzie; `route-inventory.e2e-spec.ts` (parser `06`) rozszerzany o VX16; `DISPLAY_NAME_PATTERN` z rejestracji.
+
+### Poza zakresem E3
+
+- Blokowanie aukcji użytkownika przy blokadzie konta: E4 (tabela aukcji bez kodu w E3).
+- Wygaszanie płatności przy blokadzie konta: E6 (Stripe `sessions.expire`).
+- Trasy admina aukcji, zgłoszeń i dziennika: E4, E7.
+- `UserThrottlerGuard`: E4/E5 (pierwsze trasy ofert, uploadu i zgłoszeń).
+- Lista sesji i zdalne wylogowanie (ENG-41): dalej `PROPOSED` w `13`.
+
+### Równoległość
+
+Implementacja sekwencyjna: T1 (guard) zmienia wszystkie kontrolery i jest warunkiem testów pozostałych zadań, T2-T8
+dotykają głównie modułu `auth`. Po T1 można równolegle prowadzić T6-T7 (`breeder-applications/`) i T4-T5, T8
+(`auth/`); T11 (frontend) po T9. Pasy: A: T1 → T2 → T4 → T5 → T8 (auth/); B: T3 → T6 → T7 (common/http,
+breeder-applications/), start po T1; potem T9 → T10 → T11 → T12.
+
+## Decision ledger
+
+Scope record: feature answers: brak cięć (auto); structure: B „Smaller arrangement” (auto, D34 p.5: bez `users/`
+i `admin/`, logika w modułach domeny); accepted scope: wiersz E3 z `14` w układzie D34; pending remedies: none.
+
+| ID | Wybór | Decyzja | Odpowiedź | Zakres |
+|---|---|---|---|---|
+| R1 | zasięg reguły MFA admina | po roli użytkownika na każdej trasie z `@Roles`, cztery wyjątki `@AllowWithoutMfa` | auto (rekomendowane A) | D34 p.2, T1, VE31 |
+| R2 | trasy E1/E2 bez `@Roles` | jawne `ALL_ROLES` + test metadanych | auto (A) | D34 p.1, p.4, T1, VX16 |
+| R3 | odblokowanie konta niepotwierdzonego | `PENDING_VERIFICATION` | auto (A) | §1, T8, VE32, P61 |
+| R4 | skutki blokady bez aukcji i płatności | E3: status, sesje, zdarzenie, e-mail; E4 aukcje; E6 płatności | auto (A) | §2, `14` E4/E6 |
+| R5 | e-mail o blokadzie | szablon `account-blocked` bez uzasadnienia | auto (A) | T9 |
+| R6 | tekst `password-changed` | wariant „other sessions” | auto (A) | T5, T9 |
+| R7 | współbieżne decyzje o wniosku | warunkowy `UPDATE`, 409 `APPLICATION_NOT_PENDING` | auto (A) | §1, T7, VE33 |
+| R8 | idempotencja i błędy blokady | 200 bez skutków przy powtórce, 403 dla admina, 404, 400 | auto (A) | §1, T8, VE32 |
+| R9 | potwierdzenie hasłem w dwóch miejscach | `StepUpService` | auto (A) | D34 p.5, T2 |
+| R10 | stronicowanie list admina | wspólny `pagination.ts` | auto (A) | T3 |
+
+State wszystkich: approved. Approval readiness: PASS (R1-R10, scope record; odpowiedzi: preferencja użytkownika
+z 2026-12-24 „bierz rekomendowane”).
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
+| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 2 | unavailable | Codex niezainstalowany; natywny recenzent bez raportu w 5 min |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | issues_open (E3 PLAN) | 21 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | - |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
+
+- **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, fallback natywny przerwany po 5 min), brak ustaleń.
+- **VERDICT:** ENG REVIEW ukończony z 21 ustaleniami, wszystkie zamienione na decyzje (R1-R10, D34) i zadania T1-T12; przed T11 wymagany `/plan-design-review`.
+
+NO UNRESOLVED DECISIONS
+

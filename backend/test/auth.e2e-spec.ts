@@ -231,6 +231,30 @@ describe('Authentication', () => {
       expect(await eventsOf(app, { userId: user.id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
     });
 
+    it('VE30 evaluates at most five passwords when twenty wrong ones arrive in parallel', async () => {
+      const user = await createUser(app);
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, (_, attempt) =>
+          client().post('/auth/login', { email: user.email, password: `wrong passphrase ${attempt}` }),
+        ),
+      );
+      expect(responses.every((response) => response.status === 401)).toBe(true);
+      expect(await eventsOf(app, { userId: user.id, type: 'LOGIN_FAILED' })).toHaveLength(5);
+      expect(await eventsOf(app, { userId: user.id, type: 'LOGIN_LOCKED' })).toHaveLength(15);
+      expect(await eventsOf(app, { userId: user.id, type: 'ACCOUNT_LOCKED' })).toHaveLength(1);
+    });
+
+    it('VE04 keeps the owner signed in when strangers lock the account through login', async () => {
+      const user = await createUser(app);
+      const session = await login(app, user.email);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await client().post('/auth/login', { email: user.email, password: `wrong passphrase ${attempt}` });
+      }
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lockedUntil).not.toBeNull();
+      expect(await prisma.session.count({ where: { userId: user.id, revokedAt: { not: null } } })).toBe(0);
+      expect((await client().get('/auth/me', accessCookie(session))).status).toBe(200);
+    });
+
     it('VE04 does not count failures older than the 15-minute window', async () => {
       const user = await createUser(app);
       for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -287,7 +311,7 @@ describe('Authentication', () => {
       const user = await createUser(app);
       const session = await login(app, user.email);
       const jwt = app.get(JwtService);
-      return { jwt, claims: jwt.decode<{ sub: string; sid: string; mfa: boolean }>(session.access) };
+      return { jwt, claims: jwt.decode<{ sub: string; sid: string }>(session.access) };
     }
 
     function unsigned(claims: object): string {
@@ -297,7 +321,7 @@ describe('Authentication', () => {
 
     it('V07 rejects tokens with a foreign secret, no algorithm, a wrong audience or an expired lifetime', async () => {
       const { jwt, claims } = await sessionClaims();
-      const payload = { sub: claims.sub, sid: claims.sid, mfa: false };
+      const payload = { sub: claims.sub, sid: claims.sid };
       const forged = [
         jwt.sign(payload, { secret: 'f'.repeat(64) }),
         unsigned(payload),
@@ -314,7 +338,7 @@ describe('Authentication', () => {
 
     it('V07 records ACCESS_DENIED for a bad signature but not for an expired token', async () => {
       const { jwt, claims } = await sessionClaims();
-      const payload = { sub: claims.sub, sid: claims.sid, mfa: false };
+      const payload = { sub: claims.sub, sid: claims.sid };
       const forger = client();
       const late = client();
       await forger.get('/auth/me', { '__Host-gx_access': jwt.sign(payload, { secret: 'f'.repeat(64) }) });
@@ -326,7 +350,7 @@ describe('Authentication', () => {
     it('V07 rejects a correctly signed token whose session belongs to someone else', async () => {
       const { jwt, claims } = await sessionClaims();
       const other = await createUser(app);
-      const token = jwt.sign({ sub: other.id, sid: claims.sid, mfa: false });
+      const token = jwt.sign({ sub: other.id, sid: claims.sid });
       expect((await client().get('/auth/me', { '__Host-gx_access': token })).status).toBe(401);
     });
   });

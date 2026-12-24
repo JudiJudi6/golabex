@@ -5,12 +5,12 @@ import type { RequestContext } from '../common/http/request-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
-import { SESSION_TTL_MS } from './auth.constants.js';
+import { MFA_CHALLENGE_AUDIENCE, MFA_CHALLENGE_TTL_SECONDS, SESSION_TTL_MS } from './auth.constants.js';
 import { generateToken, hashToken } from './tokens.js';
 
 export type IssuedSession = { accessToken: string; refreshToken: string; expiresAt: Date };
 
-export type AccessClaims = { sub: string; sid: string; mfa: boolean };
+export type AccessClaims = { sub: string; sid: string };
 
 type RefreshRecord = { id: string; createdAt: Date; session: { id: string; userId: string } };
 
@@ -22,15 +22,15 @@ export class SessionsService {
     private readonly events: SecurityEventsService,
   ) {}
 
-  async create(userId: string, context: RequestContext, tx: Prisma.TransactionClient): Promise<IssuedSession> {
+  async create(userId: string, context: RequestContext, tx: Prisma.TransactionClient, mfa = false): Promise<IssuedSession> {
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     const session = await tx.session.create({
-      data: { userId, mfa: false, ip: context.ip, userAgent: context.userAgent, expiresAt },
+      data: { userId, mfa, ip: context.ip, userAgent: context.userAgent, expiresAt },
       select: { id: true },
     });
     const refreshToken = await this.issueRefreshToken(session.id, tx);
     await this.events.record({ type: 'LOGIN_SUCCESS', severity: 'INFO', userId, context }, tx);
-    return { accessToken: await this.signAccess({ sub: userId, sid: session.id, mfa: false }), refreshToken, expiresAt };
+    return { accessToken: await this.signAccess({ sub: userId, sid: session.id }), refreshToken, expiresAt };
   }
 
   async refresh(token: string, context: RequestContext): Promise<IssuedSession> {
@@ -43,7 +43,6 @@ export class SessionsService {
           select: {
             id: true,
             userId: true,
-            mfa: true,
             expiresAt: true,
             revokedAt: true,
             user: { select: { status: true } },
@@ -69,8 +68,22 @@ export class SessionsService {
       await this.handleReuse(record, context);
       throw new ApiError('UNAUTHENTICATED');
     }
-    const accessToken = await this.signAccess({ sub: session.userId, sid: session.id, mfa: session.mfa });
+    const accessToken = await this.signAccess({ sub: session.userId, sid: session.id });
     return { accessToken, refreshToken, expiresAt: session.expiresAt };
+  }
+
+  issueMfaChallenge(userId: string): Promise<string> {
+    return this.jwt.signAsync({ sub: userId }, { audience: MFA_CHALLENGE_AUDIENCE, expiresIn: MFA_CHALLENGE_TTL_SECONDS });
+  }
+
+  async verifyMfaChallenge(token: string): Promise<string> {
+    const payload = await this.jwt
+      .verifyAsync<{ sub?: unknown }>(token, { audience: MFA_CHALLENGE_AUDIENCE })
+      .catch(() => null);
+    if (typeof payload?.sub !== 'string') {
+      throw new ApiError('UNAUTHENTICATED');
+    }
+    return payload.sub;
   }
 
   async revoke(sessionId: string, reason: string): Promise<void> {
@@ -85,6 +98,17 @@ export class SessionsService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+  }
+
+  async revokeOthers(userId: string, keepSessionId: string, reason: string, tx: Prisma.TransactionClient): Promise<void> {
+    await tx.session.updateMany({
+      where: { userId, id: { not: keepSessionId }, revokedAt: null },
+      data: { revokedAt: new Date(), revokedReason: reason },
+    });
+  }
+
+  async setMfa(sessionId: string, mfa: boolean, tx: Prisma.TransactionClient): Promise<void> {
+    await tx.session.update({ where: { id: sessionId }, data: { mfa } });
   }
 
   private async handleReuse(record: RefreshRecord, context: RequestContext): Promise<void> {

@@ -77,8 +77,9 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
 
 **Decyzja.**
 1. **Access token**: JWT, HS256, ważny 15 min, w ciasteczku `__Host-gx_access` (`HttpOnly`, `Secure`,
-   `SameSite=Strict`, `Path=/`). Claimy: `sub` (UUID użytkownika), `sid` (id sesji), `mfa` (czy sesja przeszła
-   MFA), `iss`, `aud`, `iat`, `exp`. **Bez roli w tokenie.**
+   `SameSite=Strict`, `Path=/`). Claimy: `sub` (UUID użytkownika), `sid` (id sesji), `iss`, `aud`, `iat`, `exp`.
+   **Bez roli w tokenie.** (Poprawka E2, Q3: claim `mfa` usunięty; o MFA sesji decyduje wyłącznie `sessions.mfa`
+   w bazie, p.6.)
 2. Weryfikacja: algorytm przypięty (`algorithms: ['HS256']`), sprawdzane `iss` i `aud`, sekret ≥ 256 bitów
    z `.env`, walidowany przy starcie (D19).
 3. **Guard przy każdym żądaniu pobiera użytkownika i sesję z bazy** (`status`, `role`, sesja nie unieważniona).
@@ -93,8 +94,9 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
    wierszy (ENG-3). Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request`),
    bez nowej zależności (CEO-11).
 5. Wylogowanie unieważnia sesję w bazie. Zmiana i reset hasła unieważniają wszystkie sesje użytkownika.
-6. Claim `mfa` w JWT nie decyduje o dostępie: `MfaGuard` czyta `sessions.mfa` z bazy, więc po `mfa/enable` bieżąca
-   sesja od razu ma dostęp do tras admina (ENG-29).
+6. O MFA sesji decyduje `sessions.mfa` z bazy, czytane przez guard przy każdym żądaniu (`request.user.mfa`), więc po
+   `mfa/enable` bieżąca sesja od razu ma dostęp do tras admina (ENG-29). Regułę „admin bez MFA → 403 `MFA_REQUIRED`”
+   egzekwuje `RolesGuard` od E3 (poprawka E2: zamiast osobnego `MfaGuard`, D6 p.8).
 
 **Uwaga środowiskowa.** `Secure` jest ustawiane zawsze. Chrome, Edge i Firefox traktują `http://localhost` jako
 bezpieczny kontekst i przyjmują takie ciasteczka; Safari może nie przyjąć. Lokalnie używamy Chrome/Firefox.
@@ -172,6 +174,20 @@ działa”; zapisane jako rozszerzenie w `13-dlug-bezpieczenstwa.md`).
    `mfa_pending_secret_enc`, aktywny sekret nie jest nadpisywany do udanego `enable` (ENG-12). Wyłączenie wymaga
    też aktualnego kodu. Administrator nie może wyłączyć MFA.
 7. `mfa/verify` sprawdza `locked_until` i liczy porażki do tego samego licznika co hasło (ENG-25).
+
+**Doprecyzowanie po /office-hours i /plan-eng-review E2 (2026-12-24).**
+8. Wymuszenie MFA dla admina to reguła w `RolesGuard` (E3): trasa wymagająca roli `ADMIN` bez `sessions.mfa = true`
+   → 403 `MFA_REQUIRED`. Osobny `MfaGuard` odrzucony: w E2 nie ma żadnej trasy admina (martwy kod), a dopasowanie po
+   prefiksie ścieżki da się obejść inną pisownią; reguła przy `@Roles` jest fail closed z konstrukcji (D14). Punkt 1
+   („`/api/v1/admin/*` wymagają sesji z `mfa = true`”) obowiązuje bez zmian, zmienia się tylko miejsce w kodzie.
+9. Złe `currentPassword` i zły kod w `setup`/`enable`/`disable` liczą się do licznika blokady konta; blokada
+   osiągnięta z tej ścieżki unieważnia wszystkie sesje (przejęta sesja nie jest wyrocznią hasła). Limit 5/min/IP.
+10. Dla konta z MFA poprawne hasło nie zeruje licznika prób; zeruje go dopiero udane `mfa/verify`.
+11. `create-admin` czyta hasło tylko ze stdin; tryb `--reset-mfa` (z dostępem do kontenera) zastępuje ręczny SQL
+    z ENG-30, zostawia zdarzenie i e-mail.
+12. E-mail do właściciela przy włączeniu i wyłączeniu MFA oraz przy użyciu kodu zapasowego (wykrycie przejęcia).
+13. Okno pierwszej konfiguracji admina (D6 p.1: konfiguracja po pierwszym logowaniu) zostaje świadomie; SD32 w `13`.
+Szczegóły: `design/auth.md` §4.2-§4.10, rejestr M1-M4.
 
 **Odrzucone.** SMS (podatny na SIM swap, koszt); e-mail jako drugi składnik (to samo konto, które często jest celem);
 WebAuthn/passkeys (najlepsza ochrona, ale znacznie więcej kodu; rozszerzenie w `13-dlug-bezpieczenstwa.md`).
@@ -337,13 +353,17 @@ podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty
 4. **Rolę `ADMIN` nadaje wyłącznie komenda CLI** uruchamiana na serwerze (`create-admin`). API nie ma endpointu,
    który nadaje rolę `ADMIN`; administrator nie może zmienić własnej roli ani statusu. Przejęta sesja admina nie
    wytworzy kolejnego admina.
-5. Brak kont domyślnych. Konto admina powstaje z hasłem podanym przy uruchomieniu CLI (TTY bez echa albo
-   `--password-stdin`; opcji `--password` w argumentach nie ma, DX-7). CLI `seed-dev` działa tylko przy `NODE_ENV`
+5. Brak kont domyślnych. Konto admina powstaje z hasłem podanym przy uruchomieniu CLI (TTY: bez echa i dwukrotnie;
+   bez TTY: pierwsza linia stdin; opcji `--password` w argumentach nie ma, DX-7). Poprawka E2: flaga
+   `--password-stdin` z projektu odpadła, bo brak TTY jednoznacznie oznacza potok, a hasło i tak nigdy nie jest
+   argumentem; nieznana flaga kończy się kodem 2 (`parseArgs` w trybie `strict`). CLI `seed-dev` działa tylko przy `NODE_ENV`
    z listy {`development`, `test`}, nie tworzy administratora (wymaga istniejącego z `create-admin`), rolę `BREEDER`
    nadaje wyłącznie przez wstawiony wniosek `APPROVED` z `decided_by` = istniejący admin, a hasło kont demo bierze
    z `SEED_DEMO_PASSWORD` generowanego lokalnie (CEO-2, D32).
-6. Odzyskanie konta admina (utracony TOTP, przejęte konto) to udokumentowane polecenia SQL superusera na serwerze
-   (`11-scenariusz-wdrozenia.md`), bez dodatkowego CLI (ENG-30).
+6. Odzyskanie konta admina po utracie TOTP: `create-admin --email <e-mail> --reset-mfa` (poprawka E2, D6 p.11,
+   zastępuje pierwotne „polecenia SQL superusera” z ENG-30): jedna transakcja, zdarzenie `MFA_DISABLED` z
+   `actor = cli`, unieważnienie sesji, e-mail. Przejęte konto: blokada przez SQL superusera
+   (`11-scenariusz-wdrozenia.md`), do czasu panelu admina z E3.
 
 **OWASP.** A01 (CWE-269, CWE-285), A07 (CWE-798 brak domyślnych poświadczeń), API5:2023.
 
@@ -354,7 +374,7 @@ podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty
 **Decyzja.** Kolejność globalnych guardów: `IpThrottlerGuard` (globalny limit per IP) → `OriginGuard` (D4) →
 `JwtAuthGuard` → `RolesGuard` → `UserThrottlerGuard` (klucz = `user.id`, tylko na trasach ofert, uploadu i zgłoszeń).
 Limity per użytkownik z D30 egzekwuje wyłącznie drugi throttler, bo dopiero po `JwtAuthGuard` znamy użytkownika
-(ENG-9). Trasy admina mają dodatkowo `MfaGuard` (D3 p.6).
+(ENG-9). Wymuszenie MFA admina to reguła w `RolesGuard` (D6 p.8, D34), bez osobnego `MfaGuard`.
 `JwtAuthGuard` przepuszcza tylko endpointy oznaczone `@Public()`. `RolesGuard` wymaga `@Roles(...)` na każdym
 endpoincie chronionym; brak dekoratora na chronionym endpoincie = 403 (nie „dowolna rola”).
 Sprawdzanie **właściciela zasobu** robi serwis: zapytanie zawsze filtruje po `id` **i** właścicielu
@@ -748,3 +768,80 @@ dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego 
 konta demo z hasłem zapisanym w repo; seed tworzący administratora (omijałby D13).
 
 **OWASP.** A02 (CWE-1188 bezpieczne wartości domyślne), A07 (CWE-798), A04 (CWE-330 losowość sekretów).
+
+---
+
+## D33 - Blokada konta: sprawdzenie i zapis porażki atomowo; reset hasła nie zdejmuje blokady konta z MFA -> PRZYJĘTE (2026-12-24, przegląd /cso E2)
+
+**Problem.** Logowanie, `/auth/mfa/verify` i step-up czytały `locked_until` jednym zapytaniem, a porażkę zapisywały
+osobnym `UPDATE` dopiero po weryfikacji (D30 p.4). Napastnik znający hasło, z challenge MFA (JWT ważny 5 min) i wieloma
+adresami IP (limit 5/min jest per IP), wysyła naraz setki kodów: każde żądanie przechodzi sprawdzenie blokady, zanim
+pierwsza porażka się zapisze, więc w jednym cyklu blokady zgaduje setki kodów TOTP zamiast 5 (CSO-E2-01, CWE-367,
+CWE-307). Drugi problem: reset hasła zerował licznik i `locked_until`, a porażki MFA liczą się do tego samego
+licznika, więc ktoś z dostępem do skrzynki ofiary mógł po każdej blokadzie zrobić reset i zgadywać dalej
+(CSO-E2-02). To dokładnie ten scenariusz, przed którym MFA ma chronić.
+
+**Decyzja.**
+1. `LockoutService.attempt()` wykonuje w jednej transakcji: `SELECT … FROM users … FOR UPDATE` (blokada wiersza
+   użytkownika), sprawdzenie `locked_until`, właściwą weryfikację (przekazaną jako funkcja) i, przy porażce,
+   inkrementację licznika oraz ewentualne ustawienie blokady. Równoległe próby na tym samym koncie są szeregowane
+   przez Postgresa, więc po piątej porażce każda następna widzi blokadę i nie jest oceniana.
+2. Argon2id hasła liczy się **przed** transakcją (blokada wiersza nie trwa przez kosztowne hashowanie, a stały czas
+   odpowiedzi z D5 p.3 zostaje); weryfikacja TOTP i kodu zapasowego, krótka, dzieje się w transakcji, bo musi być
+   atomowa razem ze zużyciem kodu.
+3. Z `attempt()` korzystają wszystkie ścieżki liczące porażki: logowanie, `/auth/mfa/verify`, step-up
+   (setup/enable/disable) oraz kod TOTP przy `enable`/`disable`. Mail o blokadzie idzie po zakończeniu transakcji.
+4. Reset hasła konta z włączonym MFA zmienia hasło i unieważnia sesje, ale nie zeruje licznika ani `locked_until`.
+   Konto bez MFA zachowuje dotychczasowe zachowanie (reset jest drogą wyjścia z blokady hasła, D30).
+
+**Odrzucone.**
+- Challenge MFA jednorazowy i zapisany w bazie (`jti` + licznik prób): domyka też ponowne użycie challenge, ale
+  wymaga nowej tabeli i endpointowej logiki, a limit prób na konto i tak daje atomowa blokada z p.1. Ryzyko
+  resztkowe opisane w `13`.
+- Rezerwacja próby przez inkrementację przed weryfikacją i cofanie przy sukcesie: działa bez blokady wiersza, ale
+  miesza „próba” z „porażką” i zmienia semantykę okna z D30.
+- Osobny licznik porażek MFA: zmiana schematu przy tym samym efekcie co p.4.
+
+**OWASP.** A07 (CWE-307, CWE-367), A06 Insecure Design (wyścig check-then-act).
+
+---
+
+## D34 - `RolesGuard`: jawne `@Roles` na każdej trasie chronionej, MFA admina z jawnymi wyjątkami; moduły E3 -> PRZYJĘTE (2026-12-24, przegląd /plan-eng-review E3)
+
+**Problem.** D6 p.8 mówi: „trasa wymagająca roli `ADMIN` bez `sessions.mfa = true` → 403 `MFA_REQUIRED`”, a D14:
+„brak `@Roles` na chronionym endpoincie = 403”. Złożone dosłownie dają dwa błędy. (1) Trasy z E1 i E2 chronione
+sesją (`GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup|enable|disable`) nie mają `@Roles`, więc
+włączenie `RolesGuard` odcięłoby wszystkich od własnego konta. (2) Jeśli te trasy dostaną `@Roles` z `ADMIN`, reguła
+MFA odcina admina bez MFA od `mfa/setup` i `mfa/enable`, czyli od jedynej drogi do spełnienia reguły (zakleszczenie),
+oraz od `/auth/me`, z którego frontend wie, że trzeba przekierować do konfiguracji. Z kolei zawężenie reguły do tras
+„tylko dla `ADMIN`” zostawia adminowi bez MFA wszystkie trasy wspólne (profil, hasło, a w przyszłości każdą nową),
+więc nowa trasa byłaby domyślnie otwarta: fail open.
+
+**Decyzja.**
+1. Każda trasa bez `@Public()` ma `@Roles(...)` z jawną listą ról, bez hierarchii (`BREEDER` nie dziedziczy po
+   `BUYER` w kodzie, lista wymienia obie). Trasy „dowolny zalogowany” dostają stałą `ALL_ROLES` (`BUYER`, `BREEDER`,
+   `ADMIN`). Brak `@Roles` na trasie chronionej → 403 `FORBIDDEN` i zdarzenie `ACCESS_DENIED` (fail closed).
+2. Reguła MFA działa po roli **użytkownika**, nie trasy: `user.role = ADMIN` i `session.mfa = false` → 403
+   `MFA_REQUIRED` na każdej trasie z `@Roles`, chyba że trasa ma `@AllowWithoutMfa()`. Wyjątki są dokładnie cztery:
+   `GET /auth/me`, `POST /auth/logout`, `POST /account/mfa/setup`, `POST /account/mfa/enable`. Nowa trasa bez
+   dekoratora jest więc dla admina bez MFA zamknięta. Kolejność w `RolesGuard`: najpierw rola (403 `FORBIDDEN`),
+   potem MFA (403 `MFA_REQUIRED`), żeby kupujący nie dowiadywał się o regule MFA trasy admina.
+3. Po `mfa/enable` bieżąca sesja ma `mfa = true` (E2), więc trasy admina działają bez ponownego logowania.
+4. Test metadanych w `route-inventory.e2e-spec.ts`: każda trasa spoza `@Public()` ma `@Roles`, zbiór ról zgadza się
+   z kolumną „Upr.” w `06`, a `@AllowWithoutMfa()` ma dokładnie cztery trasy z p.2 (VX16).
+5. Moduły E3 (zamiast `users/` i `admin/` z pierwotnego `02` §5): profil i zmiana hasła w module `auth`
+   (`account.controller.ts`, `account.service.ts`), bo korzystają z `SessionsService`, `PasswordsService`,
+   `LockoutService` i potwierdzenia hasłem z E2; potwierdzenie hasłem (`stepUp` + `settle` z `mfa.service.ts`)
+   wydzielone do `step-up.service.ts` dla dwóch wywołujących. Blokowanie użytkowników w `auth`
+   (`admin-users.controller.ts` + istniejący `AdminAccountsService`). Wnioski hodowcy z obu stron w module
+   `breeder-applications`. Trasy admina aukcji i zgłoszeń (E4, E7) trafią do modułów `auctions` i `reports`.
+   Ochronę daje `@Roles('ADMIN')` na kontrolerze, nie katalog `admin/`.
+
+**Odrzucone.**
+- Reguła MFA tylko na trasach z `@Roles('ADMIN')` jako jedyną rolą: fail open dla tras wspólnych i każdej nowej.
+- `MfaGuard` dopasowany po prefiksie `/admin`: odrzucony już w D6 p.8 (obejście inną pisownią, martwy kod).
+- `@Roles` opcjonalne z domyślnym „dowolny zalogowany”: zapomniany dekorator na trasie admina daje dostęp każdemu.
+- Osobny moduł `admin/` z serwisem sięgającym do cudzych tabel: logika domeny rozjeżdża się na dwa miejsca.
+
+**OWASP.** A01 (CWE-862, CWE-285), A07 (wymuszenie MFA), ASVS V8.2, V6.3.
+
