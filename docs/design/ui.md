@@ -1,6 +1,7 @@
 # Design: wygląd interfejsu
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a); ekrany auth z §6 (bez MFA) ZROBIONE w E1. Decyzje: D7 (UI po angielsku), D18 (CSP, brak
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a); ekrany auth z §6 ZROBIONE w E1/E2; ekrany E3 (§9.1)
+po /plan-design-review 2026-12-24. Decyzje: D7 (UI po angielsku), D18 (CSP, brak
 zewnętrznych zasobów), D31 (szkic aukcji).
 
 Wygląd nie jest przedmiotem oceny, ale aplikacja ma wyglądać spójnie i czytelnie na obronie. Zasada: prosto,
@@ -82,8 +83,9 @@ przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
 | `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |
 
 Nawigacja wg roli: gość (Browse, Log in, Register); BUYER (Browse, My bids, Won, Account); BREEDER (to samo + My
-auctions, New auction); ADMIN (Reports, Applications, Users, Auctions, Events, bez linków handlowych, D13); ADMIN bez
-MFA (tylko „Set up MFA” i „Log out”). Jeden kliencki `AuthProvider` (jedno współdzielone pobranie `/me`, ponawiane
+auctions, New auction); ADMIN (Reports, Applications, Users, Auctions, Events, Account, bez linków handlowych, D13);
+ADMIN bez MFA (tylko „Set up MFA” i „Log out”). Linki pojawiają się razem z ekranem, do którego prowadzą (stan E3:
+§9.1). Jeden kliencki `AuthProvider` (jedno współdzielone pobranie `/me`, ponawiane
 przy powrocie focusu okna i po 403 z powodu roli) i jeden wrapper `RequireRole` (role, opcjonalnie MFA) ze
 szkieletem w czasie ładowania, więc treść admina nie mignie BUYER-owi. `next` walidowany: tylko ścieżka względna
 zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
@@ -187,7 +189,117 @@ aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” i focus
   katalogu i wyłączonym formularzem; właściciel widzi „Blocked by moderator: <reason>”.
 - Akcje destrukcyjne admina (blokada użytkownika, aukcji, odrzucenie wniosku): modal z wymaganym powodem (5-500
   znaków, licznik), opisem skutków („This signs the user out, blocks their active auctions and expires pending
-  payments.”) i jednym przyciskiem `danger`; bez powodu żądanie nie jest wysyłane.
+  payments.”) i jednym przyciskiem `danger`; bez powodu żądanie nie jest wysyłane. Tekst skutków opisuje tylko to,
+  co serwer naprawdę robi w danym etapie (DR6): w E3 blokada użytkownika to „This signs the user out of every device
+  and stops them from signing in. They get an email without your reason.”; zdania o aukcjach i płatnościach dochodzą
+  w E4 i E6 razem z kodem.
+
+## 9.1. Konto i panel admina w E3 (po /plan-design-review 2026-12-24)
+
+Tryb: aplikacja (zadanie do wykonania, nie prezentacja). Tabele i formularze, bez kart jako układu, język użytkowy
+(co to jest, co zrobić). Decyzje DR1-DR15 w `admin.md` §11.
+
+**Nawigacja (DR1).** Nagłówek w E3: BUYER i BREEDER: Browse, Account (My bids, Won, My auctions dochodzą w E4-E6);
+ADMIN: Users, Applications, Account (Reports, Auctions, Events w E4/E7); ADMIN bez MFA bez zmian (§6). „Account”
+zastępuje dzisiejszy link „Security”. Bieżąca sekcja: `aria-current="page"`, tekst `primary` i podkreślenie.
+
+```
+/account, /account/security, /account/breeder-application     /admin/users (/admin → tutaj do E7)
+┌ GołąbEx            Browse  Account  Log out ┐   ┌ GołąbEx        Users  Applications  Account  Log out ┐
+│ Account                               (h1)  │   │ Users                                        (h1)   │
+│ Profile | Security | Breeder application    │   │ [Search e-mail or name    ] [Role ▾] [Status ▾] [Search]
+│ ─────────────────────────────────────────── │   │ 42 users                             (role=status) │
+│ zawartość zakładki, jedna kolumna ≤ 640 px  │   │ ┌ tabela (przewijana poziomo) ───────────────────┐ │
+│  h2 sekcji, pola z etykietą, przycisk       │   │ │ User │ Role │ Status │ MFA │ Joined │ Action    │ │
+└─────────────────────────────────────────────┘   │ └────────────────────────────────────────────────┘ │
+                                                  │ [Previous]        Page 2 of 3          [Next]      │
+                                                  └────────────────────────────────────────────────────┘
+```
+
+**Konto (DR1).** `frontend/app/account/layout.tsx`: h1 „Account”, pasek zakładek-linków (Profile `/account`, Security
+`/account/security`, Breeder application `/account/breeder-application`, ta ostatnia tylko BUYER i BREEDER). Strony
+zakładek mają h2. Ekran kodów odzyskiwania (§6) zostaje pełnoekranowy. Kolejność na ekranach:
+- Profile: e-mail i rola tylko do odczytu („Buyer”, „Breeder”, „Administrator”), potem pole „Display name”
+  (`defaultValue` z `/me`, podpowiedź „3-40 letters, digits, spaces, dots, dashes or underscores”, `maxLength` 40),
+  „Save”.
+- Security: najpierw h2 „Password”, potem h2 „Two-factor authentication” (istniejące komponenty E2). Formularz hasła
+  (DR7): „Current password”, „New password” (`autocomplete="new-password"`, podpowiedź „12-128 characters”), „Change
+  password”; bez pola powtórzenia (spójnie z rejestracją, menedżer haseł i reset hasła pokrywają literówkę).
+- Breeder application: stany w tabeli niżej; pola „Farm name”, „Registry number” (Plex Mono w odczycie), „Region”,
+  „Why do you want to sell?” (textarea, licznik `n / 1000`).
+
+**Admin (DR2, DR3).** `/admin` przekierowuje do `/admin/users` (do E7). Każdy ekran: h1, pasek filtrów, licznik
+wyników w regionie `role="status"`, tabela, stronicowanie „Previous / Page X of Y / Next” (20 na stronę).
+- Users: wyszukiwanie (etykieta „Search”, maks. 100 znaków), „Role” (Any role, Buyer, Breeder, Administrator),
+  „Status” (Any status, Active, Pending verification, Blocked), przycisk „Search”. Kolumny: User (nazwa nad e-mailem),
+  Role, Status (odznaka), MFA („On”/„Off”), Joined, Action. Akcja: wiersz z rolą `ADMIN` (także własny) bez przycisku
+  („-” i tekst dla czytnika „No actions for administrators”); `ACTIVE` i `PENDING_VERIFICATION` → „Block” (modal §9);
+  `BLOCKED` → „Unblock” bez modala (przywrócenie, nie akcja destrukcyjna).
+- Applications: zakładki-linki Pending (domyślnie), Approved, Rejected (`?status`). Kolumny: Applicant (nazwa nad
+  e-mailem), Farm, Registry no., Region, Submitted, oraz „Review” (Pending) albo Decision (odznaka i powód obcięty do
+  jednej linii z pełnym tekstem w `title`). „Review” otwiera dialog z wszystkimi polami (motywacja
+  `whitespace-pre-wrap break-words`) i przyciskami „Approve” (primary), „Reject” (danger, rozwija w tym samym dialogu
+  pole powodu 5-500 z licznikiem i przycisk „Reject application”), „Cancel”. Tabela zamiast kart: motywacja do 1000
+  znaków nie mieści się w komórce, a decyzja wymaga przeczytania całości (DR3).
+
+**Stany (DR4, DR5, DR7).** Każdy błąd biznesowy inline w miejscu akcji (§10), 500 z `requestId`.
+
+| Ekran / akcja | Ładowanie | Pusto | Błąd | Sukces |
+|---|---|---|---|---|
+| Profile: zapis | przycisk „Saving…”, pole zablokowane | - | `fields` pod polem | „Profile saved.”, `reload()` (nazwa w nagłówku) |
+| Hasło: zmiana | „Changing…” | - | `INVALID_CREDENTIALS` → „The current password is not correct.” i `reload()` (blokada z D6 p.9 unieważniła sesję → `/login?next=`); słabe hasło → reguła pod polem | formularz wyczyszczony, „Password changed. Other devices were signed out.” |
+| Wniosek: odczyt | szkielet formularza | brak wniosku → formularz z jednym zdaniem „Breeders can list pigeons for auction. An administrator reviews each application.” | błąd ogólny z „Try again” | - |
+| Wniosek: stan | - | - | - | `PENDING`: „Submitted on <data>. An administrator will review it.” i pola tylko do odczytu; `APPROVED`: „You're a breeder.” (wejście do aukcji w E4); `REJECTED`: „Not approved: <decisionReason>” (zwykły tekst, `whitespace-pre-wrap`) i „Apply again” (formularz z poprzednimi wartościami) |
+| Wniosek: wysłanie | „Submitting…” | - | `APPLICATION_OPEN` → stan oczekujący po ponownym `GET`; `fields` pod polami | stan `PENDING` |
+| Wniosek: ADMIN (wejście z adresu) | - | „Breeder applications are for buyer accounts.” | - | - |
+| Users: lista | 5 wierszy szkieletu w tabeli | „No users match.” + „Clear filters” | błąd ogólny z „Try again”; `FORBIDDEN` → `reload()` (DR15) | licznik „42 users” |
+| Users: Block | w modalu „Blocking…” | - | błąd w modalu, modal otwarty | modal zamknięty, wiersz z odpowiedzi (`BLOCKED`), komunikat „Blocked <e-mail>. Their sessions were signed out.”, focus na „Unblock” |
+| Users: Unblock | „Unblocking…” w wierszu | - | błąd pod tabelą | wiersz z odpowiedzi; „Unblocked <e-mail>.” albo przy `PENDING_VERIFICATION` „Unblocked. <e-mail> still has to verify their email.” |
+| Applications: lista | szkielet | Pending: „No pending applications.”; inne: „No approved applications.” / „No rejected applications.” | jak Users | licznik |
+| Applications: decyzja | „Approving…” / „Rejecting…” | - | `APPLICATION_NOT_PENDING` w dialogu („…Refresh the list.”), zamknięcie dialogu odświeża listę | dialog zamknięty, lista odświeżona, „Approved. <nazwa> is now a breeder.” / „Rejected. <nazwa> was emailed the reason.” |
+
+Po mutacji, która opróżniła stronę > 1, lista przechodzi na stronę poprzednią (DR13).
+
+**Podróż (storyboard).**
+
+| Krok | Użytkownik robi | Czuje | Co to wspiera |
+|---|---|---|---|
+| 1 | kupujący otwiera Account → Breeder application | ciekawość, „ile to roboty?” | jedno zdanie celu, cztery pola, licznik motywacji |
+| 2 | wysyła wniosek | niepewność | stan `PENDING` z datą i zapowiedzią przeglądu |
+| 3 | admin otwiera Applications | rutyna | domyślnie Pending, licznik, jedna akcja na wiersz |
+| 4 | admin czyta i odrzuca | odpowiedzialność | cały tekst w dialogu, powód obowiązkowy, widoczne „wyśle e-mail” |
+| 5 | kupujący wraca | rozczarowanie | powód zwykłym tekstem i „Apply again” z poprzednimi wartościami |
+| 6 | admin blokuje konto | napięcie, ryzyko błędu | modal: skutki prawdziwe dla etapu, powód, jeden przycisk `danger`, e-mail celu w tytule |
+
+**Komponenty (DR8, DR9).** Rozszerzenie `frontend/components/ui.tsx`, bez bibliotek UI: `Button` wariant `danger`;
+`TextArea` (etykieta, podpowiedź, błąd, licznik `n / max` powiązany `aria-describedby`); `SelectField` (natywny
+`<select>`); `StatusBadge` (pigułka `rounded-full`, obramowanie i tekst w kolorze tokenu, zawsze z tekstem: Active
+`success`, Pending verification `warning`, Blocked `danger`, Pending `warning`, Approved `success`, Rejected `danger`);
+`Dialog` (natywny `<dialog>` z `showModal()`: tło nieaktywne, Esc zamyka; `aria-labelledby`, focus na pierwszym polu,
+powrót focusu do wyzwalacza; cień z §2); `Pagination`; `TableScroll` (kontener `overflow-x-auto`, `role="region"`,
+`aria-label`, `tabIndex={0}`); `RequireRole` (§5, szkielet w czasie ładowania, zła rola → `/`, gość →
+`/login?next=`). Daty: `frontend/lib/format.ts` `formatDateTime` (`en-GB`, data średnia, godzina krótka, strefa
+krótka), test Jest (DR14).
+
+**Komunikaty pól (DR10).** Backend zwraca tylko kod reguły (`isLength`, `matches`), a dzisiejsza mapa
+`field-messages.ts` ma jeden tekst na kod (dla `matches` tekst o nazwie wyświetlanej). `fieldErrors` dostaje mapę
+nadpisań per formularz, kluczowaną nazwą pola: „Use 3-100 characters on one line.” (farmName), „Use 3-40 characters
+on one line.” (registryNumber), „Use 2-60 characters on one line.” (region), „Use 20-1000 characters.” (motivation),
+„Use 5-500 characters.” (reason). Pola powtarzają limity atrybutami `minLength`/`maxLength` (wygoda; rozstrzyga serwer).
+
+**Filtry (DR13).** Stan filtrów i strony w adresie (`?q&role&status&page`, `router.replace`), więc odświeżenie i
+„Wstecz” zachowują widok; zmiana filtra zeruje stronę do 1; wyszukiwanie wysyła się przyciskiem albo Enterem, nie
+przy każdym znaku (bez lawiny żądań na limitach).
+
+**Responsywność i dostępność (DR11, DR12).** Poniżej `md` pasek filtrów w jednej kolumnie (pola na pełną szerokość),
+od `md` w jednym wierszu. Tabele `min-w-[760px]` w `TableScroll`. Dialog `w-[calc(100%-2rem)] max-w-lg`, `max-h-[90vh]`
+z przewijaniem treści. Przyciski i linki zakładek ≥ 44 px. Tabela z `<caption class="sr-only">` i `<th scope="col">`;
+przyciski akcji z nazwą zawierającą e-mail celu („Block buyer1@example.test”); licznik wyników i komunikaty po
+akcjach w regionie `role="status"`; po zamknięciu dialogu focus wraca do wyzwalacza, po blokadzie i odblokowaniu na
+nowy przycisk wiersza.
+
+**403 w panelu (DR15).** `FORBIDDEN` z listy albo akcji admina → `reload()` (rola mogła się zmienić; `RequireRole`
+przekieruje), `MFA_REQUIRED` → `AdminMfaGate` po `reload()`.
 
 ## 10. Katalog, stany puste, formaty (DES-11, DES-15, DES-16)
 

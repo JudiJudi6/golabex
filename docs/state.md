@@ -44,22 +44,18 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11 (frontend, najpierw `/plan-design-review`) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11 (frontend, T11a-T11g; `/plan-design-review` zrobiony) |
 
 ## Następny krok
 
-**E3 na gałęzi `feat/e3-rbac`, zadanie T11 (frontend)** z `docs/design/admin.md` §7: najpierw `/plan-design-review`
-dla ekranów `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application` (stany z
-`ui.md` §9), `/admin` → `/admin/users`, `/admin/users`, `/admin/applications` (modal z powodem 5-500, `ui.md` §9);
-potem implementacja w `frontend/` (komunikaty z `frontend/lib/error-messages.ts`), `/design-review` i `/qa` na 375 i
-1280 px z kontami z `pnpm cli:seed-dev`. Potem T12 (`/review` + `/cso`, `08`, `09`, `raport.md`,
-`scenariusz-obrony.md`, `/document-release`). Backend T1-T10 gotowy; przy T8 dopisać do
-`backend/test/roles.e2e-spec.ts` asercję VE31 na `/admin/users` (admin bez MFA → 403 `MFA_REQUIRED`, kupujący → 403
-`FORBIDDEN`). Szablony `account-blocked`, `breeder-application-decided` i typy zdarzeń `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`
-już są (T9 w części); `account-blocked` czeka na użycie w T8. Moduł bezpieczeństwa: `/guard` na `backend/src/auth` i
-`backend/src/common/auth`. Przed T11 (frontend) `/plan-design-review`. Na koniec `/review` + `/cso`. Sprawdzenie po
-każdej zmianie: `pnpm --filter backend test`, `pnpm --filter backend test:e2e`, `pnpm --filter frontend test`, lint,
-typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
+**E3 na gałęzi `feat/e3-rbac`, zadanie T11 (frontend)**: `/plan-design-review` zrobiony (`docs/design/admin.md`
+§11, decyzje DR1-DR15, projekt ekranów w `docs/design/ui.md` §9.1). Implementacja w kolejności T11a-T11g z
+`admin.md` §7: komponenty i `lib` (T11a, testy Jest), nagłówek i układ konta z profilem (T11b), formularz hasła
+(T11c), wniosek hodowcy (T11d), `/admin/users` (T11e), `/admin/applications` (T11f), potem lint, typecheck, testy
+frontendu, `/design-review` i `/qa` na 375 i 1280 px z kontami z `pnpm cli:seed-dev` (T11g). Potem T12 (`/review` +
+`/cso`, `08`, `09`, `fragmenty-kodu.md`, `12`, `raport.md`, `scenariusz-obrony.md`, `/document-release`). Sprawdzenie
+po każdej zmianie: `pnpm --filter frontend test`, lint, typecheck; przy zmianach backendu także testy backendu.
+Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
 

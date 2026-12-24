@@ -132,7 +132,22 @@ T10 → T11 → T12.
 - [x] **T10 (P2)** `backend/src/cli/seed-dev.ts`, część E3 (§3.2) z testem VX03.
 - [ ] **T11 (P2)** frontend: `/account` (profil), formularz hasła na `/account/security`, `/account/breeder-application`
   (stany z `ui.md` §9), `/admin` → `/admin/users` (do E7), `/admin/users`, `/admin/applications`; po zmianie roli
-  odświeżenie `/me`. Przed kodem `/plan-design-review`, po kodzie `/design-review` i `/qa`.
+  odświeżenie `/me`. `/plan-design-review` zrobiony (§11, projekt w `ui.md` §9.1); po kodzie `/design-review` i `/qa`.
+  Podzadania:
+  - [ ] **T11a** `ui.tsx`: `Button` `danger`, `TextArea`, `SelectField`, `StatusBadge`, `Dialog`, `Pagination`,
+    `TableScroll`, `RequireRole`; `api-client.ts` metoda `patch`; `lib/format.ts` `formatDateTime`;
+    `fieldErrors(fields, overrides)`. Testy Jest: `formatDateTime`, nadpisania komunikatów, `patch` (DR9, DR10, DR14).
+  - [ ] **T11b** nagłówek wg ról E3, `app/account/layout.tsx` (zakładki), `/account` profil (DR1, DR4).
+  - [ ] **T11c** formularz hasła na `/account/security` (h2 Password przed MFA); `reload()` po `INVALID_CREDENTIALS`
+    także w formularzach MFA tej strony, żeby blokada z D6 p.9 kończyła się na `/login` (DR7).
+  - [ ] **T11d** `/account/breeder-application`: stany z tabeli `ui.md` §9.1, „Apply again” z poprzednimi wartościami
+    (DR4, DR5).
+  - [ ] **T11e** `/admin` → `/admin/users`; `/admin/users`: filtry w adresie, tabela, modal blokady z tekstem skutków
+    E3, odblokowanie (DR2, DR6, DR11-DR13, DR15).
+  - [ ] **T11f** `/admin/applications`: zakładki statusu, tabela, dialog przeglądu z zatwierdzeniem i odrzuceniem,
+    obsługa `APPLICATION_NOT_PENDING` (DR3).
+  - [ ] **T11g** `pnpm --filter frontend lint`, `typecheck`, `test`; `/design-review` i `/qa` przy 375 i 1280 px
+    kontami z `pnpm cli:seed-dev` (stany z tabeli `ui.md` §9.1, BUYER na `/admin/users` bez mignięcia treści).
 - [ ] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
   `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`.
 
@@ -264,6 +279,88 @@ i `admin/`, logika w modułach domeny); accepted scope: wiersz E3 z `14` w ukła
 State wszystkich: approved. Approval readiness: PASS (R1-R10, scope record; odpowiedzi: preferencja użytkownika
 z 2026-12-24 „bierz rekomendowane”).
 
+## 11. Przegląd /plan-design-review T11 (2026-12-24)
+
+Cel: T11 z §7 wobec `ui.md` §5, §6, §9-§11, `06` §3 i §6 oraz frontendu E1/E2 (`site-header.tsx`, `ui.tsx`,
+`account/security/page.tsx`, `auth-context.tsx`, `field-messages.ts`). Brak `DESIGN.md`; system projektu to `ui.md`
+§1-§4 (tokeny w `globals.css`). Generator makiet gstack bez klucza OpenAI, więc przegląd tekstowy, bez makiet.
+Zewnętrzne głosy pominięte (Codex niezainstalowany, agenty tylko na prośbę użytkownika). Wszystkie decyzje: „auto
+(preferencja użytkownika z 2026-12-24, rekomendowana opcja)”. Zastosowana wcześniejsza lekcja
+`admin-mfa-rule-exemptions`: admin bez MFA nadal widzi tylko `/account/security` (bramka bez zmian).
+
+Ocena wstępna: 4/10. T11 to jedna linia listy tras; `ui.md` opisuje trasy, stany wniosku i modal, ale nie układ
+ekranów admina, stanów list, komponentów tabeli/dialogu ani komunikatów pól.
+
+| Przejście | Przed | Po | Ustalenia → decyzje |
+|---|---|---|---|
+| 1 Architektura informacji | 4 | 9 | brak nawigacji konta i ról E3 (nagłówek ma tylko „Security”) → DR1; brak hierarchii ekranów admina → DR2; motywacja 1000 znaków w liście → DR3 |
+| 2 Stany | 3 | 9 | brak ładowania, pustych, błędów i sukcesów dla 11 akcji → DR4; jednorazowy komunikat „You're now a breeder” bez ekranu docelowego w E3 → DR5; blokada przy zmianie hasła z D6 p.9 zostawia stronę w stanie zalogowanym → DR7 |
+| 3 Podróż | 5 | 9 | tekst skutków blokady w §9 obiecuje blokadę aukcji i wygaszanie płatności, których w E3 nie ma (zaufanie) → DR6; storyboard w `ui.md` §9.1 |
+| 4 Ryzyko szablonowości | 6 | 9 | tryb OPERATE; ryzyko kart zamiast tabel i odznak tylko kolorem → DR8; twarde odrzucenia: brak po DR3/DR8 |
+| 5 System projektu | 5 | 9 | `ui.tsx` bez `danger`, textarea, select, dialogu, tabeli; `RequireRole` z §5 nie istnieje → DR9; `field-messages.ts` ma tekst o nazwie wyświetlanej dla każdego `matches` → DR10 |
+| 6 Responsywność i a11y | 4 | 9 | tabele i filtry przy 375 px, dialog, ogłaszanie wyników, focus po akcjach → DR11, DR12 |
+| 7 Decyzje otwarte | - | - | 3 rozstrzygnięte (DR13-DR15), 0 odłożonych |
+
+Litmus (OPERATE): marka w pierwszym ekranie TAK (znak w nagłówku); jeden punkt uwagi TAK (h1 + tabela); czytelne po
+nagłówkach TAK; jedna rola sekcji TAK; karty potrzebne NIE (brak kart); ruch poprawia hierarchię NIE DOTYCZY (brak
+ruchu poza §2); bez cieni dalej porządnie TAK (cień tylko dialog).
+
+Rejestr decyzji projektu UI:
+
+| ID | Wybór | Decyzja | Odpowiedź |
+|---|---|---|---|
+| DR1 | nawigacja i układ konta | nagłówek wg ról E3 z „Account”; `account/layout.tsx` z zakładkami Profile/Security/Breeder application | auto (A) |
+| DR2 | hierarchia ekranów admina | h1, filtry, licznik `role="status"`, tabela, stronicowanie | auto (A) |
+| DR3 | lista wniosków | tabela + dialog przeglądu z pełną treścią i decyzją (zamiast kart albo rozwijanych wierszy) | auto (A) |
+| DR4 | stany | tabela stanów w `ui.md` §9.1 | auto (A) |
+| DR5 | „You're now a breeder” | w E3 stały stan `APPROVED` na stronie wniosku; jednorazowy baner z „List your first pigeon” w E4, gdy jest dokąd prowadzić | auto (A) |
+| DR6 | tekst skutków blokady | tylko skutki zrealizowane w danym etapie | auto (A) |
+| DR7 | formularz hasła | bez pola powtórzenia; po `INVALID_CREDENTIALS` `reload()` (także formularze MFA) | auto (A) |
+| DR8 | odznaki i tabele | pigułka z tekstem i tokenem koloru, tabele zamiast kart | auto (A) |
+| DR9 | komponenty | rozszerzenie `ui.tsx`, natywny `<dialog>`, `RequireRole`, bez bibliotek | auto (A) |
+| DR10 | komunikaty pól | nadpisania per formularz kluczowane polem + limity w atrybutach | auto (A) |
+| DR11 | responsywność | filtry w kolumnie poniżej `md`, tabele przewijane, dialog na szerokość ekranu | auto (A) |
+| DR12 | dostępność | caption, `scope`, nazwy akcji z e-mailem, `role="status"`, powrót focusu | auto (A) |
+| DR13 | filtry | stan w adresie, wysyłka przyciskiem/Enterem, reset strony, cofnięcie z pustej strony | auto (A) |
+| DR14 | daty | `formatDateTime` `en-GB` ze strefą, test | auto (A) |
+| DR15 | 403 w panelu | `FORBIDDEN` → `reload()` | auto (A) |
+
+Poza zakresem (świadomie): jednorazowy baner hodowcy (E4, DR5); linki Reports/Auctions/Events (E4/E7); sortowanie
+kolumn (serwer sortuje od najnowszych); akcje zbiorcze; strona szczegółów użytkownika i link do jego wniosku; odświeżanie
+list na żywo; makiety graficzne (brak klucza generatora, `/design-review` po kodzie sprawdza żywe ekrany).
+
+Co już istnieje: tokeny i fonty (`globals.css`, `layout.tsx`), `Button`/`TextField`/`Notice`/`FailureNotice`/`AuthCard`
+(`ui.tsx`), `useSubmit` z niekontrolowanymi formularzami (§6), `AuthProvider` z `reload` przy focusie okna,
+`AdminMfaGate`, `api-client` z odświeżeniem tokenu, `codeToMessage` (VX09), komponenty MFA na `/account/security`.
+
+TODOS.md: brak pliku i brak długu do odłożenia (wszystkie poprawki w T11a-T11g).
+
+```
++====================================================================+
+|         DESIGN PLAN REVIEW — COMPLETION SUMMARY                    |
++====================================================================+
+| System Audit         | brak DESIGN.md (system: ui.md §1-§4), UI: 6 ekranów |
+| Step 0               | 4/10, wszystkie 7 przejść                    |
+| Pass 1  (Info Arch)  | 4/10 → 9/10 after fixes                      |
+| Pass 2  (States)     | 3/10 → 9/10 after fixes                      |
+| Pass 3  (Journey)    | 5/10 → 9/10 after fixes                      |
+| Pass 4  (AI Slop)    | 6/10 → 9/10 after fixes                      |
+| Pass 5  (Design Sys) | 5/10 → 9/10 after fixes                      |
+| Pass 6  (Responsive) | 4/10 → 9/10 after fixes                      |
+| Pass 7  (Decisions)  | 3 resolved, 0 deferred                       |
++--------------------------------------------------------------------+
+| NOT in scope         | written (7 items)                            |
+| What already exists  | written                                      |
+| TODOS.md updates     | 0 items proposed                             |
+| Approved Mockups     | 0 generated, 0 approved (brak klucza)        |
+| Decisions made       | 15 added to plan                             |
+| Decisions deferred   | 0                                            |
+| Overall design score | 3/10 → 9/10                                  |
++====================================================================+
+```
+
+Żadne przejście nie ma 10, bo bez makiet układ jest opisany, nie pokazany; `/design-review` (T11g) to zamyka.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -271,11 +368,11 @@ z 2026-12-24 „bierz rekomendowane”).
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
 | Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 2 | unavailable | Codex niezainstalowany; natywny recenzent bez raportu w 5 min |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | issues_open (E3 PLAN) | 21 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | - |
+| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (T11) | score: 3/10 → 9/10, 15 decisions |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
-- **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, fallback natywny przerwany po 5 min), brak ustaleń.
-- **VERDICT:** ENG REVIEW ukończony z 21 ustaleniami, wszystkie zamienione na decyzje (R1-R10, D34) i zadania T1-T12; przed T11 wymagany `/plan-design-review`.
+- **OUTSIDE COVERAGE:** eng: codex, plan-review, unavailable (CLI niezainstalowany, fallback natywny przerwany po 5 min), brak ustaleń; design: pominięte (Codex niezainstalowany, agenty tylko na prośbę użytkownika), brak zewnętrznego pokrycia.
+- **VERDICT:** ENG REVIEW ukończony (21 ustaleń → R1-R10, D34, T1-T12; backend T1-T10 zrobiony). DESIGN REVIEW T11 CLEAR (15 decyzji DR1-DR15, projekt w `ui.md` §9.1) — T11 gotowe do implementacji (T11a-T11g).
 
 NO UNRESOLVED DECISIONS
 
