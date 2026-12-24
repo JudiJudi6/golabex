@@ -145,9 +145,10 @@ export function SelectField({ label, name, options, defaultValue }: SelectFieldP
   );
 }
 
-export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral';
+export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral' | 'accent';
 
 const BADGE_LOOKS: Readonly<Record<BadgeTone, string>> = {
+  accent: 'border-accent text-accent',
   success: 'border-success text-success',
   warning: 'border-warning text-warning',
   danger: 'border-danger text-danger',

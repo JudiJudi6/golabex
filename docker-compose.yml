@@ -34,6 +34,8 @@ services:
     tmpfs:
       - /tmp
       - /app/frontend/.next/cache:uid=1000,gid=1000
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:-}
     networks: [web]
     mem_limit: 256m
 

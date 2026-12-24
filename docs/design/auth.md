@@ -812,7 +812,7 @@ Ustalenia A1-A5, Q1-Q3 poniżej rozstrzygnięte auto-decyzją: opcja rekomendowa
 |---|---|---|---|
 | schemat ma pola MFA | bez migracji | `backend/prisma/schema.prisma:133-136`, `:162`, `:205-214` | prawda |
 | klucz MFA walidowany przy starcie | fail closed | `backend/src/config/app-config.ts:64-67` | prawda |
-| CSP pozwala QR jako data URL | `img-src data:` | `frontend/proxy.ts:13` | prawda |
+| CSP pozwala QR jako data URL | `img-src data:` | `frontend/lib/csp.ts` (`contentSecurityPolicy`) | prawda |
 | `/auth/me` zwraca stan MFA | `mfaEnabled`, `mfaSession` | `docs/06-rest-api.md:84` | prawda (kontrakt), kod E1 |
 | rola aplikacji może kasować kody | `DELETE` na tabelach | `backend/prisma/migrations/20261223000100_grants/migration.sql:11` | prawda |
 | otplib 13: `epochTolerance`, `timeStep` | async `verify` | `@otplib/totp@13.4.0/dist/index.d.ts` (jsdelivr) | prawda |

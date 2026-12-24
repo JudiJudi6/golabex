@@ -48,7 +48,7 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
 | 1 | walidacja `.env` przy starcie, brak wartości domyślnych dla sekretów | K | D19 | ZROBIONE | `backend/src/config/app-config.ts`, `main.ts`; `app-config.spec.ts` V38, VX01 |
-| 2 | nagłówki: helmet w API, CSP z nonce w Next, wspólne w Caddy; brak `X-Powered-By` | C | D18, D2 | ZROBIONE | `security-headers.ts`, `frontend/proxy.ts`, `caddy/Caddyfile`; `backend/test/http-baseline.e2e-spec.ts` V41; spike CSP `/browse` (D18 p.5) |
+| 2 | nagłówki: helmet w API, CSP z nonce w Next, wspólne w Caddy; brak `X-Powered-By` | C | D18, D2 | ZROBIONE | `security-headers.ts`, `frontend/proxy.ts` + `frontend/lib/csp.ts`, `caddy/Caddyfile`; `backend/test/http-baseline.e2e-spec.ts` V41; spike CSP `/browse` (D18 p.5) |
 | 3 | ciasteczka `HttpOnly`, `Secure`, `SameSite=Strict`, prefiksy `__Host-`/`__Secure-` | C | D3 | ZROBIONE | `backend/src/auth/auth.cookies.ts` (także `setMfaChallengeCookie`: `__Host-gx_mfa`, 5 min), `auth.constants.ts`; `backend/test/auth.e2e-spec.ts` V06, `backend/test/mfa.e2e-spec.ts` V20 (atrybuty ciasteczka wyzwania) |
 | 4 | Swagger tylko poza produkcją | C | D20 | ZROBIONE | `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39 |
 | 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
@@ -111,7 +111,7 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 3 | sortowanie i filtry z białej listy (enum), nigdy nazwa kolumny od klienta | K | D17 | PLAN | |
 | 4 | walidacja DTO: typ, długość, format, enum; tekst wolny przycinany przed walidacją | K | D17, D35 | ZROBIONE (globalny `ValidationPipe` z `transform: true`; DTO tras E1-E3; `@Trim()` na polach tekstu wolnego) | `app.module.ts`, `validation-exception.factory.ts`, `backend/src/common/http/trim.ts`; `backend/test/http-baseline.e2e-spec.ts` D17, VX17 (`account`, `admin-users`, `breeder-applications` e2e); P63 |
 | 5 | XSS: zwykły tekst, escaping Reacta, zakaz `dangerouslySetInnerHTML` | K | D18 | ZROBIONE (reguła lint) | `eslint.config.mjs` (`dangerouslySetInnerHTML`, atrybut `style`) |
-| 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
+| 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts` + `frontend/lib/csp.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
 | 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | ZROBIONE | `backend/src/mail/mail.templates.ts` (`escapeHtml`, linki tylko z `APP_ORIGIN`); `mail.service.spec.ts` |
 | 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | ZROBIONE | `logger.options.ts` (pino JSON, wartości jako pola) |
 | 9 | OS command injection (CWE-78) | - | - | NIE DOTYCZY | brak wywołań powłoki (`child_process`) w kodzie aplikacji; do potwierdzenia testem grep |
@@ -175,7 +175,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 1 | podpis webhooka Stripe na surowym ciele, tolerancja czasu | K | D12 | PLAN | |
 | 2 | idempotencja zdarzeń (`stripe_events`) i kontrola krzyżowa kwoty | K | D12 | PLAN | |
 | 3 | mass assignment (CWE-915): `whitelist` + `forbidNonWhitelisted` | K | D17 | ZROBIONE | `app.module.ts` (`whitelist`, `forbidNonWhitelisted`); `backend/test/http-baseline.e2e-spec.ts` D17 |
-| 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | ZROBIONE | `next/font` serwuje fonty z własnej domeny, CSP `font-src 'self'` w `frontend/proxy.ts` |
+| 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | ZROBIONE | `next/font` serwuje fonty z własnej domeny, CSP `font-src 'self'` w `frontend/proxy.ts` + `frontend/lib/csp.ts` |
 | 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21 | PLAN | E0a: lockfile, digest obrazów; Actions i PR w E0b |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |

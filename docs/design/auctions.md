@@ -131,7 +131,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   - [x] **T10a** `frontend/lib`: `formatPln`, `parsePln`, `formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`,
     etykiety w `models.ts`, kody E4 w `codeToMessage`; `api-client` z `delete` i `postForm` (`FormData` bez nagłówka
     `Content-Type`); testy Jest.
-  - [ ] **T10b** CSP: `img-src` z originem `SUPABASE_URL` (env kontenera frontu, tylko origin `https:`; brak albo zły
+  - [x] **T10b** CSP: `img-src` z originem `SUPABASE_URL` (env kontenera frontu, tylko origin `https:`; brak albo zły
     adres → bez dodatkowego originu, czyli placeholdery zamiast zdjęć, nigdy szersza polityka) + test funkcji polityki;
     komponenty §12.11.
   - [ ] **T10c** katalog `/` (§12.3) i nagłówek wg DE3.

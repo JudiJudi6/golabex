@@ -156,7 +156,7 @@ prisma.$queryRawUnsafe(`SELECT * FROM auctions WHERE title ILIKE '%${q}%' ORDER 
 **Źle:** `script-src 'self' 'unsafe-inline'`: każdy wstrzyknięty `<script>` się wykona, CSP nic nie daje.
 **Dobrze:** nonce generowany w `proxy.ts` per żądanie, `script-src 'self' 'nonce-…' 'strict-dynamic'` (D18).
 **Test:** e2e nagłówka CSP na stronie głównej; ręcznie: wstrzyknięty skrypt blokowany (konsola przeglądarki, `/qa`).
-**Kod:** `frontend/proxy.ts`, `frontend/app/not-found.tsx`, `error.tsx`, `global-error.tsx`; ręcznie `/browse` bez naruszeń CSP (D18 p.5); e2e nagłówka frontu w E8
+**Kod:** `frontend/proxy.ts`, `frontend/lib/csp.ts` (`img-src` z originem `SUPABASE_URL` tylko `https:`, test `csp.test.ts`), `frontend/app/not-found.tsx`, `error.tsx`, `global-error.tsx`; ręcznie `/browse` bez naruszeń CSP (D18 p.5); e2e nagłówka frontu w E8
 
 ### P11 - CSRF
 **Źle:** ciasteczko sesji `SameSite=None` albo bez `SameSite` w starszych przeglądarkach + brak sprawdzenia Origin.
