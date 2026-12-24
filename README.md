@@ -96,7 +96,7 @@ wypisuje). Ponowne uruchomienie niczego nie dubluje („already seeded: accounts
 
 | Zmienna | Od etapu | Skąd |
 |---|---|---|
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | E4 (zdjęcia) | Supabase → Project Settings → API; bucket **prywatny** `pigeon-photos`, limit 5 MB, typ `image/webp` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | E4 (zdjęcia); bez nich backend nie wystartuje | Supabase → Project Settings → API (klucz `service_role` albo `sb_secret_…`); bucket **prywatny** `pigeon-photos`, limit 5 MB, typ `image/webp` |
 | `STRIPE_SECRET_KEY` | E6 (płatności) | Stripe Dashboard → Developers → API keys, **tylko** `sk_test_…` |
 | `STRIPE_WEBHOOK_SECRET` | E6 | `pnpm stripe:secret` (wypisuje `whsec_…`), potem `docker compose --profile stripe up -d` |
 | `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | tylko przy `MAIL_TRANSPORT=resend` (produkcja) | Resend → API Keys; lokalnie e-maile idą do Mailpit |

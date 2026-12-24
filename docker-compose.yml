@@ -56,6 +56,9 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       SECURITY_ALERT_EMAIL: ${SECURITY_ALERT_EMAIL:-}
       SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET:-}
     networks: [edge, data, mail]
     mem_limit: 512m
     depends_on:

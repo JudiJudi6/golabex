@@ -51,7 +51,10 @@ upload `POST /storage/v1/object/<bucket>/<key>` (`x-upsert: false`, `content-typ
 `DELETE /storage/v1/object/<bucket>` z `{ prefixes }`, podpis `POST /storage/v1/object/sign/<bucket>` z
 `{ expiresIn, paths }`. Limity czasu (`AbortSignal.timeout`): upload 15 s, usunięcie 10 s, podpis 3 s. Odpowiedź
 inna niż 2xx albo przekroczenie czasu → `STORAGE_UNAVAILABLE` (zapis) albo `null` (odczyt). Logowane tylko
-`storageKey`, status HTTP i czas, nigdy nagłówki ani klucz. Ścieżki endpointów potwierdzić w dokumentacji Supabase przy T6.
+`storageKey`, status HTTP i czas, nigdy nagłówki ani klucz. Ścieżki potwierdzone na żywym projekcie 2026-12-24:
+podpis zwraca `[{ error, path, signedURL }]`, a `signedURL` jest względny (`/object/sign/…`), więc pełny URL to
+`${SUPABASE_URL}/storage/v1${signedURL}`; podpis dla ścieżki spoza żądania jest ignorowany. Kod:
+`backend/src/auctions/storage.service.ts`.
 
 ## 3. Konfiguracja Supabase
 

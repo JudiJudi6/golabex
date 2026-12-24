@@ -106,7 +106,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
 - [x] **T5 (P1)** katalog i szczegóły: filtry jako DTO, `sort` enum → stały `orderBy`, `pageSize` 1-50, `ACTIVE`/`ENDED` wg
   R5, okładka z cache podpisów. Testy: V33 (`q` z ładunkami SQL, `sort` spoza enum → 400), szkic/`BLOCKED`/`CANCELLED`
   nie w katalogu, `ACTIVE` po `ends_at` w `ENDED`, VX08 (część E4: brak pól płatności i aliasu) [→E2E].
-- [ ] **T6 (P1)** `StorageService` (D37: `fetch` do Storage API z limitami czasu, bez `@supabase/supabase-js`), konfiguracja
+- [x] **T6 (P1)** `StorageService` (D37: `fetch` do Storage API z limitami czasu, bez `@supabase/supabase-js`), konfiguracja
   `SUPABASE_*` fail closed, cache podpisów ograniczony rozmiarem (R11). Testy jednostkowe: cache (drugie żądanie w ciągu
   minuty nie woła podpisu, wygasły wpis woła), błąd/timeout podpisu → `null`.
 - [ ] **T7 (P1)** upload: trasa multipart (wyjątek w `JsonOnlyMiddleware` tylko dla `^/api/v1/auctions/[^/]+/photos$`),

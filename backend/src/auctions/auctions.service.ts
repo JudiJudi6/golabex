@@ -15,6 +15,7 @@ import {
 } from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
 import { lockEditableAuction } from './editable-auction.js';
+import { StorageService } from './storage.service.js';
 
 const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
 
@@ -33,7 +34,10 @@ const CATALOG_ORDER: Record<CatalogQueryDto['sort'], Prisma.AuctionOrderByWithRe
 
 @Injectable()
 export class AuctionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   async catalog(query: CatalogQueryDto): Promise<Page<AuctionSummaryView>> {
     const now = await this.databaseNow();
@@ -66,7 +70,7 @@ export class AuctionsService {
         take: query.pageSize,
       }),
     ]);
-    const urls = new Map<string, string | null>();
+    const urls = await this.storage.signedUrls(records.flatMap((record) => record.photos.map((photo) => photo.storageKey)));
     return { items: records.map((record) => toAuctionSummary(record, urls)), page: query.page, pageSize: query.pageSize, total };
   }
 
@@ -169,7 +173,8 @@ export class AuctionsService {
     if (record === null || !canViewAuction(record, viewer)) {
       throw new ApiError('NOT_FOUND');
     }
-    return toAuctionDetail(record, { viewer, urls: new Map(), serverNow: await this.databaseNow() });
+    const urls = await this.storage.signedUrls(record.photos.map((photo) => photo.storageKey));
+    return toAuctionDetail(record, { viewer, urls, serverNow: await this.databaseNow() });
   }
 
   private async pigeonForListing(tx: Prisma.TransactionClient, user: AuthUser, dto: CreateAuctionDto): Promise<string> {

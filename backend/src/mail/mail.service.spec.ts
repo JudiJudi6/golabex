@@ -16,6 +16,9 @@ function config(overrides: Record<string, string> = {}): AppConfig {
     MFA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
     MAIL_TRANSPORT: 'mailpit',
     MAIL_DAILY_BUDGET: '500',
+    SUPABASE_URL: 'https://project.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'unit-storage-key-'.repeat(2),
+    SUPABASE_BUCKET: 'pigeon-photos',
     ...overrides,
   });
   if (!result.ok) {

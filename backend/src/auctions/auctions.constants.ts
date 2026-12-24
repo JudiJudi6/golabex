@@ -19,6 +19,14 @@ export const CATALOG_SORTS = ['ENDING_SOON', 'NEWEST', 'PRICE_ASC', 'PRICE_DESC'
 
 export const DURATION_HOURS = { min: 1, max: 336 } as const;
 
+export const SIGNED_URL_TTL_SECONDS = 300;
+
+export const SIGNED_URL_REUSE_MARGIN_MS = 60_000;
+
+export const SIGNED_URL_CACHE_SIZE = 1000;
+
+export const STORAGE_TIMEOUT_MS = { upload: 15_000, remove: 10_000, sign: 3_000 } as const;
+
 export const MAX_BID_AMOUNT = 99_999_999;
 
 export const STARTING_PRICE = { min: 200, max: MAX_BID_AMOUNT } as const;

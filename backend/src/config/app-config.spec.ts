@@ -8,6 +8,9 @@ const validEnv = {
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   MAIL_TRANSPORT: 'mailpit',
   MAIL_DAILY_BUDGET: '500',
+  SUPABASE_URL: 'https://project.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY: `sb_secret_${'k'.repeat(31)}`,
+  SUPABASE_BUCKET: 'pigeon-photos',
 };
 
 function errorsFor(env: Record<string, string | undefined>): string[] {
@@ -24,6 +27,27 @@ describe('parseConfig', () => {
     expect(errorsFor({ ...validEnv, JWT_ACCESS_SECRET: undefined })).toEqual([
       expect.stringMatching(/^CONFIG_INVALID JWT_ACCESS_SECRET: is required/),
     ]);
+  });
+
+  it('V38 refuses to start without Supabase storage settings and names each variable', () => {
+    const errors = errorsFor({ ...validEnv, SUPABASE_URL: undefined, SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_BUCKET: undefined });
+    expect(errors).toEqual([
+      expect.stringMatching(/^CONFIG_INVALID SUPABASE_URL: is required/),
+      expect.stringMatching(/^CONFIG_INVALID SUPABASE_SERVICE_ROLE_KEY: is required/),
+      expect.stringMatching(/^CONFIG_INVALID SUPABASE_BUCKET: is required/),
+    ]);
+  });
+
+  it('V38 rejects a plain-http or path-carrying Supabase URL, a short key and a malformed bucket', () => {
+    expect(errorsFor({ ...validEnv, SUPABASE_URL: 'http://project.supabase.co' })[0]).toMatch(/^CONFIG_INVALID SUPABASE_URL/);
+    expect(errorsFor({ ...validEnv, SUPABASE_URL: 'https://project.supabase.co/storage' })[0]).toMatch(/^CONFIG_INVALID SUPABASE_URL/);
+    expect(errorsFor({ ...validEnv, SUPABASE_SERVICE_ROLE_KEY: 'short' })[0]).toMatch(/^CONFIG_INVALID SUPABASE_SERVICE_ROLE_KEY/);
+    expect(errorsFor({ ...validEnv, SUPABASE_BUCKET: '../etc' })[0]).toMatch(/^CONFIG_INVALID SUPABASE_BUCKET/);
+  });
+
+  it('V38 never puts the storage key into an error message', () => {
+    const key = `sb_secret_ with a space ${'x'.repeat(20)}`;
+    expect(errorsFor({ ...validEnv, SUPABASE_SERVICE_ROLE_KEY: key }).join('\n')).not.toContain('sb_secret_');
   });
 
   it('VX01 rejects mailpit transport in production', () => {

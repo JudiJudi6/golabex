@@ -405,6 +405,57 @@ describe('Auctions: drafts and publishing', () => {
       }
     });
 
+    describe('photo URLs', () => {
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      async function withPhoto(session: SessionCookies, token: string): Promise<{ id: string; storageKey: string }> {
+        const id = await listing(session, token);
+        const storageKey = `${id}/photo.webp`;
+        await prisma.auctionPhoto.create({ data: { auctionId: id, storageKey, position: 1 } });
+        return { id, storageKey };
+      }
+
+      it('VX19 signs photo URLs for a visible auction in the catalog and the detail', async () => {
+        const owner = await signedInAs(app, 'BREEDER');
+        const token = uniqueToken();
+        const { id, storageKey } = await withPhoto(owner.session, token);
+        const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(() =>
+          Promise.resolve(new globalThis.Response(JSON.stringify([{ error: null, path: storageKey, signedURL: `/object/sign/pigeon-photos/${storageKey}?token=t` }]))),
+        );
+        const signed = `https://storage.example.test/storage/v1/object/sign/pigeon-photos/${storageKey}?token=t`;
+        const shown = await detail(id);
+        expect(shown.status).toBe(200);
+        expect(shown.body).toMatchObject({ coverPhotoUrl: signed, photos: [{ url: signed }] });
+        expect(JSON.stringify(shown.body)).not.toContain('e2e-storage-key');
+        expect((catalogOf(await catalog(`q=${token}`)).items[0] as { coverPhotoUrl?: string }).coverPhotoUrl).toBe(signed);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('VX19 keeps reads at 200 with null URLs when storage is down', async () => {
+        const owner = await signedInAs(app, 'BREEDER');
+        const token = uniqueToken();
+        const { id } = await withPhoto(owner.session, token);
+        jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+        const shown = await detail(id);
+        expect(shown.status).toBe(200);
+        expect(shown.body).toMatchObject({ coverPhotoUrl: null, photos: [{ url: null }] });
+        const listed = await catalog(`q=${token}`);
+        expect(listed.status).toBe(200);
+        expect((catalogOf(listed).items[0] as { coverPhotoUrl?: string | null }).coverPhotoUrl).toBeNull();
+      });
+
+      it('VX19 never signs photos of an auction the viewer may not see', async () => {
+        const owner = await signedInAs(app, 'BREEDER');
+        const { id } = await withPhoto(owner.session, uniqueToken());
+        await setState(id, 'DRAFT');
+        const fetchMock = jest.spyOn(globalThis, 'fetch');
+        expect((await detail(id)).status).toBe(404);
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+    });
+
     it('VX07 answers 404 for an unknown auction and 400 for an id that is not a UUID', async () => {
       expect((await detail(UNKNOWN_ID)).status).toBe(404);
       const malformed = await detail('1 OR 1=1');

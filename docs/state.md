@@ -52,17 +52,18 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T5 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły) | T6 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); T1-T6 zrobione (opcjonalna sesja; moduł `backend/src/auctions`: tworzenie, publikacja, edycja, anulowanie, katalog, szczegóły, `StorageService` z cache podpisów, konfiguracja Supabase fail closed) | T7 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 T6** (`docs/design/auctions.md` §8, `docs/design/uploads.md` §2-§3): `StorageService` w `backend/src/auctions`
-(D37: `fetch` do Storage API, limity czasu 15/10/3 s, ścieżki potwierdzone na żywo 2026-12-24: podpis zwraca
-`[{ error, path, signedURL }]`, `signedURL` względny `/object/sign/…` do doklejenia za `${SUPABASE_URL}/storage/v1`),
-cache podpisów (≤ 1000 wpisów, ponowne użycie przy > 60 s ważności), `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/
-`SUPABASE_BUCKET` w `backend/src/config/app-config.ts` fail closed (klucz w nowym formacie `sb_secret_…`, nie JWT —
-nie wymagać formatu JWT). Podpisy wpiąć w `catalog` i `detail` (`urls` są dziś puste). Potem T7-T9 po kolei (jeden commit na zadanie,
+**E4 T7** (`docs/design/auctions.md` §8, `docs/design/uploads.md` §1): `POST /auctions/:id/photos` (multipart, wyjątek
+w `JsonOnlyMiddleware` tylko dla tej trasy, `FilesInterceptor` po guardach, mapowanie błędów Multera R8, semafor 2,
+limit 20/h/użytkownik), `image.ts` (sygnatura, `sharp` z `cache(false)`/`concurrency(1)`/`limitInputPixels`, WebP),
+etap 3 pod `lockEditableAuction` (`editable-auction.ts`), `DELETE /:id/photos/:photoId` z usunięciem obiektu po
+commicie. Nowe zależności: `sharp` 0.35.x, `@types/multer` (dev) — wpisy w `10`. W testach e2e `StorageService`
+podmieniony atrapą (dziś `createApp` nie ma podmiany providerów). Backend w Dockerze wymaga teraz `SUPABASE_*`
+(przekazywane przez compose); po T7 przebudować obraz. Potem T8-T9 po kolei (jeden commit na zadanie,
 opisy commitów i PR po angielsku), przed T10 `/plan-design-review` ekranów aukcji, na końcu T11 (`/review` + `/cso`,
 dokumenty). Nowe zależności E4: `sharp` 0.35.x i `@types/multer` (dev); `@supabase/supabase-js` **nie** (D37).
 Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; klucze są w `.env` (bucket sprawdzony
