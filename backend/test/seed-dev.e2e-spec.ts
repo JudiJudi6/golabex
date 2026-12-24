@@ -1,9 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { PasswordsService } from '../src/auth/passwords.service.js';
-import { DevSeedService, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON } from '../src/cli/dev-seed.service.js';
+import { DevSeedService, SEED_AUCTIONS, SEED_BLOCK_REASON, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON } from '../src/cli/dev-seed.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SecurityEventsService } from '../src/security-events/security-events.service.js';
-import { signedInAs } from './auth-helpers.js';
+import { Client, signedInAs } from './auth-helpers.js';
 import { createApp } from './create-app.js';
 
 const DEMO_PASSWORD = 'Zq8-local-demo-pass';
@@ -45,5 +45,40 @@ describe('seed-dev', () => {
       select: { status: true, decisionReason: true, decidedBy: { select: { role: true } } },
     });
     expect(application).toEqual({ status: 'APPROVED', decisionReason: SEED_DECISION_REASON, decidedBy: { role: 'ADMIN' } });
+  });
+
+  it('VX03 seeds the E4 demo auctions once, in every status, with valid times and a history', async () => {
+    await signedInAs(app, 'ADMIN');
+    await seed.seedAccounts(DEMO_PASSWORD);
+    await seed.seedAuctions();
+    const runsBefore = await prisma.securityEvent.count({ where: { type: 'SEED_EXECUTED' } });
+    expect((await seed.seedAuctions()).created).toEqual([]);
+    expect(await prisma.securityEvent.count({ where: { type: 'SEED_EXECUTED' } })).toBe(runsBefore);
+    const auctions = await prisma.auction.findMany({
+      where: { seller: { email: SEED_BREEDER } },
+      select: { id: true, status: true, endsAt: true, createdAt: true, blockedReason: true, bidCount: true, pigeon: { select: { ringNumber: true } } },
+    });
+    expect(auctions).toHaveLength(SEED_AUCTIONS.length);
+    const now = Date.now();
+    for (const expected of SEED_AUCTIONS) {
+      const auction = auctions.find((row) => row.pigeon.ringNumber === expected.ringNumber);
+      expect(auction?.status).toBe(expected.status);
+      expect(auction?.bidCount).toBe(0);
+      if (expected.endsInHours === null) {
+        expect(auction?.endsAt).toBeNull();
+      } else {
+        expect((auction?.endsAt?.getTime() ?? 0) > (auction?.createdAt.getTime() ?? 0)).toBe(true);
+        expect((auction?.endsAt?.getTime() ?? 0) > now).toBe(expected.endsInHours > 0);
+      }
+      expect(auction?.blockedReason).toBe(expected.status === 'BLOCKED' ? SEED_BLOCK_REASON : null);
+      expect(await prisma.auctionRevision.count({ where: { auctionId: auction?.id } })).toBeGreaterThan(0);
+    }
+    const guest = new Client(app);
+    for (const auction of auctions) {
+      const visible = auction.status === 'ACTIVE' || auction.status === 'ENDED_NO_BIDS';
+      expect((await guest.get(`/auctions/${auction.id}`)).status).toBe(visible ? 200 : 404);
+    }
+    const draftRing = SEED_AUCTIONS.find((auction) => auction.status === 'DRAFT')?.ringNumber ?? '';
+    expect((await guest.get(`/auctions?q=${draftRing}`)).body).toMatchObject({ total: 0 });
   });
 });

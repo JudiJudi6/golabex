@@ -90,7 +90,13 @@ pnpm cli:seed-dev
 Tworzy `buyer1@example.test`, `buyer2@example.test` (kupujący) i `breeder1@example.test` (hodowca przez zatwierdzony
 wniosek). Hasło wszystkich trzech to `SEED_DEMO_PASSWORD` z `.env` (generuje je `pnpm env:init`; skrypt go nie
 wypisuje). Ponowne uruchomienie niczego nie dubluje („already seeded: accounts”). Bez admina, przy słabym albo pustym
-`SEED_DEMO_PASSWORD` i przy `NODE_ENV=production` kończy się błędem (kod 1). Aukcje i płatności demo dochodzą w E4-E6.
+`SEED_DEMO_PASSWORD` i przy `NODE_ENV=production` kończy się błędem (kod 1).
+
+Od E4 skrypt dodaje też siedem aukcji `breeder1@example.test` (obrączki `PL-0420-…-9001`…`9007`): szkic, trzy
+aktywne (koniec za 2 h, około 3 dni i około 12 dni), zakończoną bez ofert, anulowaną i zablokowaną przez moderację,
+bez zdjęć (okładka pusta; zdjęcia dodaje się w UI hodowcy). Czasy liczone od zegara bazy w chwili uruchomienia, więc
+aktywne aukcje po kilku dniach same się kończą; ponowne uruchomienie ich nie odświeża („already seeded: auctions”),
+pomaga dopiero świeża baza. Płatności demo dochodzą w E6.
 
 ## Klucze usług zewnętrznych (per etap)
 

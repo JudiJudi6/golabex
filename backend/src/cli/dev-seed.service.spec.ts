@@ -21,4 +21,16 @@ describe('seed-dev guards', () => {
     const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService);
     await expect(seed.seedAccounts('Zq8-local-demo-pass')).rejects.toThrow(SeedError);
   });
+
+  it.each([
+    ['no demo breeder', null, { id: 'admin' }],
+    ['a demo account that is not a breeder', { id: 'breeder', role: 'BUYER' }, { id: 'admin' }],
+    ['no admin', { id: 'breeder', role: 'BREEDER' }, null],
+  ])('VX03 refuses to seed auctions with %s', async (_case, breeder, admin) => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(breeder), findFirst: jest.fn().mockResolvedValue(admin) },
+    } as unknown as PrismaService;
+    const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService);
+    await expect(seed.seedAuctions()).rejects.toThrow(SeedError);
+  });
 });

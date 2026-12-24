@@ -121,8 +121,11 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   Stan: `account-auctions.controller.ts`, `admin-auctions.controller.ts`, `seller-block.ts` (`updateManyAndReturn` +
   rewizje, wołane z `AdminAccountsService.block` w tej samej transakcji, liczba w `ADMIN_ACTION.details.blockedAuctions`);
   zablokowane są wszystkie `ACTIVE`, także po `ends_at` przed zamknięciem (E6 nie zamknie ich jako sprzedanych).
-- [ ] **T9 (P2)** `seed-dev` część E4 (`DRAFT`, `ACTIVE`, `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED`, bez zdjęć; `created_at`
+- [x] **T9 (P2)** `seed-dev` część E4 (`DRAFT`, `ACTIVE`, `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED`, bez zdjęć; `created_at`
   ustawiane jawnie przed `ends_at`, CHECK `auctions_ends_after_created`). Test: `dev-seed.service.spec.ts`.
+  Stan: `DevSeedService.seedAuctions` (siedem aukcji, obrączki `PL-0420-…-9001`…`9007`, rewizje z czasami zgodnymi z
+  przebiegiem, blokada moderacyjna z powodem `Misleading description (seed-dev)`), wołane przez `seed-dev.ts` po kontach;
+  testy `dev-seed.service.spec.ts` i `backend/test/seed-dev.e2e-spec.ts`.
 - [ ] **T10 (P1)** frontend po `/plan-design-review`: katalog (`/`), szczegóły (`/auctions/[id]`), szkic i edycja ze zdjęciami,
   „moje aukcje”; `api-client` z `delete` i wysyłką `FormData`; CSP `img-src` z originem `SUPABASE_URL` (env frontu); `<img>`
   z jednym ponownym pobraniem przy błędzie. Testy `frontend/lib` + `/qa` + V32.
