@@ -141,4 +141,28 @@ describe('api client', () => {
     await expect(client.patch('/account/profile', { displayName: 'Anna' })).resolves.toEqual({ displayName: 'Anna' });
     expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({ method: 'PATCH', body: '{"displayName":"Anna"}' });
   });
+
+  it('sends a photo form without a JSON content type and repeats it after a refresh', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json(201, { photos: [{ id: 'p1', url: null }] }));
+    const form = new FormData();
+    form.append('photos', new Blob(['x'], { type: 'image/png' }), 'a.png');
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.postForm('/auctions/a1/photos', form)).resolves.toEqual({ photos: [{ id: 'p1', url: null }] });
+    const repeated = fetchMock.mock.calls[2]?.[1];
+    expect(repeated?.body).toBe(form);
+    expect(repeated?.headers).toEqual({ Accept: 'application/json' });
+  });
+
+  it('sends DELETE and resolves a 204 without a body', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: fetchMock }).delete('/auctions/a1/photos/p1')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0]).toEqual([
+      '/api/v1/auctions/a1/photos/p1',
+      { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: undefined },
+    ]);
+  });
 });

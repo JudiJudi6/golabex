@@ -31,11 +31,12 @@ export function createApiClient(deps: ApiClientDeps) {
   let refreshing: Promise<boolean> | null = null;
 
   async function send(path: string, method: string, body: unknown): Promise<Response> {
+    const json = body !== undefined && !(body instanceof FormData);
     return deps.fetch(`${API_PREFIX}${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: json ? { Accept: 'application/json', 'Content-Type': 'application/json' } : { Accept: 'application/json' },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   }
 
@@ -67,6 +68,8 @@ export function createApiClient(deps: ApiClientDeps) {
     getWithOptionalSession: <T>(path: string) => request<T>('GET', path, undefined, true),
     post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
     patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+    postForm: <T>(path: string, form: FormData) => request<T>('POST', path, form),
+    delete: (path: string) => request<void>('DELETE', path),
   };
 }
 

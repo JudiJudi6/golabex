@@ -128,7 +128,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   przebiegiem, blokada moderacyjna z powodem `Misleading description (seed-dev)`), wołane przez `seed-dev.ts` po kontach;
   testy `dev-seed.service.spec.ts` i `backend/test/seed-dev.e2e-spec.ts`.
 - [ ] **T10 (P1)** frontend wg §12 (po `/plan-design-review` 2026-12-24, DE1-DE16), jeden commit na podzadanie:
-  - [ ] **T10a** `frontend/lib`: `formatPln`, `parsePln`, `formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`,
+  - [x] **T10a** `frontend/lib`: `formatPln`, `parsePln`, `formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`,
     etykiety w `models.ts`, kody E4 w `codeToMessage`; `api-client` z `delete` i `postForm` (`FormData` bez nagłówka
     `Content-Type`); testy Jest.
   - [ ] **T10b** CSP: `img-src` z originem `SUPABASE_URL` (env kontenera frontu, tylko origin `https:`; brak albo zły
