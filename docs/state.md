@@ -22,7 +22,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Lokalne repozytorium bez remote:
+Dokumentacja projektowa po pełnym `/autoplan` (D1-D32, P1-P51, macierz V/VE/VX). Repozytorium na GitHubie `JudiJudi6/golabex` (publiczne, `origin`; gałęzie wypchnięte, stos PR #1-#5 czeka na scalenie):
 `main` (pusty commit), `docs/project-plan` (dokumentacja), `feat/e0a-skeleton` (E0a zamknięty),
 `feat/e1-auth` (od `feat/e0a-skeleton`, E1 zamknięty), `feat/e2-mfa` (od `feat/e1-auth`, E2 zamknięty),
 `feat/e3-rbac` (od `feat/e2-mfa`, E3 zamknięty).
@@ -52,19 +52,19 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| - | | | |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 | `/plan-eng-review` zrobiony 2026-12-24 (R1-R13, D36, D37, SD37, SD38, VX18); kod nie zaczęty | T1 |
+| README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4 Aukcje i zdjęcia**: utworzyć gałąź `feat/e4-auctions` od `feat/e3-rbac` i uruchomić `/plan-eng-review` na
-`docs/design/auctions.md` i `docs/design/uploads.md` (wiersz E4 w `docs/14-plan-implementacji.md`: katalog z
-filtrami, szkic `DRAFT` i publikacja, edycja do pierwszej oferty, anulowanie, historia zmian, `canViewAuction`,
-zdjęcia przez Supabase z `sharp` i signed URL, `seed-dev` część aukcji, blokada użytkownika blokuje jego aktywne
-aukcje w tej samej transakcji co blokada konta, `design/admin.md` §2). Wynik: lista zadań T1-Tn w
-`design/auctions.md`, poprawki w `docs/`, nowe decyzje przed kodem. Testy mockują Supabase na granicy modułu
-(CLAUDE.md §6 p.4), więc klucze Supabase potrzebne dopiero do pokazu na żywo; wtedy poprosić użytkownika
-(„Czeka na użytkownika”). Sprawdzenie: `pnpm --filter backend test`, `test:e2e` (wyjście do pliku, SD36),
-`pnpm --filter frontend test`, lint, typecheck.
+**E4 T1** (`docs/design/auctions.md` §8): `@OptionalSession()` wg D36 w `backend/src/common/auth` (`JwtAuthGuard`: brak
+ciasteczka → gość, złe ciasteczko → 401; `RolesGuard` jak dla publicznej), ponowienie żądania po nieudanym
+odświeżeniu w `frontend/lib/api-client.ts`, testy VX18 i test klienta. Potem T2-T9 po kolei (jeden commit na zadanie,
+opisy commitów i PR po angielsku), przed T10 `/plan-design-review` ekranów aukcji, na końcu T11 (`/review` + `/cso`,
+dokumenty). Nowe zależności E4: `sharp` 0.35.x i `@types/multer` (dev); `@supabase/supabase-js` **nie** (D37).
+Testy podmieniają `StorageService`, więc klucze Supabase nie są potrzebne do testów; backend E4 bez nich nie wystartuje
+lokalnie (D19) — wtedy poprosić użytkownika („Czeka na użytkownika”). Sprawdzenie: `pnpm --filter backend test`,
+`test:e2e` (wyjście do pliku, SD36), `pnpm --filter frontend test`, lint, typecheck.
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
@@ -72,8 +72,8 @@ Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
-| Repozytorium GitHub (potrzebne w E0b) | użytkownik poda URL wkrótce (2026-12-24); agent doda remote i zapyta o push | 2026-12-23 |
-| Supabase (od E4) | projekt, **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` w `.env` | 2026-12-23 |
+| Supabase (od E4) | projekt `zxmunqcppohiqrygniwz` istnieje; potrzebny **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`) i w `.env`: `SUPABASE_URL=https://zxmunqcppohiqrygniwz.supabase.co`, `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API). Bez nich backend od E4 nie wystartuje (D19); testy ich nie potrzebują | 2026-12-23 |
+| Scalanie PR #1-#5 | stos PR na GitHubie (`JudiJudi6/golabex`, publiczne): scalać po kolei #1 → #5 jako merge commit, nie squash | 2026-12-24 |
 | Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 
@@ -102,11 +102,11 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Etap | Status | Data |
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
-| E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, bez remote) | 2026-12-23 |
-| E0b CI i łańcuch dostaw | - (wymaga repozytorium GitHub) | |
-| E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, bez remote) | 2026-12-23 |
-| E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, bez remote) | 2026-12-24 |
-| E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, bez remote) | 2026-12-24 |
+| E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, PR #2) | 2026-12-23 |
+| E0b CI i łańcuch dostaw | - (repozytorium GitHub już jest: `JudiJudi6/golabex`) | |
+| E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, PR #3) | 2026-12-23 |
+| E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
+| E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | - | |
 | E5 Licytacja | - | |
 | E6 Zakończenie i płatność | - | |

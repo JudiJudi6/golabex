@@ -51,6 +51,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="AUCTION_NOT_DRAFT"></a>`AUCTION_NOT_DRAFT` | 409 | publikacja aukcji, która nie jest szkicem | odświeżenie stanu |
 | <a id="PHOTO_LIMIT"></a>`PHOTO_LIMIT` | 409 | po dodaniu byłoby więcej niż 5 zdjęć | komunikat z limitem |
 | <a id="RING_NUMBER_TAKEN"></a>`RING_NUMBER_TAKEN` | 409 | numer obrączki należy do innego właściciela albo gołąb jest już wystawiony | błąd pod polem |
+| <a id="PIGEON_DATA_MISMATCH"></a>`PIGEON_DATA_MISMATCH` | 409 | ponowne wystawienie gołębia z innymi `breed`/`sex`/`hatchYear` niż zapisane (E4 R6) | błąd przy formularzu |
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
 | <a id="APPLICATION_NOT_PENDING"></a>`APPLICATION_NOT_PENDING` | 409 | decyzja o wniosku, który nie jest już `PENDING` (np. drugi admin zdecydował wcześniej, od E3) | odświeżenie listy wniosków |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
@@ -125,7 +126,7 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | GET | `/` | P | `?q&breed&sex&minHatchYear&maxHatchYear&minPrice&maxPrice&status=ACTIVE\|ENDED&sort=ENDING_SOON\|NEWEST\|PRICE_ASC\|PRICE_DESC&page&pageSize`; domyślnie `status=ACTIVE`, `sort=ENDING_SOON` | `200 { items: [auctionSummary], page, pageSize, total }` |
 | GET | `/:id` | P | - | `200 auctionDetail` / `404` (wg `canViewAuction`: `DRAFT` tylko właściciel; `BLOCKED`/`CANCELLED` właściciel i admin) |
 | GET | `/:id/bids` | P | `?page` | `200 { items: [{ bidderAlias, amount, createdAt }], page, pageSize, total }` / `404` jak wyżej |
-| POST | `/` | H | `{ ringNumber, breed, sex, hatchYear, title, description, startingPrice, durationHours }` | `201 auctionDetail` (status `DRAFT`) / `409 RING_NUMBER_TAKEN` |
+| POST | `/` | H | `{ ringNumber, breed, sex, hatchYear, title, description, startingPrice, durationHours }` | `201 auctionDetail` (status `DRAFT`) / `409 RING_NUMBER_TAKEN`, `PIGEON_DATA_MISMATCH` |
 | POST | `/:id/publish` | H +właściciel | - | `200 auctionDetail` (`ACTIVE`, `endsAt` = czas bazy + `durationHours`) / `409 AUCTION_NOT_DRAFT` |
 | PATCH | `/:id` | H +właściciel | `{ title?, description? }` | `200 auctionDetail` / `409 AUCTION_HAS_BIDS` (dozwolone w `DRAFT` i w `ACTIVE` przy 0 ofert) |
 | POST | `/:id/cancel` | H +właściciel | - | `200` / `409 AUCTION_HAS_BIDS` (z `DRAFT` albo z `ACTIVE` przy 0 ofert) |
@@ -134,6 +135,12 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | POST | `/:id/bids` | B | `{ amount }` | `201 { bid, auction: { currentPrice, bidCount, endsAt, minNextBid }, myAlias, serverNow }` / `409 BID_TOO_LOW`, `BID_TOO_HIGH`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, `ALREADY_LEADING` / `404` (`DRAFT`, niewidoczna) / `503 SERVICE_BUSY` |
 | POST | `/:id/reports` | B | `{ reason, details }` | `201` / `409 REPORT_OPEN`, `OWN_AUCTION` |
 | POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
+
+`GET /` i `GET /:id` (w E5 także `GET /:id/bids`) to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
+ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
+`409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji powstają w E4
+poza `/:id/bids` (E5), `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
+`null`).
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
