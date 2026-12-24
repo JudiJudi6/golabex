@@ -152,3 +152,28 @@ krytyczny, odtworzony dwukrotnie i poprawiony:
 | Błąd | Przyczyna | Poprawka | Test |
 |---|---|---|---|
 | „Log out” po 15 min bezczynności nie kończy sesji: sesja w bazie i ciasteczko refresh zostają, następne wejście loguje ponownie | `/auth/logout` był na liście ścieżek bez ponowienia w kliencie, a endpoint wymaga ważnego access tokenu; 401 połknięte w `logout()` | usunięcie `/auth/logout` z `NO_RETRY_PATHS` w `frontend/lib/api-client.ts`: klient odświeża i powtarza wylogowanie | VX14 |
+
+### 3.3. /qa E3 (2026-12-24)
+
+Przeglądarka bez głowy (gstack `$B`, Chromium 151), stos Docker na `http://localhost:8080`, Mailpit, konta
+syntetyczne `qa-*@example.test` (admin z `create-admin`, kupujący z rejestracji i linku z Mailpit). Sprawdzone przy
+375 i 1280 px: nawigacja wg roli (BUYER, BREEDER, ADMIN bez MFA, ADMIN z MFA), BUYER i BREEDER na `/admin/*` →
+`/` bez treści admina (SSR pokazuje tylko „Loading…”), profil (błąd pola i zapis), zmiana hasła (złe hasło, sukces
+z wyczyszczeniem pól), wniosek hodowcy (błędy pól, PENDING, REJECTED z przyczyną i „Apply again” z poprzednimi
+wartościami, APPROVED, 409 `APPLICATION_OPEN` → stan oczekujący, ADMIN → „Breeder applications are for buyer
+accounts.”), `/admin` → `/admin/users`, filtry w adresie i nieznane parametry ignorowane, stronicowanie (23 konta),
+blokada (walidacja przyczyny w kliencie, sesje celu unieważnione: `/auth/me` i `/auth/refresh` → 401, logowanie →
+401, e-mail bez przyczyny), odblokowanie, zakładki wniosków, zatwierdzenie i odrzucenie. Konsola bez naruszeń CSP i
+błędów hydratacji. Ocena zdrowia 95 → 99. Raport: `.gstack/qa-reports/run-20261224T181736Z/`. Trzy błędy
+poprawione w tym samym etapie:
+
+| Błąd | Przyczyna | Poprawka | Test |
+|---|---|---|---|
+| `/admin/users` przy 375 px przewija się w poziomie (dokument 696 px) | tekst `sr-only` w komórce akcji ma `position: absolute`, a kontener `TableScroll` nie był pozycjonowany, więc tekst wychodził poza obcięcie regionu | `relative` na `TableScroll` (`frontend/components/ui.tsx`) | powtórzenie /qa: szerokość dokumentu 375 |
+| po „Unblock” fokus spada na `body` (wbrew `ui.md` §9.1: fokus na nowy przycisk wiersza) | `disabled` na przycisku, który ma fokus | `aria-disabled` i blokada kliknięcia w trakcie żądania (`frontend/app/admin/users/page.tsx`) | powtórzenie /qa kliknięciem i klawiaturą |
+| po „Reject” w dialogu, „Back” i „Apply again” fokus spada na `body` | kliknięty przycisk znika z DOM przy zamianie widoku | `autoFocus` na polu przyczyny, na „Reject” po „Back” i na „Farm name” tylko w ścieżce „Apply again” | powtórzenie /qa; zwykłe wejście na stronę bez autofokusu |
+
+Odłożone (niski priorytet, dostępność i UX, nie zabezpieczenia; w `state.md` „Znane problemy”): po zatwierdzeniu
+lub odrzuceniu fokus wraca na `body`, bo wyzwalacz znika z listy oczekujących (luka w `ui.md`); ręcznie wpisane
+`?page=7` ląduje na stronie 1 zamiast ostatniej (scenariusz DR13 po mutacji działa); przyczyna odrzucenia w tabeli
+ucięta do jednej linii, pełny tekst w `title` i w DOM.

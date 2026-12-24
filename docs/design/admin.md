@@ -134,20 +134,22 @@ T10 → T11 → T12.
   (stany z `ui.md` §9), `/admin` → `/admin/users` (do E7), `/admin/users`, `/admin/applications`; po zmianie roli
   odświeżenie `/me`. `/plan-design-review` zrobiony (§11, projekt w `ui.md` §9.1); po kodzie `/design-review` i `/qa`.
   Podzadania:
-  - [ ] **T11a** `ui.tsx`: `Button` `danger`, `TextArea`, `SelectField`, `StatusBadge`, `Dialog`, `Pagination`,
+  - [x] **T11a** `ui.tsx`: `Button` `danger`, `TextArea`, `SelectField`, `StatusBadge`, `Dialog`, `Pagination`,
     `TableScroll`, `RequireRole`; `api-client.ts` metoda `patch`; `lib/format.ts` `formatDateTime`;
     `fieldErrors(fields, overrides)`. Testy Jest: `formatDateTime`, nadpisania komunikatów, `patch` (DR9, DR10, DR14).
-  - [ ] **T11b** nagłówek wg ról E3, `app/account/layout.tsx` (zakładki), `/account` profil (DR1, DR4).
-  - [ ] **T11c** formularz hasła na `/account/security` (h2 Password przed MFA); `reload()` po `INVALID_CREDENTIALS`
+  - [x] **T11b** nagłówek wg ról E3, `app/account/layout.tsx` (zakładki), `/account` profil (DR1, DR4).
+  - [x] **T11c** formularz hasła na `/account/security` (h2 Password przed MFA); `reload()` po `INVALID_CREDENTIALS`
     także w formularzach MFA tej strony, żeby blokada z D6 p.9 kończyła się na `/login` (DR7).
-  - [ ] **T11d** `/account/breeder-application`: stany z tabeli `ui.md` §9.1, „Apply again” z poprzednimi wartościami
+  - [x] **T11d** `/account/breeder-application`: stany z tabeli `ui.md` §9.1, „Apply again” z poprzednimi wartościami
     (DR4, DR5).
-  - [ ] **T11e** `/admin` → `/admin/users`; `/admin/users`: filtry w adresie, tabela, modal blokady z tekstem skutków
+  - [x] **T11e** `/admin` → `/admin/users`; `/admin/users`: filtry w adresie, tabela, modal blokady z tekstem skutków
     E3, odblokowanie (DR2, DR6, DR11-DR13, DR15).
-  - [ ] **T11f** `/admin/applications`: zakładki statusu, tabela, dialog przeglądu z zatwierdzeniem i odrzuceniem,
+  - [x] **T11f** `/admin/applications`: zakładki statusu, tabela, dialog przeglądu z zatwierdzeniem i odrzuceniem,
     obsługa `APPLICATION_NOT_PENDING` (DR3).
   - [ ] **T11g** `pnpm --filter frontend lint`, `typecheck`, `test`; `/design-review` i `/qa` przy 375 i 1280 px
     kontami z `pnpm cli:seed-dev` (stany z tabeli `ui.md` §9.1, BUYER na `/admin/users` bez mignięcia treści).
+    Stan 2026-12-24: lint, typecheck, testy (44/44) i `/qa` zrobione (kontami syntetycznymi zamiast seed, bo hasło
+    seed jest w `.env`; 3 błędy poprawione, `12` §3.3); zostaje `/design-review`.
 - [ ] **T12 (P1)** domknięcie: `/review` + `/cso`, `08`, `09` (P60-P62), `fragmenty-kodu.md`, `12`,
   `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`.
 

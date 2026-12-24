@@ -44,17 +44,19 @@ W bazie dev konta `/qa` E2: `qa-admin-26061@example.test`, `qa-admin2-26061@exam
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11 (frontend, T11a-T11g; `/plan-design-review` zrobiony) |
+| E3 RBAC i konto | `docs/design/admin.md` §7-§10, D34 | plan po `/plan-eng-review` (D34, T1-T12); T1-T10 zrobione (backend E3 kompletny): `RolesGuard` (VX16, VE31), `StepUpService`, `pagination.ts`, profil i zmiana hasła (VE34), wnioski hodowcy (VE33), admin użytkowników (VE32), rejestry, `seed-dev` część E3 (VX03) | T11a-T11f zrobione (commit `de8df8d`), T11g: lint, typecheck, testy frontendu (44/44) i `/qa` zrobione (3 błędy poprawione, ocena 95 → 99, `12` §3.3); zostaje `/design-review`, potem T12 |
 
 ## Następny krok
 
-**E3 na gałęzi `feat/e3-rbac`, zadanie T11 (frontend)**: `/plan-design-review` zrobiony (`docs/design/admin.md`
-§11, decyzje DR1-DR15, projekt ekranów w `docs/design/ui.md` §9.1). Implementacja w kolejności T11a-T11g z
-`admin.md` §7: komponenty i `lib` (T11a, testy Jest), nagłówek i układ konta z profilem (T11b), formularz hasła
-(T11c), wniosek hodowcy (T11d), `/admin/users` (T11e), `/admin/applications` (T11f), potem lint, typecheck, testy
-frontendu, `/design-review` i `/qa` na 375 i 1280 px z kontami z `pnpm cli:seed-dev` (T11g). Potem T12 (`/review` +
-`/cso`, `08`, `09`, `fragmenty-kodu.md`, `12`, `raport.md`, `scenariusz-obrony.md`, `/document-release`). Sprawdzenie
-po każdej zmianie: `pnpm --filter frontend test`, lint, typecheck; przy zmianach backendu także testy backendu.
+**E3 na gałęzi `feat/e3-rbac`, dokończenie T11g, potem T12**: ekrany konta i admina są zaimplementowane i
+przeszły `/qa` (2026-12-24, raport `.gstack/qa-reports/run-20261224T181736Z/`, wynik w `docs/12-weryfikacja.md`
+§3.3). Następnie `/design-review` na `http://localhost:8080` przy 375 i 1280 px: `/account`, `/account/security`,
+`/account/breeder-application`, `/admin/users`, `/admin/applications` wobec `docs/design/ui.md` §9.1 (konta QA:
+admin z `node dist/cli/create-admin.js` z hasłem na stdin i MFA, kupujący z rejestracji i linku z Mailpit; hasła
+seed są w `.env`, którego agent nie czyta). Poprawki w `frontend/`, commit, potem T12 (`/review` + `/cso`, `08`,
+`09` P60-P62, `fragmenty-kodu.md`, `12`, `raport.md`, `scenariusz-obrony.md`, `/document-release`; rozważyć
+odrzucanie przyczyny z samych spacji po stronie serwera). Sprawdzenie po każdej zmianie: `pnpm --filter frontend
+test`, lint, typecheck; przy zmianach backendu także testy backendu.
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 ## Czeka na użytkownika
@@ -78,6 +80,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
 | `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
+| E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); ręczne `?page=7` na `/admin/users` ląduje na stronie 1 zamiast ostatniej; przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
 | Pełne e2e na Windows potrafi sporadycznie paść natywnym błędem Node `0xC0000409`, gdy wyjście idzie przez potok przy obciążonej maszynie (3 razy 2026-12-24 przy trzech równoległych agentach, 2 razy przy E3 T8 przy bezpośrednim `node … jest` z wyjściem do pliku, w Git Bash jako exit 127; przerywa w losowym miejscu, ponowienie przechodzi) | uruchomić ponownie albo zapisać wyjście do pliku zamiast potoku; SD36 | 2026-12-24 |
 | `/cso` E2 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
