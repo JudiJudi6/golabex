@@ -93,7 +93,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   złe ciasteczko → 401), `RolesGuard` traktuje trasę jak publiczną; `AuthUser.mfa` przekazywane do `canViewAuction`.
   Klient API frontu: po nieudanym odświeżeniu jedno ponowne wysłanie żądania (ciasteczka już wyczyszczone).
   Testy: VX18 (gość, złe ciasteczko → 401, po wylogowaniu trasa działa jako gość), test jednostkowy klienta.
-- [ ] **T2 (P1)** szkielet modułu: `auctions.constants.ts` (limity pól, presety, `PHOTO_LIMIT = 5`, czasy podpisu, `minNextBid`
+- [x] **T2 (P1)** szkielet modułu: `auctions.constants.ts` (limity pól, presety, `PHOTO_LIMIT = 5`, czasy podpisu, `minNextBid`
   wg D8 jako czysta funkcja do ponownego użycia w E5), `can-view-auction.ts` + test tabelaryczny (5 widzów × 8 statusów),
   DTO (`@Trim()` D35, `ringNumber` do wielkich liter, `hatchYear` w serwisie), mapowanie wyjścia `auctionSummary`/`auctionDetail`.
 - [ ] **T3 (P1)** szkic i publikacja: `POST /auctions` (gołąb + aukcja + rewizja w transakcji, ponowne wystawienie,

@@ -1,0 +1,33 @@
+export const RING_NUMBER_PATTERN = /^[A-Z]{2}-[0-9]{4}-[0-9]{2}-[0-9]{1,6}$/;
+
+export const AUCTION_FIELD_LENGTHS = {
+  title: { min: 5, max: 100 },
+  description: { min: 0, max: 2000 },
+} as const;
+
+export const MIN_HATCH_YEAR = 1990;
+
+export const DURATION_HOURS = { min: 1, max: 336 } as const;
+
+export const MAX_BID_AMOUNT = 99_999_999;
+
+export const STARTING_PRICE = { min: 200, max: MAX_BID_AMOUNT } as const;
+
+export const BID_STEPS = [
+  { below: 10_000, step: 500 },
+  { below: 100_000, step: 1_000 },
+  { below: 1_000_000, step: 5_000 },
+] as const;
+
+export const TOP_BID_STEP = 10_000;
+
+export type PriceState = { startingPrice: number; currentPrice: number; bidCount: number };
+
+export function bidStep(currentPrice: number): number {
+  return BID_STEPS.find((threshold) => currentPrice < threshold.below)?.step ?? TOP_BID_STEP;
+}
+
+export function minNextBid(auction: PriceState): number | null {
+  const next = auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + bidStep(auction.currentPrice);
+  return next > MAX_BID_AMOUNT ? null : next;
+}
