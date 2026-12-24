@@ -59,9 +59,8 @@ typecheck. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Termin oddania projektu i obrony | data; od niej zależy, które poziomy zakresu z `14` (CEO-7) realizujemy | 2026-12-23 |
-| Podział prac w zespole | propozycja w `14-plan-implementacji.md` (A: auth/MFA, B: aukcje/licytacja/upload, C: RBAC/admin/płatności/logi/infra) albo inny; kto commituje którą część (PDF §8) | 2026-12-23 |
-| Repozytorium GitHub (opcjonalnie teraz, potrzebne w E0b) | utworzyć repo (prywatne + dostęp prowadzącego albo publiczne), podać URL; agent doda remote i zapyta o push | 2026-12-23 |
+| Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
+| Repozytorium GitHub (potrzebne w E0b) | użytkownik poda URL wkrótce (2026-12-24); agent doda remote i zapyta o push | 2026-12-23 |
 | Supabase (od E4) | projekt, **prywatny** bucket `pigeon-photos` (limit 5 MB, typ `image/webp`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` w `.env` | 2026-12-23 |
 | Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
