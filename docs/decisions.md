@@ -357,6 +357,7 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
    otwartych sesji; gdy Stripe zwraca sesję `complete`, płatność zostaje `PENDING` i kończy ją webhook. Webhook
    `completed` dla płatności `EXPIRED` albo aukcji `BLOCKED`: stan bez zmian, zdarzenie `PAID_AFTER_EXPIRY` (`HIGH`,
    `paymentId`, `auctionId`), zwrot wykonywany ręcznie w panelu Stripe (`13-dlug-bezpieczenstwa.md`) (ENG-6, CEO-12).
+   Zmienione w D42: blokada nie czeka na Stripe, a płatność `PENDING` opłacona na aukcji `BLOCKED` przechodzi w `EXPIRED`.
 9. Przekazanie gołębia po płatności i wypłata dla hodowcy (Stripe Connect) są poza zakresem (DES-8, CEO-15).
 
 **Uzupełnienie (przegląd E6, 2026-12-25).**
@@ -446,7 +447,7 @@ Test e2e przechodzi po liście wszystkich tras i sprawdza, że każda bez `@Publ
 4. Logi aplikacyjne: `nestjs-pino`, JSON, redakcja `cookie`, `authorization`, `stripe-signature`, pól `password`,
    `token`, `code`, `secret` oraz nagłówka odpowiedzi `set-cookie` (ENG-20). Wartości od użytkownika w logach są
    polami JSON, nie sklejanym tekstem (log injection, CWE-117).
-5. **Alerting**: zdarzenie `HIGH` wysyła e-mail na `SECURITY_ALERT_EMAIL` (najwyżej jeden na typ na 10 min).
+5. **Alerting**: zdarzenie `HIGH` wysyła e-mail na `SECURITY_ALERT_EMAIL` (najwyżej jeden na typ na 10 min; mechanizm: D41).
    Panel admina pokazuje zdarzenia z filtrem.
 6. Retencja: 90 dni zdarzeń, 30 dni sesji po wygaśnięciu, usunięcie kont `PENDING_VERIFICATION` starszych niż 7 dni.
    To skrypt konserwacyjny uruchamiany ręcznie rolą superusera według `11-scenariusz-wdrozenia.md`, nie zadanie
@@ -732,6 +733,7 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
    nie czeka na Stripe. Konto, sesje i aukcje są blokowane w transakcji, a płatności wygasza po commicie ta sama funkcja,
    której używa harmonogram; kandydatem jest płatność po terminie **albo** kupującego `BLOCKED`, więc awaria Stripe jest
    nadrabiana w następnym przebiegu. Aukcja wygrana przez zablokowanego przechodzi w `UNPAID` w ok. 5 min, nie po 72 h.
+   Od D42 blokada sprzedawcy obejmuje też jego aukcje `AWAITING_PAYMENT`.
 3. Blokada zamraża konto także wobec tokenów e-mail wydanych wcześniej: `verify-email` i `reset-password` na koncie
    `BLOCKED` → 400 `INVALID_TOKEN` bez zmian, a przejście do `ACTIVE` jest wyłącznie warunkowym `UPDATE … WHERE
    status = 'PENDING_VERIFICATION'` (przegląd E1, R3).
@@ -1055,3 +1057,65 @@ bazy, e-maile i Stripe i tak w aplikacji); zamykanie dopiero przy odczycie aukcj
 **Weryfikacja.** VE02 (unit), V25.
 
 **OWASP.** A03 (mniej komponentów), A10.
+
+---
+
+## D41 - Alerty `HIGH` z odczytu dziennika co 30 s, nie z miejsca zapisu -> PRZYJĘTE (2026-12-25, przegląd E7)
+
+**Problem.** D15 p.5 i `admin.md` §5 zakładały wysyłkę przez `runAfterCommit` tam, gdzie zdarzenie powstaje. To ma cztery
+wady: każde nowe miejsce zapisu `HIGH` musi pamiętać o alercie; zdarzenie z CLI (`ADMIN_CREATED`) powstaje w innym procesie;
+zapis wewnątrz transakcji mógłby wysłać alert o czymś, co się potem wycofało; `MailService` zależy od `SecurityEventsService`,
+więc odwrotna zależność tworzy cykl.
+
+**Decyzja.**
+1. `SecurityAlertsService.sendPending()` uruchamiany przez harmonogram (D40) co 30 s czyta z `security_events` zdarzenia `HIGH`
+   z ostatnich 15 min. Widzi tylko wiersze zatwierdzone, z każdego procesu.
+2. Zgłoszone id są pamiętane w procesie. Na każdy typ najwyżej jeden e-mail na 10 min; zdarzenia z tego czasu trafiają do
+   następnego e-maila jako liczba, więc żadne nie ginie.
+3. Treść: typ (stała z kodu), liczba, czas pierwszego i ostatniego, `requestId` ostatniego, link do panelu z filtrem. Bez `details`, IP
+   i danych użytkownika: skrzynka pocztowa nie jest drugim dziennikiem.
+4. `security-alert` nie zużywa dziennego budżetu e-maili i nie jest przez niego wstrzymywany. Inaczej atakujący najpierw
+   wyczerpałby budżet (np. rejestracjami), a potem działał bez alertu. Własny limit: 10 min na typ i 60/h na skrzynkę.
+5. Odbiorca: `SECURITY_ALERT_EMAIL` przy `resend` (wymagany), stały adres lokalny przy `mailpit`.
+6. `EMAIL_FAILED` ma poziom `WARN`, więc nieudany alert nie tworzy następnego alertu.
+
+**Ograniczenia (SD42).** Pamięć zgłoszonych id znika przy restarcie: możliwy jeden powtórzony alert z ostatnich 15 min. Przy wielu
+instancjach alerty się powielają. Backend wyłączony ponad 15 min nie zgłosi starszych zdarzeń (zostają w dzienniku).
+
+**Odrzucone.** Wysyłka w `record()` (zdarzenia wycofane i z CLI); trigger `NOTIFY` w bazie (drugi mechanizm obok harmonogramu);
+tabela wysłanych alertów (zmiana schematu dla jednego możliwego duplikatu).
+
+**Weryfikacja.** VE43.
+
+**OWASP.** A09 (CWE-778), A10.
+
+---
+
+## D42 - Moderacja aukcji: co można zablokować i co się dzieje z płatnością -> PRZYJĘTE (2026-12-25, przegląd E7)
+
+**Decyzja.**
+1. Zablokować można każdą aukcję widoczną publicznie: `ACTIVE`, `AWAITING_PAYMENT`, `PAID`, `UNPAID`, `ENDED_NO_BIDS`. Zakończona aukcja
+   nadal ma publiczną stronę, więc bez tego treści z niej nie dałoby się usunąć. `DRAFT` i `CANCELLED` nie są publiczne → 409
+   `AUCTION_NOT_BLOCKABLE`. Blokada opłaconej aukcji nie zmienia płatności `PAID`.
+2. Odblokowanie przywraca tylko `ACTIVE` i tylko przed `ends_at` (409 `UNBLOCK_AFTER_END`); `ends_at` się nie przesuwa. Konto
+   sprzedawcy musi być `ACTIVE` (409 `SELLER_NOT_ACTIVE`), inaczej aukcja oszusta wróciłaby do katalogu.
+3. Blokada nie czeka na Stripe, jak blokada konta (D29 p.2): status w transakcji, wygaszenie płatności po commicie i ponownie w
+   harmonogramie. `PaymentExpiryService` przyjmuje też płatność `PENDING` aukcji `BLOCKED`; aukcja zostaje `BLOCKED`.
+4. Zmiana D12 p.8: `completed` dla płatności `PENDING` aukcji `BLOCKED` zapisuje `PAID_AFTER_EXPIRY` **i** przenosi płatność w `EXPIRED`.
+   Bez tego płatność zostałaby `PENDING` na zawsze: sesji `complete` nie da się wygasić, a harmonogram próbowałby co 5 min.
+5. Zmiana D29 p.2: blokada konta sprzedawcy obejmuje też jego aukcje `AWAITING_PAYMENT`. Kupujący nie powinien płacić
+   sprzedawcy, którego właśnie zablokowaliśmy za oszustwo.
+6. Każda blokada zamyka wszystkie otwarte zgłoszenia aukcji jako `ACTION_TAKEN` w tej samej transakcji.
+7. Powód blokady widzi właściciel aukcji (strona aukcji, e-mail `auction-blocked`); zwycięzca dostaje e-mail bez powodu. Przy
+   rozpatrzeniu zgłoszenia przez blokadę powodem jest `note`. Autor zgłoszenia nigdy nie jest ujawniany sprzedawcy.
+8. Kolejność blokad wierszy: użytkownik → aukcja → zgłoszenia → płatność → sesje. Zgłoszenie bierze aukcję `FOR SHARE`, więc nie powstanie
+   na aukcji właśnie blokowanej. Decyzja o zgłoszeniu: blokada wiersza i warunek `OPEN`, druga → 409 `REPORT_NOT_OPEN`.
+9. Zgłoszenie: `BUYER` i `BREEDER`, nie własna aukcja, jedno otwarte na parę, 10 na dobę na użytkownika (D38). Przy `OTHER` opis jest wymagany.
+
+**Odrzucone.** Blokada tylko `ACTIVE` i `AWAITING_PAYMENT` (publiczne treści bez moderacji); przywracanie `AWAITING_PAYMENT` (termin i
+sesje już wygasły); automatyczna blokada po N zgłoszeniach (zmowa konkurencji zdejmowałaby cudze aukcje); osobne pole na notatkę
+wewnętrzną (kolejna treść, która może wyciec do sprzedawcy przez pomyłkę).
+
+**Weryfikacja.** VE38-VE42, VE44.
+
+**OWASP.** A01, A06, A09.

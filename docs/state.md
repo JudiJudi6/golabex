@@ -22,8 +22,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#7 (do E5 włącznie) scalone do `main`.
-E6 jest na gałęzi `feat/e6-payments`, PR #8 otwarty (lokalna gałąź `main` jest nieaktualna).
+E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#8 (do E6 włącznie) scalone do `main`.
+E7 powstaje na lokalnej gałęzi `feat/e7-moderation` (lokalna gałąź `main` jest nieaktualna); są na niej też dwa commity po próbie Stripe.
 Działa cały cykl: konto z MFA, role, wnioski hodowcy, panel admina, katalog i aukcje ze zdjęciami, licytacja na żywo, zamykanie
 aukcji co 15 s, płatność zwycięzcy, webhook, wygaszanie po 72 h, „Won auctions”, baner i e-maile o wyniku.
 Płatność i wygaszenie sprawdzone na koncie testowym Stripe (`12` §3.7).
@@ -35,12 +35,12 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E7 | `design/admin.md` §12 | przegląd inżynierski | zadania po kolei |
+| E7 | `design/admin.md` §12.3 | plan po przeglądzie inżynierskim | T1 (blokowanie aukcji) |
 
 ## Następny krok
 
-E7 (moderacja i dziennik): gałąź `feat/e7-moderation` od `feat/e6-payments`, `/plan-eng-review` na `design/admin.md` (zakres w
-`14-plan-implementacji.md`, wiersz E7), potem zadania po kolei. E7 dokańcza wiersze W TOKU w `12`: V02, V37; w `08`: A09 #5, #6.
+E7 (moderacja i dziennik), gałąź `feat/e7-moderation`: plan gotowy w `design/admin.md` §12 (D41, D42). Zadania T1-T8 po kolei od pierwszego
+nieodhaczonego. E7 dokańcza wiersze W TOKU w `12`: V02, V37; w `08`: A09 #5, #6; zamyka SD28.
 `/review` i `/cso` obowiązkowe.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
@@ -54,7 +54,6 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 |---|---|---|
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
 | Nazwiska zespołu w `docs/raport.md` | PDF §8 wymaga składu zespołu, a repozytorium jest publiczne: zostawić w repo czy wpisać dopiero do `.docx` | 2026-12-24 |
-| Scalenie PR #8 (E6) | użytkownik scala na GitHubie | 2026-12-25 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 
 Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
