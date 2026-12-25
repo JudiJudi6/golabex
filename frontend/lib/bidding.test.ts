@@ -178,7 +178,7 @@ describe('own bids', () => {
   it('describes each bid without revealing that a winner did not pay', () => {
     const label = (auctionStatus: AuctionDetail['status'], isLeading: boolean) => ownBidResult({ auctionStatus, isLeading }).label;
     expect([label('ACTIVE', true), label('ACTIVE', false)]).toEqual(['Leading', 'Outbid']);
-    expect([label('PAID', true), label('AWAITING_PAYMENT', false), label('UNPAID', false)]).toEqual(['Won', 'Ended', 'Ended']);
+    expect([label('PAID', true), label('ENDED', false), label('UNPAID', true)]).toEqual(['Won', 'Ended', 'Ended']);
     expect(label('BLOCKED', false)).toBe('No longer available');
   });
 });

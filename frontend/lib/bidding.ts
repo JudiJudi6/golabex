@@ -1,6 +1,6 @@
 import type { ApiFailure } from './api-client';
 import { ENDING_SOON_MS } from './auction-time';
-import type { AuctionDetail, AuctionStatus } from './auctions';
+import type { AuctionDetail, VisibleStatus } from './auctions';
 import { formatPln } from './money';
 
 export type Bid = { bidderAlias: string; amount: number; createdAt: string };
@@ -26,7 +26,7 @@ export type OwnBid = {
   amount: number;
   createdAt: string;
   isLeading: boolean;
-  auctionStatus: AuctionStatus;
+  auctionStatus: VisibleStatus;
 };
 
 export const HISTORY_PREVIEW = 5;
@@ -154,6 +154,6 @@ export function ownBidResult(bid: Pick<OwnBid, 'auctionStatus' | 'isLeading'>): 
   }
 }
 
-export function isAuctionVisible(status: AuctionStatus): boolean {
+export function isAuctionVisible(status: VisibleStatus): boolean {
   return status !== 'BLOCKED' && status !== 'CANCELLED' && status !== 'DRAFT';
 }

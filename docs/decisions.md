@@ -976,3 +976,28 @@ limitem 20 na godzinę na adres IP. Przy ofertach dziesięć ofert jednej osoby 
 ma swój limit.
 
 **OWASP.** A06 (CWE-770, CWE-799), API4:2023.
+
+---
+
+## D39 - Stan płatności ukryty w polu `status`; publicznie `ENDED` -> PRZYJĘTE (2026-12-25, przegląd /review E5)
+
+**Problem.** `06` §4 i `design/ui.md` §8 obiecują, że publicznie nie widać, czy zwycięzca zapłacił. API oddawało jednak
+każdemu surowy `status` aukcji (`AWAITING_PAYMENT`, `PAID`, `UNPAID`) w katalogu, w `GET /auctions/:id` i przegranym w
+`GET /account/bids`. Ukrywał go dopiero frontend, a frontend niczego nie egzekwuje (CLAUDE.md §1 p.2). Razem z aliasem
+zwycięzcy z historii ofert była to informacja, że konkretny licytujący nie zapłacił.
+
+**Decyzja.**
+1. Reguła w jednym miejscu, obok `canViewAuction` (`backend/src/auctions/can-view-auction.ts`): `visibleStatus(aukcja,
+   widz)` zwraca prawdziwy status sprzedawcy, zwycięzcy (`highest_bidder_id`) i adminowi po MFA. Pozostali dostają
+   `ENDED` zamiast `AWAITING_PAYMENT`, `PAID` i `UNPAID`.
+2. `ENDED` istnieje tylko w odpowiedzi API, nie w enumie bazy. `ENDED_NO_BIDS` zostaje jawny: liczba ofert jest publiczna.
+3. Podstawowe mapowanie (`toAuctionSummary`) jest publiczne; prawdziwy status dodają jawnie tylko listy „moje aukcje”
+   i admina. Zapomniane sprawdzenie ukrywa więc dane, a nie je ujawnia.
+4. Zdarzenie WebSocket `auction.ended` trafia do wszystkich, więc jego typ dopuszcza tylko status publiczny.
+
+**Odrzucone.** Ukrywanie w interfejsie (dane i tak są w odpowiedzi HTTP); nowy status w bazie (dubluje stan i komplikuje
+przejścia); osobny endpoint dla uczestników (drugie mapowanie tych samych danych, jak w D36).
+
+**Weryfikacja.** VX08.
+
+**OWASP.** A01 (CWE-200, CWE-213), API3:2023 (nadmiarowe dane w odpowiedzi).

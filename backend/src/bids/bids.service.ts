@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { canViewAuction, type AuctionViewer } from '../auctions/can-view-auction.js';
+import { type AuctionViewer, canViewAuction, visibleStatus } from '../auctions/can-view-auction.js';
 import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
@@ -83,7 +83,12 @@ export class BidsService {
       this.prisma.bid.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: { id: true, amount: true, createdAt: true, auction: { select: { id: true, title: true, status: true, highestBidId: true } } },
+        select: {
+          id: true,
+          amount: true,
+          createdAt: true,
+          auction: { select: { id: true, title: true, status: true, sellerId: true, highestBidId: true, highestBidderId: true } },
+        },
         ...pageWindow(page),
       }),
     ]);
@@ -94,7 +99,7 @@ export class BidsService {
         amount: bid.amount,
         createdAt: bid.createdAt,
         isLeading: bid.auction.highestBidId === bid.id,
-        auctionStatus: bid.auction.status,
+        auctionStatus: visibleStatus(bid.auction, user),
       })),
       page,
       total,

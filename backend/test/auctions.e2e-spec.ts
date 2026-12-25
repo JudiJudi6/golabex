@@ -401,9 +401,41 @@ describe('Auctions: drafts and publishing', () => {
       for (const cookies of [{}, accessCookie(buyer.session), accessCookie(owner.session)]) {
         const response = await detail(id, cookies);
         expect(response.status).toBe(200);
-        expect(detailOf(response)).toMatchObject({ status: 'UNPAID', myAlias: null, myPayment: null });
+        expect(detailOf(response)).toMatchObject({ myAlias: null, myPayment: null });
       }
     });
+
+    it.each(['AWAITING_PAYMENT', 'PAID', 'UNPAID'] as const)(
+      'VX08 shows %s only to the seller, the winner and an administrator with MFA',
+      async (status) => {
+        const [owner, winner, other] = await Promise.all([
+          signedInAs(app, 'BREEDER'),
+          signedInAs(app, 'BUYER'),
+          signedInAs(app, 'BUYER'),
+        ]);
+        const admin = await adminWithMfa(app);
+        const token = uniqueToken();
+        const id = await listing(owner.session, token);
+        const won = await prisma.bid.create({ data: { auctionId: id, bidderId: winner.id, amount: 5_000 } });
+        await prisma.auction.update({
+          where: { id },
+          data: {
+            status,
+            createdAt: new Date(Date.now() - 2 * HOUR_MS),
+            endsAt: new Date(Date.now() - HOUR_MS),
+            bidCount: 1,
+            highestBidId: won.id,
+            highestBidderId: winner.id,
+          },
+        });
+        const seenBy = async (session?: SessionCookies) =>
+          detailOf(await detail(id, session === undefined ? {} : accessCookie(session))).status;
+        expect([await seenBy(owner.session), await seenBy(winner.session), await seenBy(admin.session)]).toEqual([status, status, status]);
+        expect([await seenBy(), await seenBy(other.session)]).toEqual(['ENDED', 'ENDED']);
+        const listed = catalogOf(await catalog(`q=${token}&status=ENDED`, accessCookie(owner.session)));
+        expect(listed.items.map((item) => item.status)).toEqual(['ENDED']);
+      },
+    );
 
     describe('photo URLs', () => {
       afterEach(() => {

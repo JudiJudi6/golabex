@@ -1,4 +1,4 @@
-import type { AuctionStatus } from '../generated/prisma/client.js';
+import type { VisibleStatus } from '../auctions/can-view-auction.js';
 
 export type PlacedBidView = {
   bid: { id: string; amount: number; createdAt: Date };
@@ -15,5 +15,5 @@ export type OwnBidView = {
   amount: number;
   createdAt: Date;
   isLeading: boolean;
-  auctionStatus: AuctionStatus;
+  auctionStatus: VisibleStatus;
 };

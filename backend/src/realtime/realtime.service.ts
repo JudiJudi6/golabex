@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AuctionStatus } from '../generated/prisma/client.js';
+import type { PublicStatus } from '../auctions/can-view-auction.js';
 import { AuctionsGateway, auctionRoom } from './auctions.gateway.js';
 
 export type BidPlacedEvent = {
@@ -13,7 +13,7 @@ export type BidPlacedEvent = {
   serverNow: Date;
 };
 
-export type AuctionEndedEvent = { auctionId: string; status: AuctionStatus; finalPrice: number | null };
+export type AuctionEndedEvent = { auctionId: string; status: PublicStatus; finalPrice: number | null };
 
 @Injectable()
 export class RealtimeService {

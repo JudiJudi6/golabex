@@ -62,7 +62,7 @@ describe('displayStatus', () => {
   });
 
   it('never reveals the payment state publicly', () => {
-    for (const status of ['AWAITING_PAYMENT', 'PAID', 'UNPAID'] as const) {
+    for (const status of ['ENDED', 'AWAITING_PAYMENT', 'PAID', 'UNPAID'] as const) {
       expect(displayStatus({ status, endsAt: inMs(-1000) }, NOW)).toEqual({ label: 'Ended', tone: 'neutral' });
     }
   });

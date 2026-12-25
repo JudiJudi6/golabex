@@ -251,7 +251,7 @@ desktop (od lg)                                          mobile (375 px)
 │                         │ │ Minimum bid 460.00 PLN  │  │ 450.00 PLN   [ Bid ]  │
 │                         │ │ [ Place bid ]           │  │ Ends in 01:12         │
 │                         │ │ Bids are binding. …     │  └───────────────────────┘
-│                         │ ├ Bid history (h2) ───────┤   pasek tylko, gdy formu- 
+│                         │ ├ Bid history (h2) ───────┤   pasek tylko, gdy formu-
 │                         │ │ You       450.00  12:01 │   larza nie widać i widz
 │                         │ │ Bidder 2  440.00  12:00 │   może licytować
 └─────────────────────────┘ │ Show all 7 bids         │

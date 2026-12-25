@@ -181,7 +181,7 @@ aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” jako `a
 | `ACTIVE` | „Live” (`accent`) | „Live” | - | „Live” |
 | `AWAITING_PAYMENT` | „Ended” (neutralny) | „Sold. Awaiting payment until <data>” (`warning`) | „You won. Pay by <data>” (`warning`) | „Awaiting payment” |
 | `PAID` | „Ended” | „Paid on <data>” (`success`) | „Paid” (`success`) | „Paid” |
-| `UNPAID` | „Ended” (bez ujawniania braku zapłaty) | „Buyer didn't pay” | „Payment window closed” | „Unpaid” |
+| `UNPAID` | „Ended” (API zwraca `ENDED`, D39) | „Buyer didn't pay” | „Payment window closed” | „Unpaid” |
 | `ENDED_NO_BIDS` | „Ended, no bids” | „Ended, no bids” | - | to samo |
 | `CANCELLED` | 404 | „Cancelled” | - | „Cancelled” |
 | `BLOCKED` | 404 | „Blocked: <reason>” (`danger`) | „This auction is no longer available” | „Blocked” |

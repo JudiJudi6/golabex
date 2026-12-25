@@ -439,6 +439,20 @@ describe('Bidding', () => {
       ]);
     });
 
+    it('VX08 tells the winner that the payment is missing and the outbid bidder only that the auction ended', async () => {
+      const [winner, outbid] = (await buyers(2)) as [Member, Member];
+      const id = await auctionOf();
+      await bid(outbid, id, 5_000);
+      await bid(winner, id, 5_500);
+      await prisma.auction.update({ where: { id }, data: { status: 'UNPAID', endsAt: new Date(Date.now() - 1_000) } });
+      const statusFor = async (member: Member) => {
+        const response = await new Client(app).get('/account/bids', accessCookie(member.session));
+        return (response.body as PageOf<OwnBid>).items.map((item) => item.auctionStatus);
+      };
+      expect(await statusFor(winner)).toEqual(['UNPAID']);
+      expect(await statusFor(outbid)).toEqual(['ENDED']);
+    });
+
     it('V03 rejects an anonymous visitor and an administrator', async () => {
       const admin = await adminWithMfa(app);
       await expectRejected(await new Client(app).get('/account/bids'), 'UNAUTHENTICATED', 401);

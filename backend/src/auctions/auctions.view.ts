@@ -1,6 +1,6 @@
 import { minNextBid } from '../bids/bid-rules.js';
 import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma, UserRole } from '../generated/prisma/client.js';
-import type { AuctionViewer } from './can-view-auction.js';
+import { type AuctionViewer, publicStatus, type VisibleStatus, visibleStatus } from './can-view-auction.js';
 
 export const AUCTION_SUMMARY_SELECT = {
   id: true,
@@ -56,7 +56,7 @@ export type AuctionSummaryView = {
   currentPrice: number;
   bidCount: number;
   endsAt: Date | null;
-  status: AuctionStatus;
+  status: VisibleStatus;
   coverPhotoUrl: string | null;
 };
 
@@ -75,9 +75,10 @@ export type AuctionDetailView = AuctionSummaryView & {
   myPayment: null;
 };
 
-export type OwnAuctionView = AuctionSummaryView & { payment: null };
+export type OwnAuctionView = AuctionSummaryView & { status: AuctionStatus; payment: null };
 
 export type AdminAuctionView = AuctionSummaryView & {
+  status: AuctionStatus;
   ringNumber: string;
   createdAt: Date;
   blockedReason: string | null;
@@ -106,7 +107,7 @@ export function toAuctionSummary(record: AuctionSummaryRecord, urls: PhotoUrls):
     currentPrice: record.currentPrice,
     bidCount: record.bidCount,
     endsAt: record.endsAt,
-    status: record.status,
+    status: publicStatus(record.status),
     coverPhotoUrl: cover === undefined ? null : photoUrl(urls, cover.storageKey),
   };
 }
@@ -118,6 +119,7 @@ export function toAuctionDetail(
   const { viewer, urls } = context;
   return {
     ...toAuctionSummary(record, urls),
+    status: visibleStatus(record, viewer),
     description: record.description,
     ringNumber: record.pigeon.ringNumber,
     startingPrice: record.startingPrice,
@@ -134,12 +136,13 @@ export function toAuctionDetail(
 }
 
 export function toOwnAuction(record: AuctionSummaryRecord, urls: PhotoUrls): OwnAuctionView {
-  return { ...toAuctionSummary(record, urls), payment: null };
+  return { ...toAuctionSummary(record, urls), status: record.status, payment: null };
 }
 
 export function toAdminAuction(record: AdminAuctionRecord, urls: PhotoUrls): AdminAuctionView {
   return {
     ...toAuctionSummary(record, urls),
+    status: record.status,
     ringNumber: record.pigeon.ringNumber,
     createdAt: record.createdAt,
     blockedReason: record.blockedReason,

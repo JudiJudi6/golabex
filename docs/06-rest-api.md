@@ -146,14 +146,16 @@ Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzie�
 pozostałe zapisy (globalny limit per IP).
 
 `auctionSummary`: `{ id, title, breed, sex, hatchYear, currentPrice, bidCount, endsAt, status, coverPhotoUrl }`
-(`coverPhotoUrl` = signed URL albo `null` przy braku zdjęcia lub awarii storage, ENG-18).
+(`coverPhotoUrl` = signed URL albo `null` przy braku zdjęcia lub awarii storage, ENG-18). `status` w katalogu jest publiczny:
+`ENDED` zamiast `AWAITING_PAYMENT`, `PAID` i `UNPAID` (D39).
 
 `auctionDetail`: `auctionSummary` + `{ description, ringNumber, startingPrice, minNextBid, durationHours, serverNow,
 seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myPayment }`:
 - `isOwner`, `isLeading` tylko dla zalogowanego,
 - `myAlias` tylko dla zalogowanego, który licytował w tej aukcji (DES-6),
 - `myPayment: { status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
-  ujawniany, także dla `UNPAID` (DES-14),
+  ujawniany, także dla `UNPAID` (DES-14); `status` jest prawdziwy dla sprzedawcy, zwycięzcy i admina po MFA, reszta
+  dostaje `ENDED` (D39; to samo dotyczy `auctionStatus` w `GET /account/bids`),
 - `url` = signed URL 5 min albo `null`.
 
 ## 5. Płatności `/api/v1/payments`
@@ -201,7 +203,7 @@ sesji po MFA → `403 MFA_REQUIRED` (D34).
 | klient → serwer | `join` | `{ auctionId: uuid }` → ack `{ ok: true }` albo `{ ok: false, code: "INVALID_ROOM" \| "ROOM_LIMIT" \| "NOT_FOUND" }` |
 | klient → serwer | `leave` | `{ auctionId: uuid }` → ack jak wyżej |
 | serwer → klient | `bid.placed` | `{ auctionId, amount, bidCount, endsAt, minNextBid, bidderAlias, createdAt, serverNow }` (nowy `endsAt` = przedłużenie) |
-| serwer → klient | `auction.ended` | `{ auctionId, status, finalPrice }` |
+| serwer → klient | `auction.ended` | `{ auctionId, status, finalPrice }` (`status` publiczny: `ENDED`, `ENDED_NO_BIDS`, `CANCELLED`; D39) |
 | serwer → klient | `auction.blocked` | `{ auctionId }` |
 
 Handshake: `Origin = APP_ORIGIN`, tylko transport `websocket`, maks. 20 połączeń na IP, maks. rozmiar wiadomości
