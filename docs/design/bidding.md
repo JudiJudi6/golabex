@@ -1,6 +1,6 @@
 # Design: licytacja i aktualizacje na żywo
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E5). Decyzje: D8, D9, D10, D15, D19, D22.
+Status: W TOKU, po `/plan-eng-review` 2026-12-25 (§6-§12). Decyzje: D8, D9, D10, D14, D15, D19, D22, D38.
 Zagrożenia: T08, T09, T10, T27, T30; MUC1, MUC4, MUC9.
 
 ## 1. Stałe (`backend/src/bids/bid-rules.ts`)
@@ -10,24 +10,27 @@ BID_STEPS = [
   { below: 10_000,    step: 500 },
   { below: 100_000,   step: 1_000 },
   { below: 1_000_000, step: 5_000 },
-  { below: Infinity,  step: 10_000 },
 ]
+TOP_BID_STEP = 10_000
 MAX_BID_MULTIPLIER = 10
 MAX_BID_AMOUNT = 99_999_999
 ANTI_SNIPING_WINDOW = 2 min
 ANTI_SNIPING_EXTENSION = 2 min
 BID_LOCK_TIMEOUT = '2s'
 ```
-Funkcje czyste: `minNextBid(currentPrice, bidCount, startingPrice)`, `maxAllowedBid(currentPrice)`,
+Progi, `MAX_BID_AMOUNT`, `bidStep` i `minNextBid` powstały w E4 w `auctions.constants.ts`; E5 przenosi je tutaj (R2), a
+`auctions` importuje je stąd. Funkcje czyste: `minNextBid(auction)` (`null` po osiągnięciu limitu), `maxAllowedBid(currentPrice)`,
 `extendedEnd(endsAt, now)`: testy jednostkowe na granicach progów (99 999 999 przyjęte, 100 000 000 odrzucone).
 Pula połączeń, `timeout` i `maxWait` transakcji Prismy w pliku stałych `common` (ENG-15).
 
 ## 2. Złożenie oferty (`POST /api/v1/auctions/:id/bids`)
 
 ```
-IpThrottler → Origin → Jwt → Roles(B) → UserThrottler 10/min → DTO { amount: int, 1..MAX_BID_AMOUNT }
+IpThrottler 100/min/IP → Origin → Jwt → Roles(B) → UserThrottler 10/min/użytkownik (osobny throttler, D38)
+  → DTO { amount: int, 1..MAX_BID_AMOUNT }
 result = $transaction:
   SET LOCAL lock_timeout = '2s'
+  konto licytującego: SELECT status FROM users FOR SHARE; != ACTIVE → 401 (R4)
   row = SELECT id, seller_id, status, current_price, starting_price, bid_count, ends_at,
                highest_bidder_id
         FROM auctions WHERE id = $id FOR UPDATE
@@ -39,14 +42,14 @@ result = $transaction:
   row.highest_bidder_id == user.id           → return { reject: ALREADY_LEADING }
   amount < minNextBid                        → return { reject: BID_TOO_LOW, minNextBid }
   amount > maxAllowedBid                     → return { reject: BID_TOO_HIGH, maxBid }
-  INSERT bids (auction, bidder, amount, ip)
+  INSERT bids (auction, bidder, amount, ip, created_at = t)   -- nie DEFAULT now() (R3)
   n = UPDATE auctions SET current_price, highest_bid_id, highest_bidder_id, bid_count + 1,
                           ends_at = extendedEnd(ends_at, t)
       WHERE id = $id AND status = 'ACTIVE' AND ends_at > clock_timestamp()
   n == 0                                     → throw rollback, return { reject: AUCTION_ENDED }
   return { bid, auction, previousLeaderId }
 po transakcji:
-  reject → osobny zapis BID_REJECTED (INFO, kod) → wyjątek HTTP z details
+  reject → AfterCommit: BID_REJECTED (INFO, kod; WARN od 20. w 10 min) → wyjątek HTTP z details
   sukces → runAfterCommit: broadcast bid.placed; e-mail outbid do poprzedniego lidera; ocena SUSPICIOUS_BID
   P2028 / 55P03 → 503 SERVICE_BUSY + Retry-After; 40P01 → jedno ponowienie, potem 503
 ```
@@ -63,21 +66,25 @@ się w ostatnim przedłużeniu. Łącznego sufitu przedłużeń nie ma (dług w 
 
 ## 3. Wykrywanie podejrzanych ofert (shill bidding, opis projektu)
 
-Po commicie (`runAfterCommit`), bez wpływu na wynik oferty, zdarzenie `SUSPICIOUS_BID` (`WARN`) gdy:
+Po commicie (`AfterCommit.run`), bez wpływu na wynik oferty, zdarzenie `SUSPICIOUS_BID` (`WARN`, `details: { rule, auctionId, sellerId }`),
+najwyżej raz na parę licytujący + aukcja dla każdej reguły (R8), gdy:
 1. IP oferty równe IP którejkolwiek aktywnej sesji sprzedawcy z ostatnich 7 dni,
 2. konto licytującego młodsze niż 24 h i co najmniej 3 oferty na aukcjach tego samego sprzedawcy,
 3. ponad 50% ofert licytującego (min. 5) na aukcjach jednego sprzedawcy.
 Admin widzi je w dzienniku z linkiem do aukcji. Brak automatycznej blokady (fałszywe alarmy: wspólne IP
 operatora komórkowego/CGNAT), decyzja należy do moderatora. **Lokalnie** wszystkie przeglądarki mają ten sam IP bramy
-Dockera, więc reguła 1 daje `SUSPICIOUS_BID` przy każdej ofercie; nota w README „Try it” i w runbooku obrony.
+Dockera, więc reguła 1 daje `SUSPICIOUS_BID` przy pierwszej ofercie każdego licytującego w aukcji; nota w README „Try it” i w runbooku obrony.
 
 ## 4. Moduł `realtime` (gateway `/auctions`, ENG-35)
 
-- `@WebSocketGateway({ namespace: '/auctions', cors: false, transports: ['websocket'], maxHttpBufferSize: 1024,
-  allowRequest: sprawdzenie Origin })`; serwis emisji `RealtimeService` importowany przez `bids`, `auctions`, `admin`,
-  `scheduler` (bez importów cyklicznych).
+- `@WebSocketGateway({ namespace: '/auctions' })`; opcje serwera ustawia `RealtimeAdapter` (dekorator nie zna
+  konfiguracji, R5): `transports: ['websocket']`, `maxHttpBufferSize: 1024`, `serveClient: false`, `allowRequest`
+  (Origin i limit połączeń). Serwis emisji `RealtimeService` importują `bids`, `auctions`, `auth` (blokada konta), od E6
+  `scheduler`, od E7 moderacja (bez importów cyklicznych).
+- IP klienta w handshake: ostatni wpis `X-Forwarded-For` (jeden zaufany hop, jak `trust proxy = 1` w Express, R6).
 - Limity w pamięci procesu (ENG-24): 20 połączeń na IP, 10 pokoi na połączenie, 30 `join` na połączenie na minutę.
-- `join`/`leave`: DTO z `@IsUUID()` przez `ValidationPipe`; `canViewAuction` dla anonimowego widza; ack
+- `join`/`leave`: globalne `ValidationPipe` i guardy HTTP nie obejmują gatewaya, więc treść sprawdza jawnie `isUUID`
+  (R5); `canViewAuction` dla anonimowego widza; ack
   `{ ok: true }` albo `{ ok: false, code: INVALID_ROOM | ROOM_LIMIT | NOT_FOUND }`. Klient przy `ROOM_LIMIT` opuszcza
   najstarszy pokój, przy `NOT_FOUND` pokazuje nakładkę niedostępności.
 - Emisja tylko z serwisu po commicie: `bid.placed` (z `serverNow`, `minNextBid`), `auction.ended`, `auction.blocked`.
@@ -91,3 +98,133 @@ istnieje wiersz `BID_REJECTED`; wymuszony lock timeout → 503 z `Retry-After`; 
 osobne limity; podwójne wysłanie oferty → druga `ALREADY_LEADING`; 21. połączenie z IP odrzucone; 11. pokój →
 `ROOM_LIMIT`; `join` do `DRAFT`/`BLOCKED` → `NOT_FOUND`; e-mail nie jest wysyłany przy wycofanej transakcji;
 `SUSPICIOUS_BID` dla wspólnego IP.
+
+## 6. Przegląd inżynierski E5 (2026-12-25)
+
+Zakres przyjęty bez cięć. Przegląd porównał §1-§5 z kodem E0a-E4. Wybory rekomendowane przyjęte bez pytań (preferencja
+użytkownika z 2026-12-24).
+
+### 6.1. Ustalenia
+
+- [P1] (10/10) `backend/src/common/auth/user-throttler.guard.ts`: `@Throttle({ default })` czytają oba guardy, bo oba
+  używają throttlera `default`. Limit „20/h na użytkownika” z E4 jest więc też limitem 20/h na IP, a limit ofert
+  zablokowałby wszystkich za jednym NAT-em po 10 ofertach (sprzeczne z ENG-9, VE10, P44). → **R1**, D38, T1.
+- [P1] (10/10) `prisma/schema.prisma` `Bid.createdAt @default(now())`: `now()` to start transakcji. Oferta, która czekała
+  na blokadę, dostałaby czas wcześniejszy niż oferta, którą przebiła; historia pokazałaby złą kolejność. → **R3**, T3.
+- [P1] (9/10) `@nestjs/websockets` nie stosuje globalnych guardów, filtra ani `ValidationPipe` z `app.module.ts`, więc
+  §4 „DTO przez ValidationPipe” nie zadziałałoby bez osobnej konfiguracji. → **R5**, T5.
+- [P1] (9/10) handshake nie przechodzi przez Express, więc nie ma `request.ip`; adres z gniazda to zawsze Caddy, a limit
+  20 połączeń na IP byłby limitem 20 na całą aplikację. → **R6**, T5.
+- [P2] (9/10) `auctions.constants.ts` ma już progi i `minNextBid`, §1 kazałby je napisać drugi raz. → **R2**, T2.
+- [P2] (8/10) konto zablokowane między `JwtAuthGuard` a transakcją nadal złożyłoby ofertę (ten sam wyścig co publikacja,
+  P65). → **R4**, T3.
+- [P2] (9/10) `prisma.service.ts` nie ustawia puli: `pg` domyślnie czeka na połączenie bez końca, a oferty czekające na
+  blokadę zajmują pulę wspólną z resztą API. → **R7**, T3.
+- [P2] (8/10) `SUSPICIOUS_BID` przy każdej ofercie zalałby dziennik (lokalnie zawsze), a admin przestałby go czytać. → **R8**, T6.
+- [P2] (8/10) kolejność emisji po commicie nie jest gwarantowana (dwa żądania, dwa połączenia z bazą). → **R9**, T9.
+- [P2] (8/10) blokada konta i anulowanie zmieniają status aukcji, ale §4 nie mówi, kto wysyła `auction.blocked` i
+  `auction.ended`; pokój otwartej strony zostałby z nieaktualną ceną. → **R10**, T5.
+- [P3] (7/10) `/socket.io/*` w Caddy bez limitu ciała (`state.md`). → **R11**, T5.
+
+### 6.2. Decyzje
+
+| ID | Decyzja | Odrzucone |
+|---|---|---|
+| R1 | throttler `user` tylko w `UserThrottlerGuard`; trasy używają `@Throttle({ user: … })`; `IpThrottlerGuard` widzi tylko `default` (D38) | drugi throttler w `forRoot` (oba guardy liczyłyby oba) |
+| R2 | reguły licytacji w `backend/src/bids/bid-rules.ts` (D8 p.6), bez zależności od innych modułów | druga kopia progów |
+| R3 | `bids.created_at` = czas odczytany po blokadzie; kolejność i pseudonimy liczone po `amount` (pod blokadą ściśle rośnie) | `DEFAULT now()`; zmiana schematu |
+| R4 | `SELECT … FROM users … FOR SHARE` przed blokadą aukcji (kolejność D9), wspólna funkcja z publikacją | sprawdzenie tylko w guardzie |
+| R5 | własny `RealtimeAdapter` (opcje serwera z `AppConfig`) i jawne `isUUID` w gatewayu | pipe + filtr WS tylko po to, żeby zbudować ack |
+| R6 | IP = ostatni wpis `X-Forwarded-For`; port backendu nie jest publikowany, więc nagłówek dopisuje tylko Caddy | adres gniazda; pierwszy wpis (kontroluje go klient) |
+| R7 | stałe puli i transakcji w `common/database.constants.ts`: 10 połączeń, 5 s na połączenie, `maxWait` 2 s, `timeout` 5 s | domyślne wartości bez limitu czekania |
+| R8 | jedno zdarzenie na regułę dla pary licytujący + aukcja | zdarzenie na ofertę; brak zdarzenia przy wspólnym IP lokalnie |
+| R9 | klient pomija `bid.placed` z `bidCount` nie większym niż już pokazany | kolejka emisji po stronie serwera |
+| R10 | `RealtimeService.auctionBlocked` po blokadzie konta (dla każdej aukcji), `auctionEnded` po anulowaniu | dopiero w E6/E7 |
+| R11 | `request_body max_size 1KB` dla `/socket.io/*`; polling i tak odrzuca `transports` | bez limitu |
+
+Pseudonim: `Bidder N`, gdzie N to kolejność pierwszej oferty danej osoby w tej aukcji. Oferty są tylko dopisywane, więc
+numer się nie zmienia. W innej aukcji ta sama osoba ma inny numer (brak łączenia między aukcjami).
+`GET /account/bids` pokazuje tytuł i status aukcji, w której użytkownik licytował, także gdy została później zablokowana:
+to jego własna historia; szczegóły takiej aukcji nadal dają 404.
+
+## 7. Zadania
+
+- [x] **T1 (P1)** throttler `user` (R1): najpierw test pokazujący wspólny limit, potem poprawka uploadu z E4.
+  Pliki: `common/auth/user-throttler.guard.ts`, `auctions.controller.ts`, `test/photos.e2e-spec.ts`. Test: VE10.
+- [x] **T2 (P1)** `bids/bid-rules.ts` (R2): przeniesienie progów, `maxAllowedBid`, `extendedEnd`. Testy: V22, V23, VE05 (unit).
+- [ ] **T3 (P1)** `POST /auctions/:id/bids` (R3, R4, R7): transakcja, mapowanie błędów blokad, `BID_REJECTED`.
+  Testy: V22, V23, V24, VE01, VE10, VE22, VE05 (e2e).
+- [ ] **T4 (P1)** historia: `GET /auctions/:id/bids`, `GET /account/bids`, `myAlias`. Testy: VE13, V03.
+- [ ] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
+- [ ] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
+- [ ] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
+- [ ] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).
+- [ ] **T9 (P1)** frontend: formularz, historia, WS (R9), `/account/bids`.
+- [ ] **T10 (P1)** `/qa` w dwóch przeglądarkach, `/review`, `/cso`, `/design-review`, dokumentacja.
+
+Kolejność sekwencyjna: T3-T6 dotykają tego samego modułu `bids`, więc bez równoległych gałęzi.
+
+## 8. Przepływ i pokrycie testami
+
+```
+POST /auctions/:id/bids                                     TESTY
+ ├─ 401 bez sesji / 403 admin / 400 kwota                   e2e V22, VX16, V04
+ ├─ 429 11. oferta w minucie; drugi użytkownik z IP dalej   e2e VE10
+ └─ $transaction
+     ├─ konto != ACTIVE ───────────────► 401                e2e V22 (blokada w trakcie)
+     ├─ brak / DRAFT / BLOCKED / CANCELLED ► 404            e2e VE13
+     ├─ po zakończeniu ────────────────► AUCTION_NOT_ACTIVE e2e V22
+     ├─ czas po blokadzie ─────────────► AUCTION_ENDED      e2e VE01
+     ├─ własna / lider / za nisko / za wysoko ► 409         e2e V22 + unit na progach
+     ├─ lock_timeout ──────────────────► 503 Retry-After    e2e VX20
+     └─ przyjęta ► 201, ends_at przedłużone                 e2e V23, V24, VE22
+          └─ AfterCommit
+              ├─ bid.placed do pokoju                       e2e V42
+              ├─ outbid do poprzedniego lidera              e2e VE14
+              └─ SUSPICIOUS_BID raz na regułę               e2e VX21
+WS /auctions
+ ├─ zły Origin, polling, 21. połączenie ► odrzucone         e2e V42, VX10
+ ├─ join: nie-UUID / 11. pokój / 31. join                   e2e V42, VX10
+ └─ join DRAFT / BLOCKED ► NOT_FOUND                        e2e VE13
+```
+
+## 9. Tryby awarii
+
+| Ścieżka | Awaria | Obsługa | Test | Użytkownik widzi |
+|---|---|---|---|---|
+| oferta | blokada aukcji > 2 s | 503 + `Retry-After`, nic nie zapisane | VX20 | „The service is busy” |
+| oferta | zerwane połączenie po commicie | klient czyta aukcję; `isLeading` = sukces | frontend (T9) | stan prowadzenia |
+| dziennik | zapis `BID_REJECTED` nie działa | `AfterCommit` loguje, odpowiedź bez zmian | VE14 | właściwy kod 409 |
+| WS | utrata połączenia | „Reconnecting…”, po powrocie REST | T10 `/qa` | oznaczona nieaktualna cena |
+| WS | `bid.placed` w złej kolejności | pominięcie po `bidCount` | frontend (T9) | cena nie cofa się |
+| e-mail | Mailpit/Resend nie działa | `EMAIL_FAILED`, oferta zostaje | VE14 | oferta przyjęta |
+
+Luk krytycznych (bez testu, bez obsługi i po cichu): 0.
+
+## 10. Co już istnieje i co używamy
+
+`bidStep`, `minNextBid` (przeniesione), `canViewAuction`, `lockActiveSeller` (uogólnione), `AfterCommit`, `MailService` z
+limitami, `UserThrottlerGuard` (poprawiony), `pageWindow`/`toPage`, `IdParamDto`, kody błędów ofert w `error-codes.ts`,
+licznik czasu i `useNow` na froncie.
+
+## 11. Poza zakresem E5
+
+- zamykanie aukcji i `auction.ended` po czasie: E6 (do tego czasu strona sama pokazuje „Ended”),
+- blokada pojedynczej aukcji i zgłoszenia: E7 (używa `RealtimeService.auctionBlocked`),
+- przegląd `SUSPICIOUS_BID` w panelu admina: E7 (dziennik),
+- wspólny magazyn liczników dla wielu instancji: dług w `13`.
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
+| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | Codex niezainstalowany; natywny fallback nieuruchomiony |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open (E5 PLAN) | 11 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | T8 |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
+
+- **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, agenty tylko na prośbę użytkownika), brak ustaleń.
+- **VERDICT:** ENG REVIEW E5 ukończony: 11 ustaleń → R1-R11 (auto-decyzje), D38, zadania T1-T10. Backend gotowy do implementacji.
+
+NO UNRESOLVED DECISIONS

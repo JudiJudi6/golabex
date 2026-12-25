@@ -246,6 +246,11 @@ wycofaniu (ENG-4). Przekroczenie `lock_timeout` albo `transaction timeout` → 5
 deadlock (40P01) → jedno ponowienie, potem 503 (ENG-15). Stała kolejność blokad w transakcjach wielu wierszy:
 użytkownik → aukcja → płatność → sesje płatności (użytkownik dodany w E4: blokada konta i publikacja szkicu, D31).
 
+**Uzupełnienie (przegląd E5, 2026-12-25).** Przed blokadą aukcji transakcja bierze `FOR SHARE` na koncie licytującego
+(konto zablokowane w trakcie → 401, jak przy publikacji, P65). `bids.created_at` to czas odczytany po blokadzie, a nie
+`DEFAULT now()` (start transakcji), inaczej historia miałaby złą kolejność. Pula: 10 połączeń, najwyżej 5 s czekania na
+połączenie, `maxWait` 2 s, `timeout` 5 s (`backend/src/common/database.constants.ts`).
+
 **Odrzucone.** Blokada w pamięci procesu (nie działa przy więcej niż jednej instancji); optymistyczna wersja z
 ponawianiem (więcej kodu, ten sam efekt przy tej skali); `SERIALIZABLE` (wymaga obsługi ponowień).
 
@@ -268,6 +273,11 @@ na IP, do 30 `join` na połączenie na minutę, tylko transport `websocket` (ENG
 `{ ok: true }` albo `{ ok: false, code: "INVALID_ROOM" | "ROOM_LIMIT" | "NOT_FOUND" }` (DX-10); widoczność pokoju
 rozstrzyga ta sama funkcja `canViewAuction` co REST (ENG-19). Gateway i serwis emisji są w osobnym module
 `realtime`, importowanym przez `bids`, `auctions`, `admin`, `scheduler` (ENG-35).
+
+**Uzupełnienie (przegląd E5, 2026-12-25).** Globalne guardy, filtr i `ValidationPipe` z HTTP nie obejmują gatewaya Nest,
+więc Origin, limit połączeń i rozmiar wiadomości ustawia `RealtimeAdapter`, a UUID sprawdza jawnie gateway. IP klienta to
+ostatni wpis `X-Forwarded-For`, dopisany przez Caddy (port backendu nie jest publikowany). Caddy ogranicza ciało
+`/socket.io/*` do 1 KB. `auction.blocked` i `auction.ended` idą też po blokadzie konta sprzedawcy i anulowaniu aukcji.
 
 **Dlaczego.** Jedna ścieżka zapisu (REST) = jedno miejsce z walidacją, autoryzacją, limitem i logowaniem.
 Drugi kanał zapisu przez WebSocket podwoiłby powierzchnię ataku i ominąłby guardy HTTP.
@@ -941,3 +951,24 @@ ale nadal zależność na trzy wywołania HTTP); upload z przeglądarki (odrzuco
 
 **OWASP.** A03 (mniej zależności w łańcuchu dostaw), A10 (limity czasu i obsługa awarii zewnętrznej usługi), A09
 (brak sekretów w logach).
+
+---
+
+## D38 - Limit per użytkownik jako osobny throttler `user` -> PRZYJĘTE (2026-12-25, przegląd /plan-eng-review E5)
+
+**Problem.** `IpThrottlerGuard` i `UserThrottlerGuard` (D14) używały tego samego throttlera `default` z `@nestjs/throttler`,
+a `@Throttle({ default: … })` na trasie zmienia limit w obu. Limit „20 uploadów na godzinę na użytkownika” był więc także
+limitem 20 na godzinę na adres IP. Przy ofertach dziesięć ofert jednej osoby blokowałoby wszystkich za tym samym NAT-em:
+łatwy sposób na wykluczenie konkurenta z końcówki aukcji.
+
+**Decyzja.** `UserThrottlerGuard` ma jeden własny throttler o nazwie `user`, a trasy ustawiają limit przez
+`@Throttle({ user: … })`. `IpThrottlerGuard` zna tylko `default` (100/min na IP) i tych metadanych nie czyta. Trasa z
+`UserThrottlerGuard` bez `@Throttle({ user })` dostaje limit ogólny, nie brak limitu.
+
+**Odrzucone.** Drugi throttler w `ThrottlerModule.forRoot` (oba guardy liczyłyby oba); osobny guard z własnym magazynem
+(więcej kodu, ten sam efekt).
+
+**Weryfikacja.** VE10: dwóch użytkowników z jednego IP ma osobne limity uploadu i ofert; użytkownik po zmianie IP nadal
+ma swój limit.
+
+**OWASP.** A06 (CWE-770, CWE-799), API4:2023.

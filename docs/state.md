@@ -23,7 +23,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 ## Gdzie jesteśmy
 
 E0a, E1, E2, E3 i E4 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#5 scalone do `main`. E4 jest na
-gałęzi `feat/e4-auctions` (od `feat/e3-rbac`), jeszcze **nie wypchniętej**. Lokalna gałąź `main` jest nieaktualna, baza to `origin/main`.
+gałęzi `feat/e4-auctions`, PR #6 czeka na scalenie. E5 w toku na `feat/e5-bidding` (od `feat/e4-auctions`). Lokalna gałąź `main` jest nieaktualna, baza to `origin/main`.
 Działa: rejestracja, logowanie z blokadą konta, MFA, role, konto, wnioski hodowcy, panel admina, katalog, aukcje ze
 zdjęciami (Supabase). Nie ma jeszcze ofert, zamykania aukcji ani płatności.
 Testy 2026-12-25: backend unit 143, e2e 257 w pełnym przebiegu i 1 dodany po nim (plik `photos` 25/25), frontend 97;
@@ -36,15 +36,14 @@ starsze `qa-*` z E2 i E3; hasła nie są zapisane w repozytorium, do nowych test
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| PR #6 z E4 | gałąź `feat/e4-auctions` → `main` | commity gotowe lokalnie, README po angielsku i bez nazwisk | zgoda użytkownika na `git push`, potem PR (opis po angielsku) |
+| PR #6 z E4 | gałąź `feat/e4-auctions` → `main` | otwarty 2026-12-25 | scala użytkownik |
+| E5 Licytacja | gałąź `feat/e5-bidding`, lokalna | przegląd planu zrobiony (D38, R1-R11), zadania w `design/bidding.md` §7 | push i PR po zgodzie użytkownika |
 
 ## Następny krok
 
-Po zgodzie użytkownika: `git push -u origin feat/e4-auctions` i PR #6 na `main` (nie na `feat/e3-rbac`).
+Kolejne nieodhaczone zadanie z `docs/design/bidding.md` §7 (T1-T10), jeden commit na zadanie.
 
-**E5 Licytacja**: gałąź `feat/e5-bidding` od `feat/e4-auctions`, `/plan-eng-review` na `docs/design/bidding.md` (reguły D8, blokady D9,
-WebSocket tylko do odczytu D10), wynik jako lista zadań w tym dokumencie; dopiero potem kod. Na E5 czekają P44 (część
-o ofertach) i P47 w `09`. Zmiany w `bids` wymagają `/review` i `/cso`.
+Zmiany w `bids` i `realtime` wymagają `/review` i `/cso`. Na E5 czekają P44 (część o ofertach) i P47 w `09`.
 Testy e2e potrzebują portu Postgresa na hoście:
 `docker compose -f docker-compose.yml -f docker-compose.override.example.yml up -d` (samo `docker compose up` odtworzy kontener bez portu).
 Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
@@ -90,8 +89,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, PR #3) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
-| E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR po zgodzie na push) | 2026-12-25 |
-| E5 Licytacja | - | |
+| E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR #6) | 2026-12-25 |
+| E5 Licytacja | W TOKU (gałąź `feat/e5-bidding`) | |
 | E6 Zakończenie i płatność | - | |
 | E7 Moderacja i dziennik | - | |
 | E8 Utwardzenie i weryfikacja | - | |
