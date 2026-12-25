@@ -13,6 +13,7 @@ export type MailTemplates = {
   'auction-won': { auctionTitle: string; amount: number; dueAt: Date };
   'auction-sold': { auctionTitle: string; amount: number; dueAt: Date };
   'auction-ended-no-bids': { auctionTitle: string };
+  'payment-confirmed': { auctionTitle: string; amount: number; recipient: 'buyer' | 'seller' };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -108,6 +109,14 @@ const renderers: Renderers = {
       `"${auctionTitle}" ended without bids. You can list the pigeon again.`,
       `${appOrigin}/breeder/auctions`,
     ),
+  'payment-confirmed': ({ auctionTitle, amount, recipient }, appOrigin) =>
+    recipient === 'buyer'
+      ? withLink('Your GolabEx payment is confirmed', `We received ${formatPln(amount)} for "${auctionTitle}". Thank you.`, `${appOrigin}/account/won`)
+      : withLink(
+          'A GolabEx buyer paid for your pigeon',
+          `The buyer paid ${formatPln(amount)} for "${auctionTitle}".`,
+          `${appOrigin}/breeder/auctions`,
+        ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {

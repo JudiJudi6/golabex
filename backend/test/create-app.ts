@@ -78,7 +78,7 @@ export async function createApp(
       controllers,
     }),
   ).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, rawBody: true, logger: false });
   configureApp(app, config);
   await app.init();
   return app;

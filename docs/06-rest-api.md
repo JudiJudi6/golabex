@@ -33,6 +33,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 |---|---|---|---|
 | <a id="VALIDATION_FAILED"></a>`VALIDATION_FAILED` | 400 | pole ma zły typ, zakres, format albo nie istnieje w DTO; `fields: [{ field, code }]` | błąd pod polem, focus na pierwszym |
 | <a id="INVALID_TOKEN"></a>`INVALID_TOKEN` | 400 | token weryfikacji albo resetu nieważny, wygasły lub użyty | formularz ponownego wysłania |
+| <a id="WEBHOOK_SIGNATURE_INVALID"></a>`WEBHOOK_SIGNATURE_INVALID` | 400 | brak, zły albo zbyt stary podpis `Stripe-Signature` na webhooku (D12) | nie dotyczy przeglądarki; Stripe ponawia |
 | <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=`; wyjątek `/auth/mfa/verify`: bez odświeżenia, od razu `/login?expired=1&next=` (wygasłe wyzwanie, VX15) |
 | <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny, bez odświeżenia i ponowienia (jedna próba = jedno zliczenie blokady, D33) |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |

@@ -34,6 +34,18 @@ export class SaleEmailsService {
     ]);
   }
 
+  async paymentConfirmed(auctionId: string): Promise<void> {
+    const { title, seller, payment } = await this.prisma.auction.findUniqueOrThrow({ where: { id: auctionId }, select: SALE_SELECT });
+    if (payment === null) {
+      return;
+    }
+    const { amount, buyer } = payment;
+    await Promise.all([
+      this.send(buyer, 'payment-confirmed', { auctionTitle: title, amount, recipient: 'buyer' }),
+      this.send(seller, 'payment-confirmed', { auctionTitle: title, amount, recipient: 'seller' }),
+    ]);
+  }
+
   private async send<K extends MailTemplateName>(recipient: Recipient, template: K, data: MailMessage<K>['data']): Promise<void> {
     if (recipient.status === 'ACTIVE') {
       await this.mail.send({ to: recipient.email, template, data });

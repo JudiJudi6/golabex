@@ -12,6 +12,7 @@ const PORT = 4000;
 async function bootstrap(config: AppConfig): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config), {
     bodyParser: false,
+    rawBody: true,
     bufferLogs: true,
   });
   const logger = app.get(Logger);
