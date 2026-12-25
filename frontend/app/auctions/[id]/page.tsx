@@ -205,26 +205,26 @@ function useAuctionRoom(id: string) {
   useEffect(() => {
     const previous = lastPhase.current;
     lastPhase.current = phase;
-    if (previous === 'live' && phase === 'ending') {
+    if (previous === 'live' && phase === 'ending' && extendedTo === null) {
       setAnnouncement('Less than 2 minutes left.');
     } else if (previous === 'ending' && phase === 'closing') {
       setAnnouncement('Auction is closing.');
     } else if (previous === 'closing' && phase === 'over' && active) {
       void reload();
     }
-  }, [phase, active, reload]);
+  }, [phase, active, extendedTo, reload]);
 
-  return { ...auction, history, now, phase, connection, extendedTo, announcement, published };
+  return { ...auction, history, now, phase, connection, extendedTo, announcement, announce: setAnnouncement, published };
 }
 
 function AuctionPage({ id }: { id: string }) {
   const { status: session, me } = useAuth();
   const { detail, failure, reload, replace, update, refreshPhotosOnce, ...room } = useAuctionRoom(id);
-  const { history, now, phase, connection, extendedTo, announcement, published } = room;
+  const { history, now, phase, connection, extendedTo, announcement, announce, published } = room;
   const [notice, setNotice] = useDoneNotice<'conflict'>(`/auctions/${encodeURIComponent(id)}`);
   const amountInput = useRef<HTMLInputElement>(null);
-  const [panel, setPanel] = useState<HTMLElement | null>(null);
-  const panelVisible = useOnScreen(panel);
+  const [bidForm, setBidForm] = useState<HTMLElement | null>(null);
+  const bidFormVisible = useOnScreen(bidForm);
 
   if (failure !== null && detail === null) {
     return <AuctionFailure failure={failure} onRetry={() => void reload()} />;
@@ -245,6 +245,7 @@ function AuctionPage({ id }: { id: string }) {
 
   const onPlaced = (placed: PlacedBid) => {
     history.add({ ...placed.bid, bidderAlias: placed.myAlias });
+    announce(`Your bid ${formatPln(placed.bid.amount)} was placed.`);
     update(placed.serverNow, (current) => withPlacedBid(current, placed));
   };
 
@@ -262,7 +263,6 @@ function AuctionPage({ id }: { id: string }) {
           <h1 className="break-words text-2xl font-semibold">{detail.title}</h1>
         </div>
         <aside
-          ref={setPanel}
           aria-label="Price and bids"
           className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 lg:sticky lg:top-4 lg:row-span-2 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
         >
@@ -287,7 +287,7 @@ function AuctionPage({ id }: { id: string }) {
           )}
           <LiveNote phase={phase} connection={connection} extendedTo={extendedTo} />
           <p className="text-sm text-muted tabular-nums">{bidCountText(detail.bidCount, live ? 'No bids yet' : 'No bids')}</p>
-          <BidPanel auction={detail} access={access} phase={phase} inputRef={amountInput} onPlaced={onPlaced} reload={reload} />
+          <BidPanel auction={detail} access={access} phase={phase} formRef={setBidForm} inputRef={amountInput} onPlaced={onPlaced} reload={reload} />
           {owner ? (
             <div className="border-t border-border pt-3">
               <OwnerBlock
@@ -344,7 +344,7 @@ function AuctionPage({ id }: { id: string }) {
           )}
         </div>
       </div>
-      {access === 'open' && !panelVisible ? (
+      {access === 'open' && !bidFormVisible ? (
         <BidBar price={formatPln(detail.currentPrice)} timeLeft={timeLeft} urgent={phase === 'ending'} input={amountInput} />
       ) : null}
     </div>

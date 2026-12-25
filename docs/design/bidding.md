@@ -228,7 +228,7 @@ przegląd tekstowy. Rekomendowane opcje przyjęte bez pytań (preferencja użytk
 | DB2 | „+1 step”, „+2 steps” wymagają progów z `bid-rules.ts` w przeglądarce (druga kopia reguł) i nie mówią, ile to złotych | usunięte; pole startuje z `minNextBid`, podpowiedź „Minimum bid X” | kopia progów na froncie |
 | DB3 | `bid.placed` po utracie prowadzenia przenosił focus na formularz, także w trakcie czytania albo pisania gdzie indziej | bez przenoszenia focusu; komunikat `role="alert"` w bloku oferty | focus na polu |
 | DB4 | „toast” nie istnieje w kodzie, a znikający komunikat o wiążącej ofercie łatwo przegapić | trwały komunikat w bloku oferty: „You're the highest bidder.” | nowy komponent toast |
-| DB5 | na mobile dolny pasek z „Bid” „otwiera formularz”: dwa formularze albo szuflada | jeden formularz w panelu ceny; pasek (cena, licznik, „Bid”) przewija do niego i ustawia focus; ukryty, gdy panel ceny widać | szuflada z drugim formularzem |
+| DB5 | na mobile dolny pasek z „Bid” „otwiera formularz”: dwa formularze albo szuflada | jeden formularz w panelu ceny; pasek (cena, licznik, „Bid”) przewija do niego i ustawia focus; ukryty, gdy formularz widać (QA: sam początek panelu na ekranie nie wystarcza) | szuflada z drugim formularzem |
 | DB6 | panel przyklejony z historią 10 ofert jest wyższy niż ekran 720 px, a jego dół byłby nieosiągalny | w panelu 5 ostatnich ofert, „Show all N bids” otwiera dialog ze stronicowaniem; panel `max-h` ekranu z przewijaniem | historia pod opisem, daleko od ceny |
 | DB7 | „Price may be outdated” mignęłoby przy każdym wejściu, zanim połączenie powstanie | stan „łączenie” jest cichy; ostrzeżenie po utracie połączenia albo po 5 s bez pierwszego | ostrzeżenie od razu |
 | DB8 | utrata połączenia nie mówiła, czy wolno licytować | formularz zostaje włączony: cenę i czas rozstrzyga serwer | blokada formularza |
@@ -251,9 +251,9 @@ desktop (od lg)                                          mobile (375 px)
 │                         │ │ Minimum bid 460.00 PLN  │  │ 450.00 PLN   [ Bid ]  │
 │                         │ │ [ Place bid ]           │  │ Ends in 01:12         │
 │                         │ │ Bids are binding. …     │  └───────────────────────┘
-│                         │ ├ Bid history (h2) ───────┤   pasek tylko, gdy panelu
-│                         │ │ You       450.00  12:01 │   nie widać i widz może
-│                         │ │ Bidder 2  440.00  12:00 │   licytować
+│                         │ ├ Bid history (h2) ───────┤   pasek tylko, gdy formu- 
+│                         │ │ You       450.00  12:01 │   larza nie widać i widz
+│                         │ │ Bidder 2  440.00  12:00 │   może licytować
 └─────────────────────────┘ │ Show all 7 bids         │
                             └─────────────────────────┘
 ```

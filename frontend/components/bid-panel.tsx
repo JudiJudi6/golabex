@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 import { BidForm } from '@/components/bid-form';
 import { ButtonLink, Notice } from '@/components/ui';
 import type { AuctionDetail } from '@/lib/auctions';
@@ -12,12 +12,13 @@ type BidPanelProps = {
   auction: AuctionDetail;
   access: BidAccess;
   phase: AuctionPhase;
+  formRef: Ref<HTMLFormElement>;
   inputRef: RefObject<HTMLInputElement | null>;
   onPlaced: (placed: PlacedBid) => void;
   reload: () => Promise<AuctionDetail | null>;
 };
 
-export function BidPanel({ auction, access, phase, inputRef, onPlaced, reload }: BidPanelProps) {
+export function BidPanel({ auction, access, phase, formRef, inputRef, onPlaced, reload }: BidPanelProps) {
   const outbid = auction.myAlias !== null && auction.isLeading === false;
 
   function content(): ReactNode {
@@ -38,6 +39,7 @@ export function BidPanel({ auction, access, phase, inputRef, onPlaced, reload }:
               auctionId={auction.id}
               currentPrice={auction.currentPrice}
               minNextBid={auction.minNextBid}
+              formRef={formRef}
               inputRef={inputRef}
               onPlaced={onPlaced}
               reload={reload}

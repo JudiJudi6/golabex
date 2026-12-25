@@ -123,7 +123,7 @@ Blok oferty, historia i `/account/bids` po przeglądzie E5: `bidding.md` §12 (D
 obrączki w Plex Mono, rasa, płeć, rok wylęgu, `displayName` sprzedawcy), opis jako zwykły tekst. Prawa, przyklejona:
 odznaka statusu, cena (32 px), licznik i liczba ofert, blok oferty, podpowiedź „Bids in the last 2 min extend the
 auction by 2 min”, historia na żywo (5 ostatnich, „Show all N bids” w dialogu). Mobile: galeria pierwsza, dolny
-przyklejony pasek (cena + licznik + „Bid” przewijający do formularza), ukryty, gdy panel ceny widać (DB5, DB6).
+przyklejony pasek (cena + licznik + „Bid” przewijający do formularza), ukryty, gdy formularz oferty widać (DB5, DB6).
 
 **Warianty bloku oferty.** Gość: „Log in to bid” → `/login?next=/auctions/<id>`. Właściciel: Edit / Photos /
 Cancel, przy `bidCount > 0` „Locked: auction has bids”. ADMIN: „Admins don't bid” + Block / History. Zwycięzca po

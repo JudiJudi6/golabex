@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { type RefObject, useState } from 'react';
+import { type Ref, type RefObject, useState } from 'react';
 import { Button, Dialog, Notice, TextField } from '@/components/ui';
 import { api, ApiFailure } from '@/lib/api-client';
 import type { AuctionDetail } from '@/lib/auctions';
@@ -13,6 +13,7 @@ type BidFormProps = {
   auctionId: string;
   currentPrice: number;
   minNextBid: number;
+  formRef: Ref<HTMLFormElement>;
   inputRef: RefObject<HTMLInputElement | null>;
   onPlaced: (placed: PlacedBid) => void;
   reload: () => Promise<AuctionDetail | null>;
@@ -22,7 +23,7 @@ type Step = 'idle' | 'placing' | 'checking';
 
 const STEP_LABELS: Readonly<Record<Step, string>> = { idle: 'Place bid', placing: 'Placing bid…', checking: 'Checking your bid…' };
 
-export function BidForm({ auctionId, currentPrice, minNextBid, inputRef, onPlaced, reload }: BidFormProps) {
+export function BidForm({ auctionId, currentPrice, minNextBid, formRef, inputRef, onPlaced, reload }: BidFormProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [text, setText] = useState(() => plnInput(minNextBid));
@@ -82,7 +83,7 @@ export function BidForm({ auctionId, currentPrice, minNextBid, inputRef, onPlace
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-3">
       <TextField
         ref={inputRef}
         label="Your bid (PLN)"

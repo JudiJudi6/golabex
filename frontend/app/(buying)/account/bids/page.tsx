@@ -33,10 +33,10 @@ function BidRow({ bid }: { bid: OwnBid }) {
         )}
       </td>
       <td className={`${TD} whitespace-nowrap tabular-nums`}>{formatPln(bid.amount)}</td>
-      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(bid.createdAt)}</td>
       <td className={TD}>
         <StatusBadge tone={result.tone}>{result.label}</StatusBadge>
       </td>
+      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(bid.createdAt)}</td>
     </tr>
   );
 }
@@ -59,14 +59,14 @@ function MyBids() {
         <ListFailure failure={failure} onRetry={refresh} />
       ) : (
         <TableScroll label="My bids">
-          <table className="w-full min-w-[640px] border-collapse">
+          <table className="w-full border-collapse">
             <caption className="sr-only">My bids</caption>
             <thead>
               <tr>
-                <th scope="col" className={`${TH} min-w-56`}>Auction</th>
+                <th scope="col" className={`${TH} min-w-32`}>Auction</th>
                 <th scope="col" className={TH}>Your bid</th>
-                <th scope="col" className={TH}>Placed</th>
                 <th scope="col" className={TH}>Result</th>
+                <th scope="col" className={TH}>Placed</th>
               </tr>
             </thead>
             {data === null ? (
