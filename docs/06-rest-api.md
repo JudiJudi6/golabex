@@ -207,7 +207,7 @@ sesji po MFA → `403 MFA_REQUIRED` (D34).
 | serwer → klient | `auction.blocked` | `{ auctionId }` |
 
 Handshake: `Origin = APP_ORIGIN`, tylko transport `websocket`, maks. 20 połączeń na IP, maks. rozmiar wiadomości
-1 KB, maks. 10 pokoi na połączenie i 30 `join` na minutę, brak innych zdarzeń przyjmowanych od klienta. `NOT_FOUND`
+1 KB, maks. 10 pokoi na połączenie i 100 `join` na IP na minutę, brak innych zdarzeń przyjmowanych od klienta. `NOT_FOUND`
 zwraca ta sama reguła `canViewAuction` co REST. `auction.ended` po anulowaniu ma `status: "CANCELLED"` i `finalPrice: null`,
 `minNextBid` jest `null` po osiągnięciu limitu kwoty. Kod: `backend/src/realtime/` (E5).
 

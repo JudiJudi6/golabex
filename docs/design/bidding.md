@@ -82,11 +82,11 @@ Dockera, więc reguła 1 daje `SUSPICIOUS_BID` przy pierwszej ofercie każdego l
   (Origin i limit połączeń). Serwis emisji `RealtimeService` importują `bids`, `auctions`, `auth` (blokada konta), od E6
   `scheduler`, od E7 moderacja (bez importów cyklicznych).
 - IP klienta w handshake: ostatni wpis `X-Forwarded-For` (jeden zaufany hop, jak `trust proxy = 1` w Express, R6).
-- Limity w pamięci procesu (ENG-24): 20 połączeń na IP, 10 pokoi na połączenie, 30 `join` na połączenie na minutę.
+- Limity w pamięci procesu (ENG-24): 20 połączeń na IP, 10 pokoi na połączenie, 100 `join` na IP na minutę (magazyn throttlera, wspólny próg z REST).
 - `join`/`leave`: gateway jest jawnie `@Public()` i `@SkipThrottle()` (globalne guardy obejmują WS, D10); treść sprawdza `isUUID`,
   żeby odpowiedzieć ack zamiast wyjątkiem (R5); `canViewAuction` dla anonimowego widza; ack
-  `{ ok: true }` albo `{ ok: false, code: INVALID_ROOM | ROOM_LIMIT | NOT_FOUND }`. Klient przy `ROOM_LIMIT` opuszcza
-  najstarszy pokój, przy `NOT_FOUND` pokazuje nakładkę niedostępności.
+  `{ ok: true }` albo `{ ok: false, code: INVALID_ROOM | ROOM_LIMIT | NOT_FOUND }`. Klient przy `ROOM_LIMIT`
+  działa bez aktualizacji na żywo, przy `NOT_FOUND` pobiera stan z REST i pokazuje, że aukcja jest niedostępna.
 - Emisja tylko z serwisu po commicie: `bid.placed` (z `serverNow`, `minNextBid`), `auction.ended`, `auction.blocked`.
 - Frontend po ponownym połączeniu pobiera stan z REST (źródło prawdy); zachowanie UI: `ui.md` §7.
 

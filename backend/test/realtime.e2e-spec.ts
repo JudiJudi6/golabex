@@ -166,13 +166,18 @@ describe('Realtime auction updates', () => {
       expect(await send(socket, 'join', { auctionId: refused })).toEqual({ ok: true });
     });
 
-    it('VX10 answers ROOM_LIMIT to the 31st join within a minute', async () => {
-      const socket = await connected();
+    it('VX10 counts joins per address, so reconnecting does not reset the limit', async () => {
+      const ip = uniqueIp();
       const auctionId = await auctionOf();
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        expect(await send(socket, 'join', { auctionId })).toEqual({ ok: true });
+      for (let reconnect = 0; reconnect < 4; reconnect += 1) {
+        const socket = await connected(ip);
+        for (let attempt = 0; attempt < 25; attempt += 1) {
+          expect(await send(socket, 'join', { auctionId })).toEqual({ ok: true });
+        }
+        socket.disconnect();
       }
-      expect(await send(socket, 'join', { auctionId })).toEqual({ ok: false, code: 'ROOM_LIMIT' });
+      expect(await send(await connected(ip), 'join', { auctionId })).toEqual({ ok: false, code: 'ROOM_LIMIT' });
+      expect(await send(await connected(), 'join', { auctionId })).toEqual({ ok: true });
     });
   });
 

@@ -269,10 +269,16 @@ przyjęta oferta, każda przyjęta oferta spełnia krok względem poprzedniej), 
 (`join` z UUID walidowanym) i odbierać zdarzenia `bid.placed` / `auction.ended`. Treść zdarzeń to dane publiczne
 (kwota, liczba ofert, nowy koniec, pseudonim licytującego „Bidder 3”), więc gateway nie wymaga logowania.
 Handshake sprawdza nagłówek `Origin`; limity: rozmiar wiadomości 1 KB, do 10 pokoi na połączenie, do 20 połączeń
-na IP, do 30 `join` na połączenie na minutę, tylko transport `websocket` (ENG-24). `join`/`leave` zwracają ack
+na IP, do 100 `join` na IP na minutę, tylko transport `websocket` (ENG-24). `join`/`leave` zwracają ack
 `{ ok: true }` albo `{ ok: false, code: "INVALID_ROOM" | "ROOM_LIMIT" | "NOT_FOUND" }` (DX-10); widoczność pokoju
 rozstrzyga ta sama funkcja `canViewAuction` co REST (ENG-19). Gateway i serwis emisji są w osobnym module
 `realtime`, importowanym przez `bids`, `auctions`, `admin`, `scheduler` (ENG-35).
+
+**Zmiana limitu `join` (/cso E5, 2026-12-25).** Wcześniej: 30 `join` na połączenie na minutę. Licznik żył w `socket.data`, więc
+rozłączenie i ponowne połączenie go zerowało, a każde `join` to zapytanie do bazy bez logowania: jeden adres mógł ominąć limit,
+który chroni odczyty REST. Teraz licznik jest na adres IP, w tym samym magazynie `@nestjs/throttler` i z tym samym progiem co REST
+(`GLOBAL_THROTTLE`, 100/min): strona aukcji i tak wysyła co najmniej jedno żądanie REST na każde `join`. Odrzucone: osobny licznik
+w adapterze (własne sprzątanie wygasłych wpisów) i limit samych połączeń w czasie (utrudnia powrót po zerwaniu sieci).
 
 **Uzupełnienie (przegląd i budowa E5, 2026-12-25).** Globalne guardy (`APP_GUARD`) obejmują też gateway (Nest 12.7.6, sprawdzone
 testem: `join` bez adnotacji jest odrzucany), więc „deny by default” działa również dla WebSocketu. Gateway jest jawnie

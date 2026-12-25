@@ -1,17 +1,15 @@
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
-import { SkipThrottle } from '@nestjs/throttler';
+import { InjectThrottlerStorage, SkipThrottle, type ThrottlerStorage } from '@nestjs/throttler';
 import { isUUID } from 'class-validator';
-import type { DefaultEventsMap, Namespace, Socket } from 'socket.io';
+import type { Namespace, Socket } from 'socket.io';
 import { canViewAuction } from '../auctions/can-view-auction.js';
 import { Public } from '../common/auth/public.decorator.js';
+import { GLOBAL_THROTTLE } from '../common/security.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { JOIN_THROTTLE, MAX_ROOMS_PER_CONNECTION, REALTIME_NAMESPACE } from './realtime.constants.js';
+import { clientIpOf } from './client-ip.js';
+import { JOIN_THROTTLER, MAX_ROOMS_PER_CONNECTION, REALTIME_NAMESPACE } from './realtime.constants.js';
 
 export type RoomAck = { ok: true } | { ok: false; code: 'INVALID_ROOM' | 'ROOM_LIMIT' | 'NOT_FOUND' };
-
-type SocketData = { joins?: { startedAt: number; count: number } };
-
-type AuctionSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 export function auctionRoom(auctionId: string): string {
   return `auction:${auctionId.toLowerCase()}`;
@@ -22,15 +20,6 @@ function auctionIdOf(body: unknown): string | null {
   return isUUID(auctionId) ? (auctionId as string) : null;
 }
 
-function countJoin(socket: AuctionSocket): number {
-  const now = Date.now();
-  const current = socket.data.joins;
-  const joins = current === undefined || now - current.startedAt >= JOIN_THROTTLE.ttlMs ? { startedAt: now, count: 0 } : current;
-  joins.count += 1;
-  socket.data.joins = joins;
-  return joins.count;
-}
-
 @Public()
 @SkipThrottle()
 @WebSocketGateway({ namespace: REALTIME_NAMESPACE })
@@ -38,11 +27,14 @@ export class AuctionsGateway {
   @WebSocketServer()
   readonly namespace!: Namespace;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectThrottlerStorage() private readonly throttler: ThrottlerStorage,
+  ) {}
 
   @SubscribeMessage('join')
-  async join(@ConnectedSocket() socket: AuctionSocket, @MessageBody() body: unknown): Promise<RoomAck> {
-    if (countJoin(socket) > JOIN_THROTTLE.limit) {
+  async join(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<RoomAck> {
+    if (await this.exceedsJoinLimit(socket)) {
       return { ok: false, code: 'ROOM_LIMIT' };
     }
     const auctionId = auctionIdOf(body);
@@ -63,12 +55,19 @@ export class AuctionsGateway {
   }
 
   @SubscribeMessage('leave')
-  async leave(@ConnectedSocket() socket: AuctionSocket, @MessageBody() body: unknown): Promise<RoomAck> {
+  async leave(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<RoomAck> {
     const auctionId = auctionIdOf(body);
     if (auctionId === null) {
       return { ok: false, code: 'INVALID_ROOM' };
     }
     await socket.leave(auctionRoom(auctionId));
     return { ok: true };
+  }
+
+  private async exceedsJoinLimit(socket: Socket): Promise<boolean> {
+    const { ttlMs, limit } = GLOBAL_THROTTLE;
+    const key = `${JOIN_THROTTLER}:${clientIpOf(socket.request) ?? 'unknown'}`;
+    const { isBlocked } = await this.throttler.increment(key, ttlMs, limit, ttlMs, JOIN_THROTTLER);
+    return isBlocked;
   }
 }
