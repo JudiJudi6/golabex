@@ -152,9 +152,9 @@ to jego własna historia; szczegóły takiej aukcji nadal dają 404.
 - [x] **T1 (P1)** throttler `user` (R1): najpierw test pokazujący wspólny limit, potem poprawka uploadu z E4.
   Pliki: `common/auth/user-throttler.guard.ts`, `auctions.controller.ts`, `test/photos.e2e-spec.ts`. Test: VE10.
 - [x] **T2 (P1)** `bids/bid-rules.ts` (R2): przeniesienie progów, `maxAllowedBid`, `extendedEnd`. Testy: V22, V23, VE05 (unit).
-- [ ] **T3 (P1)** `POST /auctions/:id/bids` (R3, R4, R7): transakcja, mapowanie błędów blokad, `BID_REJECTED`.
+- [x] **T3 (P1)** `POST /auctions/:id/bids` (R3, R4, R7): transakcja, mapowanie błędów blokad, `BID_REJECTED`.
   Testy: V22, V23, V24, VE01, VE10, VE22, VE05 (e2e).
-- [ ] **T4 (P1)** historia: `GET /auctions/:id/bids`, `GET /account/bids`, `myAlias`. Testy: VE13, V03.
+- [x] **T4 (P1)** historia: `GET /auctions/:id/bids`, `GET /account/bids`, `myAlias`. Testy: VE13, V03.
 - [ ] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
 - [ ] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
 - [ ] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
@@ -171,7 +171,7 @@ POST /auctions/:id/bids                                     TESTY
  ├─ 401 bez sesji / 403 admin / 400 kwota                   e2e V22, VX16, V04
  ├─ 429 11. oferta w minucie; drugi użytkownik z IP dalej   e2e VE10
  └─ $transaction
-     ├─ konto != ACTIVE ───────────────► 401                e2e V22 (blokada w trakcie)
+     ├─ konto != ACTIVE ───────────────► 401                e2e VE32 (blokada w trakcie)
      ├─ brak / DRAFT / BLOCKED / CANCELLED ► 404            e2e VE13
      ├─ po zakończeniu ────────────────► AUCTION_NOT_ACTIVE e2e V22
      ├─ czas po blokadzie ─────────────► AUCTION_ENDED      e2e VE01
@@ -203,7 +203,7 @@ Luk krytycznych (bez testu, bez obsługi i po cichu): 0.
 
 ## 10. Co już istnieje i co używamy
 
-`bidStep`, `minNextBid` (przeniesione), `canViewAuction`, `lockActiveSeller` (uogólnione), `AfterCommit`, `MailService` z
+`bidStep`, `minNextBid` (przeniesione), `canViewAuction`, `lockActiveSeller` (uogólnione do `common/auth/lock-active-account.ts`), `AfterCommit`, `MailService` z
 limitami, `UserThrottlerGuard` (poprawiony), `pageWindow`/`toPage`, `IdParamDto`, kody błędów ofert w `error-codes.ts`,
 licznik czasu i `useNow` na froncie.
 

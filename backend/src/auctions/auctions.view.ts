@@ -71,7 +71,7 @@ export type AuctionDetailView = AuctionSummaryView & {
   photos: { id: string; url: string | null }[];
   isOwner: boolean | null;
   isLeading: boolean | null;
-  myAlias: null;
+  myAlias: string | null;
   myPayment: null;
 };
 
@@ -113,7 +113,7 @@ export function toAuctionSummary(record: AuctionSummaryRecord, urls: PhotoUrls):
 
 export function toAuctionDetail(
   record: AuctionDetailRecord,
-  context: { viewer: AuctionViewer; urls: PhotoUrls; serverNow: Date },
+  context: { viewer: AuctionViewer; urls: PhotoUrls; myAlias: string | null; serverNow: Date },
 ): AuctionDetailView {
   const { viewer, urls } = context;
   return {
@@ -128,7 +128,7 @@ export function toAuctionDetail(
     photos: record.photos.map((photo) => ({ id: photo.id, url: photoUrl(urls, photo.storageKey) })),
     isOwner: viewer === undefined ? null : viewer.id === record.sellerId,
     isLeading: viewer === undefined ? null : viewer.id === record.highestBidderId,
-    myAlias: null,
+    myAlias: context.myAlias,
     myPayment: null,
   };
 }

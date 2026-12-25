@@ -25,8 +25,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 E0a, E1, E2, E3 i E4 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#5 scalone do `main`. E4 jest na
 gałęzi `feat/e4-auctions`, PR #6 czeka na scalenie. E5 w toku na `feat/e5-bidding` (od `feat/e4-auctions`). Lokalna gałąź `main` jest nieaktualna, baza to `origin/main`.
 Działa: rejestracja, logowanie z blokadą konta, MFA, role, konto, wnioski hodowcy, panel admina, katalog, aukcje ze
-zdjęciami (Supabase). Nie ma jeszcze ofert, zamykania aukcji ani płatności.
-Testy 2026-12-25: backend unit 143, e2e 257 w pełnym przebiegu i 1 dodany po nim (plik `photos` 25/25), frontend 97;
+zdjęciami (Supabase), składanie ofert i ich historia w API (E5 T1-T4, bez UI i WebSocketu). Nie ma jeszcze zamykania aukcji ani płatności.
+Testy 2026-12-25: backend unit 168, e2e 287, frontend 97 (stan E4);
 lint i typecheck czyste. E4 przeszło `/qa`, `/design-review` (`12` §3.5), `/cso` (partial, P67) i `/review` (niepełny,
 patrz „Znane problemy”).
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8` oraz

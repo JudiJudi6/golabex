@@ -39,7 +39,7 @@ describe('auction views', () => {
   });
 
   it('V05 detail exposes the documented fields and never the seller id, bidder id or storage keys', () => {
-    const detail = toAuctionDetail(record, { viewer: undefined, urls, serverNow: SERVER_NOW });
+    const detail = toAuctionDetail(record, { viewer: undefined, urls, myAlias: null, serverNow: SERVER_NOW });
     expect(Object.keys(detail).sort()).toEqual(
       [
         'id', 'title', 'breed', 'sex', 'hatchYear', 'currentPrice', 'bidCount', 'endsAt', 'status', 'coverPhotoUrl',
@@ -58,15 +58,15 @@ describe('auction views', () => {
   });
 
   it('VX18 leaves isOwner and isLeading empty for a guest and fills them for a session', () => {
-    const guest = toAuctionDetail(record, { viewer: undefined, urls, serverNow: SERVER_NOW });
+    const guest = toAuctionDetail(record, { viewer: undefined, urls, myAlias: null, serverNow: SERVER_NOW });
     expect([guest.isOwner, guest.isLeading]).toEqual([null, null]);
-    const leader = toAuctionDetail(record, { viewer: { id: BIDDER_ID, role: 'BUYER', mfa: false }, urls, serverNow: SERVER_NOW });
+    const leader = toAuctionDetail(record, { viewer: { id: BIDDER_ID, role: 'BUYER', mfa: false }, urls, myAlias: null, serverNow: SERVER_NOW });
     expect([leader.isOwner, leader.isLeading]).toEqual([false, true]);
-    const owner = toAuctionDetail(record, { viewer: { id: SELLER_ID, role: 'BREEDER', mfa: false }, urls, serverNow: SERVER_NOW });
+    const owner = toAuctionDetail(record, { viewer: { id: SELLER_ID, role: 'BREEDER', mfa: false }, urls, myAlias: null, serverNow: SERVER_NOW });
     expect([owner.isOwner, owner.isLeading]).toEqual([true, false]);
   });
 
   it('V22 computes minNextBid on the server from the D8 steps', () => {
-    expect(toAuctionDetail(record, { viewer: undefined, urls, serverNow: SERVER_NOW }).minNextBid).toBe(13_000);
+    expect(toAuctionDetail(record, { viewer: undefined, urls, myAlias: null, serverNow: SERVER_NOW }).minNextBid).toBe(13_000);
   });
 });

@@ -23,8 +23,8 @@ Szybki indeks:
 | P10 | CSP z `unsafe-inline` | A05, A02 | ZROBIONE |
 | P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | ZROBIONE |
 | P12 | CORS `origin: true` + `credentials` | A01, A02 | ZROBIONE |
-| P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | PLAN |
-| P14 | czas z klienta albo z zegara procesu | A06 | PLAN |
+| P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | ZROBIONE |
+| P14 | czas z klienta albo z zegara procesu | A06 | ZROBIONE |
 | P15 | kwota płatności z klienta | A06 | PLAN |
 | P16 | webhook bez weryfikacji podpisu | A08 | PLAN |
 | P17 | brak idempotencji webhooka | A08, A10 | PLAN |
@@ -57,7 +57,7 @@ Szybki indeks:
 | P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | ZROBIONE |
 | P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
 | P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
-| P47 | Reguła widoczności powielona w kilku miejscach | A01 | W TOKU (E5: historia ofert i WS) |
+| P47 | Reguła widoczności powielona w kilku miejscach | A01 | W TOKU (E5: historia ofert zrobiona, WS w T5) |
 | P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
 | P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
 | P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
@@ -191,13 +191,14 @@ await prisma.bid.create(...); await prisma.auction.update(...);
 Dwie oferty czytają tę samą cenę i obie przechodzą.
 **Dobrze:** `prisma.$transaction(async (tx) => { await tx.$queryRaw\`SELECT … FROM auctions WHERE id = ${id} FOR UPDATE\`; … })` (D9).
 **Test:** 20 równoległych ofert od różnych użytkowników → `current_price` = maks. przyjęta, każda przyjęta ≥ poprzednia + krok.
-**Kod:** -
+**Kod:** `backend/src/bids/place-bid.ts` (`placeBid`); test V24 i VE22 w `backend/test/bids.e2e-spec.ts` (bez `FOR UPDATE` padają).
 
 ### P14 - Czas z klienta albo z zegara procesu
 **Źle:** `if (new Date(dto.clientTime) < auction.endsAt)` albo `Date.now()` w procesie z dryfującym zegarem.
-**Dobrze:** porównanie z `now()` bazy wewnątrz transakcji; `endsAt` przy tworzeniu walidowany względem czasu serwera (D9).
+**Dobrze:** porównanie z `clock_timestamp()` bazy odczytanym **po** uzyskaniu blokady (`now()` to czas startu transakcji, więc
+oferta czekająca na blokadę miałaby czas sprzed końca aukcji); `endsAt` przy tworzeniu walidowany względem czasu serwera (D9).
 **Test:** oferta 1 s po `ends_at` (ustawionym w teście w bazie) → 409 `AUCTION_ENDED`, nawet zanim harmonogram zamknie aukcję.
-**Kod:** -
+**Kod:** `backend/src/bids/place-bid.ts`; testy VE01 ×2 i V22 w `backend/test/bids.e2e-spec.ts`.
 
 ### P15 - Kwota płatności z klienta
 **Źle:** `stripe.checkout.sessions.create({ line_items: [{ price_data: { unit_amount: body.amount } }] })`.

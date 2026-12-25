@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AuctionsModule } from './auctions/auctions.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BidsModule } from './bids/bids.module.js';
 import { BreederApplicationsModule } from './breeder-applications/breeder-applications.module.js';
 import { IpThrottlerGuard } from './common/auth/ip-throttler.guard.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
@@ -32,6 +33,7 @@ export class AppModule implements NestModule {
         AuthModule,
         BreederApplicationsModule,
         AuctionsModule,
+        BidsModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({
           throttlers: [{ name: 'default', ttl: GLOBAL_THROTTLE.ttlMs, limit: GLOBAL_THROTTLE.limit }],

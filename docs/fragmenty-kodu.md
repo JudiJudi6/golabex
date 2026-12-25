@@ -43,9 +43,9 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F15 | weryfikacja TOTP z ochroną przed powtórzeniem | `backend/src/auth/mfa.service.ts` | E2 |
 | F16 | warunek właściciela w zapytaniu z blokadą wiersza | `backend/src/auctions/editable-auction.ts` | E4 |
 | F17 | upload: sygnatura bajtów i przekodowanie sharp | `backend/src/auctions/image.ts` | E4 |
-| F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/bids.service.ts` | E5 |
+| F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/place-bid.ts` | E5 |
 | F19 | reguły licytacji i anti-sniping | `backend/src/bids/bid-rules.ts` | E5 |
-| F20 | gateway WS tylko do odczytu | `backend/src/bids/auctions.gateway.ts` | E5 |
+| F20 | gateway WS tylko do odczytu | `backend/src/realtime/auctions.gateway.ts` | E5 |
 | F21 | checkout z kwotą z bazy | `backend/src/payments/payments.service.ts` | E6 |
 | F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts` | E6 |
 | F23 | zamykanie aukcji idempotentne | `backend/src/scheduler/close-auctions.task.ts` | E6 |
@@ -1217,3 +1217,73 @@ a druga transakcja liczy zdjęcia jeszcze raz i zapisuje rekordy. Każdy błąd 
 zdjęć, bo drugi sprawdzian działa pod blokadą wiersza. Klucz obiektu tworzy serwer (P20). D11, SD37.
 
 **Test:** VE24 w `backend/test/photos.e2e-spec.ts` (zły plik 3 z 5, awaria storage, dwa równoległe uploady).
+
+### F18 - Oferta w transakcji z blokadą wiersza i czasem odczytanym po blokadzie
+
+**Plik i wiersze:** `backend/src/bids/place-bid.ts:L74-L101`
+
+```ts
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${BID_LOCK_TIMEOUT}, true)`;
+  await lockActiveAccount(tx, user.id);
+  const locked = await tx.$queryRaw<LockedAuction[]>`
+    SELECT title, seller_id AS "sellerId", status, starting_price AS "startingPrice", current_price AS "currentPrice",
+           bid_count AS "bidCount", ends_at AS "endsAt", highest_bidder_id AS "highestBidderId"
+    FROM auctions
+    WHERE id = ${auctionId}::uuid
+    FOR UPDATE`;
+  const clock = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const auction = locked[0];
+  const now = clock[0]?.now;
+  if (now === undefined) {
+    throw new Error('The database returned no time');
+  }
+  const rejected = rejectionOf(auction, user, amount, now);
+  if (rejected !== null || auction === undefined || auction.endsAt === null) {
+    return { rejected: rejected ?? { code: 'NOT_FOUND' } };
+  }
+  const created = await tx.bid.create({ data: { auctionId, bidderId: user.id, amount, ip, createdAt: now }, select: { id: true } });
+  const endsAt = extendedEnd(auction.endsAt, now);
+  const updated = await tx.$executeRaw`
+    UPDATE auctions
+    SET current_price = ${amount}, highest_bid_id = ${created.id}::uuid, highest_bidder_id = ${user.id}::uuid,
+        bid_count = bid_count + 1, ends_at = ${endsAt}
+    WHERE id = ${auctionId}::uuid AND status = 'ACTIVE' AND ends_at > clock_timestamp()`;
+  if (updated === 0) {
+    throw new AuctionEndedDuringBid();
+  }
+```
+
+**Co robi:** jedna transakcja blokuje kolejno konto licytującego i wiersz aukcji, dopiero potem odczytuje czas bazy i sprawdza
+reguły. Oferta i nowa cena zapisują się razem albo wcale. Warunek w `UPDATE` sprawdza czas jeszcze raz.
+
+**Dlaczego ważne:** wyścig ofert (T09, P13) i oferta po czasie (T08, P14). Bez `FOR UPDATE` dwie oferty przeczytałyby tę samą
+cenę. Bez czasu odczytanego po blokadzie oferta, która czekała w kolejce, przeszłaby po końcu aukcji. Blokada konta
+`FOR SHARE` zamyka okno między sprawdzeniem sesji a zapisem (P65). D9, R3, R4.
+
+**Mechanizm biblioteki:** `now()` w Postgresie to czas startu transakcji, `clock_timestamp()` to czas bieżący.
+`lock_timeout` ustawiony lokalnie dla transakcji kończy czekanie błędem `55P03`, który `database-errors.ts` zamienia na 503.
+
+**Test:** V24, VE01, VE22, VE32, VX20 w `backend/test/bids.e2e-spec.ts`.
+
+### F19 - Reguły licytacji i anti-sniping
+
+**Plik i wiersze:** `backend/src/bids/bid-rules.ts:L19-L34`
+
+```ts
+export function minNextBid(auction: PriceState): number | null {
+  const next = auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + bidStep(auction.currentPrice);
+  return next > MAX_BID_AMOUNT ? null : next;
+}
+
+export function extendedEnd(endsAt: Date, now: Date): Date {
+  return endsAt.getTime() - now.getTime() < ANTI_SNIPING_WINDOW_MS ? new Date(now.getTime() + ANTI_SNIPING_EXTENSION_MS) : endsAt;
+}
+```
+
+**Co robi:** serwer sam liczy najniższą i najwyższą dozwoloną ofertę oraz nowy koniec aukcji. Klient dostaje gotowe
+`minNextBid` i nie ma kopii progów. Oferta w ostatnich 2 minutach ustawia koniec na 2 minuty od siebie.
+
+**Dlaczego ważne:** kwoty i czasy liczy wyłącznie serwer (`CLAUDE.md` §1 p.5). Przedłużenie odbiera sens ofercie w ostatniej
+sekundzie (MUC9), a limit 10× ceny chroni przed pomyłką i zepsuciem aukcji jedną ofertą. D8.
+
+**Test:** `backend/src/bids/bid-rules.spec.ts` (granice progów), V22, V23 i VE05 w `backend/test/bids.e2e-spec.ts`.

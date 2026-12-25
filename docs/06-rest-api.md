@@ -112,7 +112,7 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
-od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
+od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` od E5 (`backend/src/bids/account-bids.controller.ts`), `/won` w E6 (`14-plan-implementacji.md`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
 `backend/src/breeder-applications/` (E3).
@@ -136,10 +136,10 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | POST | `/:id/reports` | B | `{ reason, details }` | `201` / `409 REPORT_OPEN`, `OWN_AUCTION` |
 | POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
 
-`GET /` i `GET /:id` (w E5 także `GET /:id/bids`) to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
+`GET /`, `GET /:id` i `GET /:id/bids` to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
 `409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
-poza `/:id/bids` (E5), `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
+(`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`) poza `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
 `null`).
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
