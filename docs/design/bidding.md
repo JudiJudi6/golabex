@@ -159,7 +159,7 @@ to jego własna historia; szczegóły takiej aukcji nadal dają 404.
 - [x] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
 - [x] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
 - [x] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
-- [ ] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).
+- [x] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).
 - [ ] **T9 (P1)** frontend: formularz, historia, WS (R9), `/account/bids`.
 - [ ] **T10 (P1)** `/qa` w dwóch przeglądarkach, `/review`, `/cso`, `/design-review`, dokumentacja.
 
@@ -215,6 +215,94 @@ licznik czasu i `useNow` na froncie.
 - przegląd `SUSPICIOUS_BID` w panelu admina: E7 (dziennik),
 - wspólny magazyn liczników dla wielu instancji: dług w `13`.
 
+## 12. Przegląd projektu ekranu licytacji (`/plan-design-review`, 2026-12-25)
+
+Zakres: `ui.md` §7 i §10, T9. Tryb: aplikacja (zadanie do wykonania). Makiet nie ma (brak klucza OpenAI dla generatora),
+przegląd tekstowy. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika z 2026-12-24).
+
+### 12.1. Decyzje
+
+| ID | Problem | Decyzja | Odrzucone |
+|---|---|---|---|
+| DB1 | pole kwoty miało samo przechodzić na nowe minimum po `BID_TOO_LOW`: drugie kliknięcie wysłałoby wyższą, wiążącą ofertę, której nikt nie wybrał | **kwota w polu zmienia się tylko po działaniu użytkownika**; pod polem „Minimum is now X” i przycisk „Use X” | automatyczna podmiana wartości |
+| DB2 | „+1 step”, „+2 steps” wymagają progów z `bid-rules.ts` w przeglądarce (druga kopia reguł) i nie mówią, ile to złotych | usunięte; pole startuje z `minNextBid`, podpowiedź „Minimum bid X” | kopia progów na froncie |
+| DB3 | `bid.placed` po utracie prowadzenia przenosił focus na formularz, także w trakcie czytania albo pisania gdzie indziej | bez przenoszenia focusu; komunikat `role="alert"` w bloku oferty | focus na polu |
+| DB4 | „toast” nie istnieje w kodzie, a znikający komunikat o wiążącej ofercie łatwo przegapić | trwały komunikat w bloku oferty: „You're the highest bidder.” | nowy komponent toast |
+| DB5 | na mobile dolny pasek z „Bid” „otwiera formularz”: dwa formularze albo szuflada | jeden formularz w panelu ceny; pasek (cena, licznik, „Bid”) przewija do niego i ustawia focus; ukryty, gdy panel ceny widać | szuflada z drugim formularzem |
+| DB6 | panel przyklejony z historią 10 ofert jest wyższy niż ekran 720 px, a jego dół byłby nieosiągalny | w panelu 5 ostatnich ofert, „Show all N bids” otwiera dialog ze stronicowaniem; panel `max-h` ekranu z przewijaniem | historia pod opisem, daleko od ceny |
+| DB7 | „Price may be outdated” mignęłoby przy każdym wejściu, zanim połączenie powstanie | stan „łączenie” jest cichy; ostrzeżenie po utracie połączenia albo po 5 s bez pierwszego | ostrzeżenie od razu |
+| DB8 | utrata połączenia nie mówiła, czy wolno licytować | formularz zostaje włączony: cenę i czas rozstrzyga serwer | blokada formularza |
+| DB9 | brak stanów: `SERVICE_BUSY`, limit kwoty (`minNextBid: null`), odmowa `join`, sprawdzanie po błędzie sieci | dopisane w 12.3 | - |
+| DB10 | lokalne zero: `ui.md` mówi „Auction is closing…”, dzisiejszy kod od razu „Ended”; do E6 nikt nie wysyła `auction.ended` | 30 s „Auction is closing…”, potem pobranie REST i „Ended”; spóźnione `bid.placed` z nowym `endsAt` wraca do „Live” | od razu „Ended” |
+| DB11 | `/account/bids` bez układu | tabela jak „My auctions”: Auction, Your bid, Placed, Result; bez zakładki w Account (tabela nie mieści się w 640 px), link „My bids” w nagłówku | karty; zakładka |
+| DB12 | region `aria-live` przy każdej ofercie i sam alert o przebiciu mówiłyby to samo dwa razy | jeden region `polite` na oferty, progi i przedłużenie; przebicie tylko jako `alert` | dwa komunikaty |
+
+### 12.2. Układ
+
+```
+desktop (od lg)                                          mobile (375 px)
+┌ galeria ────────────────┐ ┌ Live   Reconnecting… ───┐  ┌ galeria ──────────────┐
+│                         │ │ Current price           │  │ tytuł                 │
+│                         │ │ 450.00 PLN      (32 px) │  ├ panel ceny ───────────┤
+├ tytuł (h1) ─────────────┤ │ Ends in 01:12   (danger)│  │ jak na desktopie      │
+│ Ring, Breed, Sex, …     │ │ 7 bids                  │  ├ dane, opis ───────────┤
+│ Description             │ ├ blok oferty ────────────┤  │                       │
+│                         │ │ Your bid (PLN) [460.00] │  ├ pasek przyklejony ────┤
+│                         │ │ Minimum bid 460.00 PLN  │  │ 450.00 PLN   [ Bid ]  │
+│                         │ │ [ Place bid ]           │  │ Ends in 01:12         │
+│                         │ │ Bids are binding. …     │  └───────────────────────┘
+│                         │ ├ Bid history (h2) ───────┤   pasek tylko, gdy panelu
+│                         │ │ You       450.00  12:01 │   nie widać i widz może
+│                         │ │ Bidder 2  440.00  12:00 │   licytować
+└─────────────────────────┘ │ Show all 7 bids         │
+                            └─────────────────────────┘
+```
+Kolejność uwagi: cena, czas, „mogę zalicytować / prowadzę / przebito mnie”. Historia jest czwarta.
+
+### 12.3. Stany
+
+| Element | Ładowanie | Pusto | Błąd | Sukces |
+|---|---|---|---|---|
+| formularz | „Placing bid…”, pole i przycisk zablokowane | - | 12.4 | „You're the highest bidder.”, formularz znika |
+| historia | 3 wiersze szkieletu | „No bids yet.”; gdy widz może licytować: „No bids yet. Be the first.” | „Couldn't load the bid history.” + „Try again” | 5 wierszy, nowy z błyskiem `accent` (600 ms) |
+| połączenie | cicho | - | „Reconnecting… Price may be outdated.”, cena `muted` | odznaka „Live” |
+| `join` odrzucony | - | - | `NOT_FOUND` → pobranie REST (404 daje nakładkę); inne: „Live updates are off. Refresh the page to see new bids.” | - |
+| `/account/bids` | szkielet tabeli | „You haven't bid yet” + „Browse auctions” | `ListFailure` | tabela, licznik „12 bids” |
+
+### 12.4. Odpowiedzi serwera na ofertę
+
+| Odpowiedź | Co widać |
+|---|---|
+| zła kwota w polu (przed wysłaniem) | „Enter an amount like 105.00.” |
+| kwota > 2× minimum | dialog „Bid X?”, „Current price is Y. Bids are binding.”, przyciski „Place bid”, „Cancel” |
+| `BID_TOO_LOW` | „Someone bid first. Minimum is now X.” + „Use X”; kwota bez zmian |
+| `BID_TOO_HIGH` | „The highest bid allowed now is X.” |
+| `ALREADY_LEADING` | stan prowadzenia |
+| `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, 404 | pobranie REST; ekran przechodzi w stan z serwera |
+| 429 | „Too many bids. Wait about N s and try again.” |
+| 503 `SERVICE_BUSY` | „The service is busy. Your bid was not placed. Try again in a few seconds.” |
+| 401 po nieudanym odświeżeniu | `/login?next=/auctions/<id>`, oferta przepada |
+| sieć, 500 | „Checking your bid…”, pobranie REST: `isLeading` → sukces; inaczej „We couldn't confirm your bid. Check the bid history before trying again.” |
+| `minNextBid: null` | „This auction reached the maximum price. No more bids are possible.”, bez formularza |
+
+### 12.5. Podróż
+
+| Krok | Użytkownik robi | Czuje | Co to wspiera |
+|---|---|---|---|
+| 1 | wchodzi na stronę | „ile i do kiedy?” | cena 32 px, licznik, liczba ofert |
+| 2 | wpisuje kwotę | „czy to na pewno?” | minimum pod polem, „Bids are binding”, dialog przy dużej kwocie |
+| 3 | prowadzi | ulga | trwałe „You're the highest bidder.” |
+| 4 | ktoś przebija | pośpiech | alert z nowym minimum, kwota w jego rękach (DB1) |
+| 5 | ostatnie 2 min | napięcie, „czy zdążę?” | licznik `danger`, nota o przedłużeniu |
+| 6 | zero na zegarze | niepewność | „Auction is closing…” zamiast fałszywego „Ended” |
+
+### 12.6. Oceny (przed → po)
+
+Hierarchia 6 → 9, stany 6 → 9, podróż 6 → 9, sztampowość 9 → 9 (bez naruszeń, jeden ruch autorski), zgodność z `ui.md`
+7 → 9 (toast usunięty), responsywność i dostępność 5 → 9. **Razem 5 → 9.** Nowe komponenty: `BidPanel`, `BidHistory`,
+`BidBar`; reszta z `ui.tsx` (`Dialog`, `Notice`, `TextField`, `Pagination`, `TableScroll`).
+Poza zakresem: blok „Pay now” i „Won” (E6), „Report”/„Block” (E7).
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -222,10 +310,10 @@ licznik czasu i `useNow` na froncie.
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
 | Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | Codex niezainstalowany; natywny fallback nieuruchomiony |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open (E5 PLAN) | 11 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | T8 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (E5 PLAN) | score: 5/10 → 9/10, 12 decisions |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
 - **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, agenty tylko na prośbę użytkownika), brak ustaleń.
-- **VERDICT:** ENG REVIEW E5 ukończony: 11 ustaleń → R1-R11 (auto-decyzje), D38, zadania T1-T10. Backend gotowy do implementacji.
+- **VERDICT:** ENG REVIEW E5 ukończony: 11 ustaleń → R1-R11 (auto-decyzje), D38, zadania T1-T10. DESIGN REVIEW ukończony: DB1-DB12 (auto-decyzje), ekran gotowy do T9.
 
 NO UNRESOLVED DECISIONS

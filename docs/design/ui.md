@@ -117,11 +117,13 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
 
 ## 7. Strona aukcji (DES-2, DES-3, DES-5, DES-6)
 
+Blok oferty, historia i `/account/bids` po przeglądzie E5: `bidding.md` §12 (DB1-DB12); treść niżej jest z nim zgodna.
+
 **Układ.** Desktop w dwóch kolumnach. Lewa: galeria (4:3, miniatury, przyciski i strzałki), dane gołębia (numer
 obrączki w Plex Mono, rasa, płeć, rok wylęgu, `displayName` sprzedawcy), opis jako zwykły tekst. Prawa, przyklejona:
 odznaka statusu, cena (32 px), licznik i liczba ofert, blok oferty, podpowiedź „Bids in the last 2 min extend the
-auction by 2 min”, historia na żywo (10 ostatnich, „Show all”). Mobile: galeria pierwsza, dolny przyklejony pasek
-(cena + licznik + „Bid” otwierający formularz).
+auction by 2 min”, historia na żywo (5 ostatnich, „Show all N bids” w dialogu). Mobile: galeria pierwsza, dolny
+przyklejony pasek (cena + licznik + „Bid” przewijający do formularza), ukryty, gdy panel ceny widać (DB5, DB6).
 
 **Warianty bloku oferty.** Gość: „Log in to bid” → `/login?next=/auctions/<id>`. Właściciel: Edit / Photos /
 Cancel, przy `bidCount > 0` „Locked: auction has bids”. ADMIN: „Admins don't bid” + Block / History. Zwycięzca po
@@ -135,17 +137,18 @@ brak `auction.ended` w 30 s od zera → ponowne pobranie REST. Późniejszy `end
 „mm:ss”. Serwer rozstrzyga czas wyłącznie sam (D9).
 
 **Połączenie WS.** Odznaka LIVE (`accent`) tylko przy połączeniu; rozłączenie: „Reconnecting…”, cena wyszarzona,
-„Price may be outdated”; po połączeniu pobranie REST (odświeża też URL-e zdjęć).
+„Price may be outdated”; formularz zostaje włączony (DB8); po połączeniu pobranie REST (odświeża też URL-e zdjęć).
+Pierwsze łączenie jest ciche, ostrzeżenie dopiero po 5 s (DB7).
 
 **Formularz oferty (stany).**
 
 | Stan / odpowiedź | Zachowanie |
 |---|---|
-| idle | pole z `minNextBid`, przyciski „+1 step”, „+2 steps”; pod przyciskiem „Bids are binding” |
+| idle | pole z `minNextBid`, podpowiedź „Minimum bid X”; pod przyciskiem „Bids are binding” (DB2) |
 | kwota > 2× `minNextBid` | dialog „Bid <kwota>? Current price is <cena>” |
-| submitting | spinner w przycisku, pole zablokowane |
-| 201 | toast „You're the highest bidder”, stan „You're leading” (formularz wyłączony) |
-| `BID_TOO_LOW` | „Someone bid first. Minimum is now X”, pole = nowe minimum, bez auto-wysłania |
+| submitting | „Placing bid…”, pole zablokowane |
+| 201 | trwałe „You're the highest bidder.” zamiast formularza (DB4) |
+| `BID_TOO_LOW` | „Someone bid first. Minimum is now X” i przycisk „Use X”; kwota w polu bez zmian (DB1) |
 | `BID_TOO_HIGH` | błąd inline z `details.maxBid` |
 | `ALREADY_LEADING` | stan prowadzenia (także po ponowieniu) |
 | `AUCTION_ENDED` / `AUCTION_NOT_ACTIVE` | stan zakończenia |
@@ -153,11 +156,12 @@ brak `auction.ended` w 30 s od zera → ponowne pobranie REST. Późniejszy `end
 | 429 | „Too many bids, wait a moment” z `Retry-After` |
 | 401 | jedno odświeżenie, potem `/login?next=/auctions/<id>`; oferta nigdy nie jest wysyłana ponownie po logowaniu |
 | 404 | nakładka niedostępności (§9) |
+| 503 | „The service is busy. Your bid was not placed.” |
 | 500 / timeout / sieć | pobranie `GET /auctions/:id`; `isLeading` → sukces (DX-10) |
 | `bid.placed` w trakcie pisania | gdy wpisana kwota < nowe minimum: ostrzeżenie pod polem, wartość nienadpisana |
 
 **Ja w historii.** „You” wszędzie, gdzie `bidderAlias === myAlias` (także w zdarzeniach WS). `bid.placed` z innym
-aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” i focus na formularzu.
+aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” jako `alert`, bez przenoszenia focusu (DB3).
 
 ## 8. Płatność i stany po zakończeniu (DES-7, DES-8, DES-14)
 
