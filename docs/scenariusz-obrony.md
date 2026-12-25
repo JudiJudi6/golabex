@@ -61,6 +61,7 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | limity WebSocket per IP (z /cso) | `pnpm --filter backend test:e2e -t "VX10"` | 21. połączenie odrzucone, 11. pokój i 101. `join` → `ROOM_LIMIT`, ponowne połączenie nie zeruje licznika | VX10 |
 | stan płatności tylko dla stron transakcji (z /review) | `pnpm --filter backend test:e2e -t "VX08"` | gość i przebity licytujący dostają `ENDED`, sprzedawca, zwycięzca i admin po MFA prawdziwy status | VX08 |
 | podejrzane oferty | `pnpm --filter backend test:e2e -t "VX21"` | `SUSPICIOUS_BID` raz na regułę dla pary licytujący i aukcja | VX21 |
+| zamykanie aukcji raz i nigdy za wcześnie | `pnpm --filter backend test:e2e -t "V25\|VE02"`; na żywo: `pnpm cli:seed-dev --ending-in 2`, oferta i czekanie na koniec | kilka przebiegów naraz → jedna płatność; oferta przedłużająca w ostatniej chwili zostawia aukcję `ACTIVE`; na żywo zamknięcie do 15 s po końcu, e-maile w Mailpit | V25, VE02 |
 
 ### Osoba C: RBAC, admin, płatności, dziennik, infrastruktura (A01, A02, A03, A08, A09)
 
@@ -88,6 +89,15 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | wniosek hodowcy i zmiana roli przez serwer (D27) | `pnpm --filter backend test:e2e -t "VE33"`; na żywo: kupujący składa wniosek, admin zatwierdza | równoległe `approve` i `reject` → jedno 200, drugie 409; rola `BREEDER` od następnego żądania tej samej sesji; pole `status` w ciele wniosku → 400 | VE33, V04 |
 | zmiana hasła ze step-upem (D6 p.9) | `pnpm --filter backend test:e2e -t "VE34"` | inne sesje 401, bieżąca działa; 5 złych bieżących haseł → blokada i wszystkie sesje 401 | VE34 |
 | walidacja tekstu po stronie serwera (D35, z /review) | `pnpm --filter backend test:e2e -t "VX17"`; na żywo: `curl` blokady z `{"reason":"          "}` | 400 `VALIDATION_FAILED`, użytkownik nadal `ACTIVE` | VX17 |
+| podpis webhooka Stripe | `pnpm --filter backend test:e2e -t "V26"`; na żywo: `curl -X POST http://localhost:8080/api/v1/payments/stripe/webhook -H "Content-Type: application/json" -d "{}"` | brak, zły, stary podpis i podpis innego ciała → 400 `WEBHOOK_SIGNATURE_INVALID`, płatność bez zmian, zdarzenie `HIGH` | V26 |
+| to samo zdarzenie działa raz | `pnpm --filter backend test:e2e -t "V27"` | pięć dostaw naraz → jedna zmiana i jeden e-mail; po 503 ponowiona dostawa nadal działa | V27 |
+| kwota tylko z bazy | `pnpm --filter backend test:e2e -t "V28"` | `amount` w ciele checkoutu bez wpływu; podpisane zdarzenie z inną kwotą, walutą albo sesją → `PENDING` i `PAYMENT_MISMATCH` | V28 |
+| cudza płatność (IDOR) | `pnpm --filter backend test:e2e checkout -t "V03"` | sprzedawca i obcy → 404 bez wywołania Stripe, admin → 403 | V03 |
+| zapłata po terminie i druga zapłata | `pnpm --filter backend test:e2e -t "VE06\|VE36"` | stan bez zmian, zdarzenie `HIGH` (`PAID_AFTER_EXPIRY`, `already_paid`); zwrot ręczny w panelu Stripe (SD17) | VE06, VE36 |
+| wygaszanie i blokada kupującego | `pnpm --filter backend test:e2e -t "VE23\|VE37"` | najpierw zamknięta sesja w Stripe, potem `EXPIRED`; awaria Stripe nie wstrzymuje blokady konta | VE23, VE37 |
+| jedyny wyjątek od kontroli `Origin` | `pnpm --filter backend test:e2e route-inventory -t "VX23"` | wyjątek ma tylko webhook; każda inna trasa zmieniająca stan bez `Origin` → 403 | VX23 |
+| strona powrotu nie potwierdza płatności | `pnpm --filter frontend test -t "VX25"`; na żywo: wpisz `/account/won?paid=<id nieopłaconej aukcji>` | „Payment processing”, nigdy „Payment received”, dopóki webhook nie ustawi `PAID` | VX25 |
+| live klucz Stripe odrzucony przy starcie | `pnpm --filter backend test -t "VX01"` | `CONFIG_INVALID STRIPE_SECRET_KEY`, bez wartości klucza w komunikacie | VX01 |
 
 ## 2. Runbook dnia obrony
 
@@ -113,3 +123,5 @@ Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera
 | Co, jeśli dwie oferty przyjdą naraz? | blokada wiersza aukcji i czas odczytany po blokadzie; test 20 równoległych ofert (D9, VE01, VE22). |
 | Dlaczego backend przekodowuje zdjęcia, zamiast sprawdzić typ? | typ i rozszerzenie podaje klient; po przekodowaniu w storage leży tylko obraz utworzony przez nas, bez GPS i doklejonych danych (D11, F17). |
 | Skąd wiadomo, że płatność jest prawdziwa? | tylko podpisany webhook zmienia stan; kwota, waluta i id płatności z bazy; idempotencja po `event.id` (D12). |
+| Dlaczego webhook nie sprawdza `Origin` ani sesji? | wywołuje go serwer Stripe, nie przeglądarka; autoryzacją jest podpis HMAC surowego ciała z limitem 5 minut (D12, VX23). |
+| Co, gdy klient zapłaci dwa razy albo po terminie? | nie zmieniamy stanu, zapisujemy zdarzenie `HIGH`, zwrot robi człowiek w panelu Stripe (SD17). |

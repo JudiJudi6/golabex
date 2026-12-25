@@ -31,7 +31,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | pnpm | 12.x (≥ 10.16, przypięty w `packageManager`) | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
 | PostgreSQL (obraz `postgres:18-alpine`) | 18.x | baza danych | dojrzała linia (19.0 dopiero wydana, odczekujemy); `PGDATA` obrazu 18 to `/var/lib/postgresql/18/docker`, wolumen pod `/var/lib/postgresql` (ENG-33) |
 | Mailpit (obraz `axllent/mailpit`, po digest) | ≥ 1.16 | przechwytywanie e-maili tylko lokalnie (D22) | bez nowej zależności npm (HTTP API); brak uwierzytelnienia, dlatego nigdy w produkcji |
-| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev |
+| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev; od E6 bez roota |
 | Caddy (obraz `caddy:2-alpine`) | 2.11.x | reverse proxy, TLS | D2 |
 | Docker Engine / Compose | 27.x / 2.32+ | uruchomienie | wymaganie projektu |
 
@@ -123,5 +123,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 | 2026-12-24 (E2) | `pnpm audit --prod` po dodaniu `otplib` 13.6.0 i `qrcode` 1.5.4 | „No known vulnerabilities found” (zależności produkcyjne) | brak działań; ostrzeżenia narzędziowe z E1 bez zmian |
 | 2026-12-25 (E4) | `pnpm audit` po dodaniu `sharp` 0.35.6 | te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1, żadne w `sharp` | brak działań; ocena z E1 bez zmian (SD31) |
 | 2026-12-25 (E5) | `pnpm audit` po dodaniu `socket.io` i `socket.io-client` | zależności produkcyjne: 0; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
+| 2026-12-25 (E6) | `pnpm audit --prod`, `pnpm audit` i zapytanie do OSV o `stripe` 23.4.0 | zależności produkcyjne: 0; OSV bez wpisów dla `stripe`; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |

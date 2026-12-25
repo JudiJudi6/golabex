@@ -16,8 +16,8 @@ MAX_BID_MULTIPLIER = 10
 MAX_BID_AMOUNT = 99_999_999
 ANTI_SNIPING_WINDOW = 2 min
 ANTI_SNIPING_EXTENSION = 2 min
-BID_LOCK_TIMEOUT = '2s'
 ```
+Limit czekania na blokadę (2 s, `LOCK_TIMEOUT` w `common/database.constants.ts`) jest od E6 wspólny z płatnościami: `lockingTransaction` (F48).
 Progi, `MAX_BID_AMOUNT`, `bidStep` i `minNextBid` powstały w E4 w `auctions.constants.ts`; E5 przenosi je tutaj (R2), a
 `auctions` importuje je stąd. Funkcje czyste: `minNextBid(auction)` (`null` po osiągnięciu limitu), `maxAllowedBid(currentPrice)`,
 `extendedEnd(endsAt, now)`: testy jednostkowe na granicach progów (99 999 999 przyjęte, 100 000 000 odrzucone).
@@ -80,7 +80,7 @@ Dockera, więc reguła 1 daje `SUSPICIOUS_BID` przy pierwszej ofercie każdego l
 - `@WebSocketGateway({ namespace: '/auctions' })`; opcje serwera ustawia `RealtimeAdapter` (dekorator nie zna
   konfiguracji, R5): `transports: ['websocket']`, `maxHttpBufferSize: 1024`, `serveClient: false`, `allowRequest`
   (Origin i limit połączeń). Serwis emisji `RealtimeService` importują `bids`, `auctions`, `auth` (blokada konta), od E6
-  `scheduler`, od E7 moderacja (bez importów cyklicznych).
+  `payments` (zamykanie aukcji), od E7 moderacja (bez importów cyklicznych).
 - IP klienta w handshake: ostatni wpis `X-Forwarded-For` (jeden zaufany hop, jak `trust proxy = 1` w Express, R6).
 - Limity w pamięci procesu (ENG-24): 20 połączeń na IP, 10 pokoi na połączenie, 100 `join` na IP na minutę (magazyn throttlera, wspólny próg z REST).
 - `join`/`leave`: gateway jest jawnie `@Public()` i `@SkipThrottle()` (globalne guardy obejmują WS, D10); treść sprawdza `isUUID`,

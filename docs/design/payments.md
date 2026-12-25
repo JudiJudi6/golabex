@@ -1,6 +1,7 @@
 # Design: zakończenie aukcji i płatności Stripe
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 i przeglądzie inżynierskim E6 2026-12-25 (§8). Decyzje: D12, D19, D22,
+Status: ZROBIONE w E6 na gałęzi `feat/e6-payments` (2026-12-25), poza próbą z prawdziwym kontem testowym Stripe (brak klucza,
+`12` §3.7). Przeglądy: /autoplan 2026-12-23, inżynierski (§8) i projektu ekranów (§14) 2026-12-25. Decyzje: D12, D19, D22,
 D28, D29, D39, D40.
 Zagrożenia: T05, T16, T29, T36; MUC5.
 
@@ -99,8 +100,9 @@ a zdarzenie `HIGH` trafia do admina. Zwrot przy `PAID_AFTER_EXPIRY` wykonuje si�
 Profil `stripe` w compose: kontener `stripe/stripe-cli` z `listen --forward-to http://caddy:8080/api/v1/payments/stripe/webhook`.
 Sekret webhooka pobiera jednorazowo `pnpm stripe:secret` (`stripe listen --api-key "$STRIPE_SECRET_KEY" --print-secret`)
 i wpisuje się go do `.env` przed `docker compose up` (`state.md` → Czeka na użytkownika). Stabilność sekretu między
-`--print-secret` a kontenerem forwardującym (ten sam klucz API) sprawdzamy w /qa E6; gdy się różnią, README zmienia
+`--print-secret` a kontenerem forwardującym (ten sam klucz API) jest jeszcze niesprawdzona, bo wymaga prawdziwego klucza testowego; gdy się różnią, README zmienia
 krok na odczyt sekretu z logu kontenera (ENG-42). Karta testowa `4242 4242 4242 4242`.
+Kontener działa jako użytkownik 65534 (`nobody`), tylko do odczytu, z limitem 128 MB; konfigurację CLI trzyma w `tmpfs` (`HOME=/tmp`).
 
 ## 6. Interfejs
 
@@ -180,7 +182,7 @@ Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z 
 - [x] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
 - [x] **T9 (P1)** `/plan-design-review` ekranów płatności.
 - [x] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu (§14, DP1-DP13).
-- [ ] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja.
+- [x] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja (`12` §3.7).
 
 Kolejność sekwencyjna: T1 → T2, T3 → T4 → T5 → T6 dotykają tego samego modułu `payments`. T8 po T1. Do T3 nie trzeba klucza
 Stripe; żadne testy go nie używają. Klucz jest potrzebny do uruchomienia stosu od T3 i do płatności na żywo w T11.
@@ -329,7 +331,8 @@ time. You can list this pigeon again.” Na „My auctions” pod odznaką: „U
 
 Baner: od `sm` tekst i przycisk w jednym rzędzie, niżej przycisk na pełną szerokość; tytuł najwyżej 2 wiersze. Baner to
 `<aside aria-label="Payment due">`, bez `alert` (jest na każdej stronie). Przyciski ≥ 44 px; nazwa „Pay now for <title>” na
-liście. Komunikat po powrocie w `role="status"`, błędy w `role="alert"`. Kolor zawsze z tekstem. Pozostały czas odświeżany co
+liście. Komunikat po powrocie w `role="status"`, błędy w `role="alert"`. Kolor zawsze z tekstem. Po „Check again” focus przechodzi na
+komunikat, bo przycisk znika (/design-review E6). Pozostały czas odświeżany co
 minutę, poza regionami `aria-live`.
 
 ### 14.7. Oceny (przed → po)

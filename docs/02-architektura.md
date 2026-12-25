@@ -205,7 +205,7 @@ GolabEx/
       breeder-applications/ wniosek hodowcy: strona użytkownika i decyzje admina
       auctions/             katalog, CRUD, historia zmian, zdjęcia (Supabase, przetwarzanie obrazów), widoczność
       bids/                 składanie ofert, reguły
-      realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
+      realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, auth, payments)
       payments/             zamykanie i wygaszanie, Stripe Checkout, webhook
       reports/              zgłoszenia
       security-events/      dziennik, alerty

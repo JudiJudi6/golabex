@@ -46,9 +46,9 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/place-bid.ts` | E5 |
 | F19 | reguły licytacji i anti-sniping | `backend/src/bids/bid-rules.ts` | E5 |
 | F20 | gateway WS tylko do odczytu | `backend/src/realtime/auctions.gateway.ts` | E5 |
-| F21 | checkout z kwotą z bazy | `backend/src/payments/payments.service.ts` | E6 |
-| F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts` | E6 |
-| F23 | zamykanie aukcji idempotentne | `backend/src/scheduler/close-auctions.task.ts` | E6 |
+| F21 | checkout z kwotą z bazy | `backend/src/payments/checkout.service.ts` | E6 |
+| F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts`, `stripe-webhook.service.ts` | E6 |
+| F23 | zamykanie aukcji idempotentne | `backend/src/payments/auction-closing.service.ts` | E6 |
 | F24 | zapis zdarzeń bezpieczeństwa i alerty | `backend/src/security-events/*` | E7 |
 | F25 | licznik nieudanych logowań i blokada konta | `backend/src/auth/auth.service.ts` (od E2 `lockout.service.ts`, F34) | E1 |
 | F26 | agregacja zdarzeń bezpieczeństwa per IP | `backend/src/security-events/security-events.service.ts` | E1 |
@@ -72,6 +72,8 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F44 | publikacja kontra blokada konta: `FOR SHARE` na koncie | `backend/src/common/auth/lock-active-account.ts`, `auctions.service.ts` | E4 |
 | F45 | `canViewAuction`: jedna reguła widoczności | `backend/src/auctions/can-view-auction.ts` | E4 |
 | F46 | zdjęcia: wszystko albo nic, storage poza transakcją | `backend/src/auctions/photos.service.ts` | E4 |
+| F47 | wygaszanie płatności: najpierw Stripe, potem baza | `backend/src/payments/payment-expiry.service.ts` | E6 |
+| F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
 
 ## Wpisy
 
@@ -107,16 +109,17 @@ wszystkie błędy naraz, wartość nie trafia do komunikatu).
 
 ### F02 - Globalne guardy i `@Public()` (deny by default)
 
-**Plik i wiersze:** `backend/src/app.module.ts:L37-L39`, `backend/src/common/auth/jwt-auth.guard.ts:L25-L29` (commit `5ef8871`)
+**Plik i wiersze:** `backend/src/app.module.ts:L46-L49`, `backend/src/common/auth/jwt-auth.guard.ts:L25-L29` (commit `5ef8871`)
 
 ```ts
 { provide: APP_GUARD, useClass: IpThrottlerGuard },
 { provide: APP_GUARD, useClass: OriginGuard },
 { provide: APP_GUARD, useClass: JwtAuthGuard },
+{ provide: APP_GUARD, useClass: RolesGuard },
 ```
 
-**Co robi:** trzy guardy globalne w stałej kolejności: limit żądań per IP, kontrola `Origin` dla metod
-zmieniających stan, uwierzytelnienie. `JwtAuthGuard` przepuszcza bez sesji tylko trasy oznaczone `@Public()`;
+**Co robi:** cztery guardy globalne w stałej kolejności: limit żądań per IP, kontrola `Origin` dla metod
+zmieniających stan, uwierzytelnienie, rola (F38). `JwtAuthGuard` przepuszcza bez sesji tylko trasy oznaczone `@Public()`;
 każdą inną odrzuca kodem 401 `UNAUTHENTICATED`, jeśli token i sesja z bazy nie przejdą sprawdzenia (F10).
 
 **Dlaczego ważne:** nowa trasa bez adnotacji jest domyślnie zamknięta (P05, A01, D14). Kolejność sprawia, że
@@ -180,7 +183,7 @@ pochodzi z `req.ip` po `trust proxy`, czyli z adresu, który widzi Caddy, a nie 
 
 ### F05 - CSP z nonce w Next.js
 
-**Plik i wiersze:** `frontend/proxy.ts:L1-L44`
+**Plik i wiersze:** `frontend/lib/csp.ts:L14-L27`, nonce i nagłówek w `frontend/proxy.ts`
 
 ```ts
 `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
@@ -237,7 +240,7 @@ x-hardening: &hardening
 ```
 
 **Co robi:** każda usługa ma system plików tylko do odczytu, zero capabilities, zakaz eskalacji, użytkownika
-nie-root (poza `stripe` z profilu deweloperskiego, V44) i limit pamięci. Sieci `data` (Postgres) i `web` (frontend) są `internal`, port publikuje tylko Caddy
+nie-root (także `stripe` z profilu deweloperskiego, V44) i limit pamięci. Sieci `data` (Postgres) i `web` (frontend) są `internal`, port publikuje tylko Caddy
 na `127.0.0.1`. Caddy dokłada wspólne nagłówki, usuwa `Server`, limituje ciało `/api` do 100 KB.
 
 **Dlaczego ważne:** przejęty frontend nie dosięgnie bazy ani internetu; przejęty backend nie zapisze binarki
@@ -622,7 +625,7 @@ szyfrowania).
 
 ### F15 - Weryfikacja TOTP z ochroną przed powtórzeniem
 
-**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L176-L195`, `:L92-L100` (`enable` zapisuje krok)
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L167-L186`, `:L92-L100` (`enable` zapisuje krok)
 
 ```ts
 const step = BigInt(timeStep);
@@ -1245,10 +1248,9 @@ osoby B w `14-plan-implementacji.md`).
 
 ### F18 - Oferta w transakcji z blokadą wiersza i czasem odczytanym po blokadzie
 
-**Plik i wiersze:** `backend/src/bids/place-bid.ts:L76-L103`
+**Plik i wiersze:** `backend/src/bids/place-bid.ts:L75-L101`
 
 ```ts
-  await tx.$queryRaw`SELECT set_config('lock_timeout', ${BID_LOCK_TIMEOUT}, true)`;
   await lockActiveAccount(tx, user.id);
   const locked = await tx.$queryRaw<LockedAuction[]>`
     SELECT title, seller_id AS "sellerId", status, starting_price AS "startingPrice", current_price AS "currentPrice",
@@ -1286,7 +1288,7 @@ cenę. Bez czasu odczytanego po blokadzie oferta, która czekała w kolejce, prz
 `FOR SHARE` zamyka okno między sprawdzeniem sesji a zapisem (P65). D9, R3, R4.
 
 **Mechanizm biblioteki:** `now()` w Postgresie to czas startu transakcji, `clock_timestamp()` to czas bieżący.
-`lock_timeout` ustawiony lokalnie dla transakcji kończy czekanie błędem `55P03`, który `database-errors.ts` zamienia na 503.
+`lock_timeout` ustawiony lokalnie dla transakcji (od E6 w `lockingTransaction`, F48) kończy czekanie błędem `55P03`, który `database-errors.ts` zamienia na 503.
 
 **Test:** V24, VE01, VE22, VE32, VX20 w `backend/test/bids.e2e-spec.ts`.
 
@@ -1366,3 +1368,284 @@ rozstrzyga ta sama funkcja co w REST (P47). Licznik trzymany w połączeniu zero
 go nie dotyczy), więc sprawdzenie musi zrobić serwer. Globalne guardy Nest działają też w gatewayu, stąd jawne `@Public()`.
 
 **Test:** V42, VX10, VE13 w `backend/test/realtime.e2e-spec.ts`.
+
+## Wpisy E6
+
+Zakresy wierszy według gałęzi `feat/e6-payments` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (F23 i F48
+obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
+
+### F21 - Checkout z kwotą z bazy
+
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L25-L53`, `L82-L96`
+
+```ts
+  async start(user: AuthUser, auctionId: string): Promise<{ url: string }> {
+    const prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    if ('url' in prepared) {
+      return prepared;
+    }
+    const session = await this.stripe.createSession(prepared.request);
+    return { url: await this.store(prepared.request.attemptId, session) };
+  }
+
+  private async prepare(tx: Prisma.TransactionClient, user: AuthUser, auctionId: string): Promise<PreparedCheckout> {
+    await lockActiveAccount(tx, user.id);
+    const [auction] = await tx.$queryRaw<LockedAuction[]>`
+      SELECT a.status, a.seller_id AS "sellerId", p.ring_number AS "ringNumber"
+      FROM auctions a JOIN pigeons p ON p.id = a.pigeon_id
+      WHERE a.id = ${auctionId}::uuid
+      FOR UPDATE OF a`;
+    const [payment] = await tx.$queryRaw<LockedPayment[]>`
+      SELECT id, buyer_id AS "buyerId", amount, status, due_at AS "dueAt", clock_timestamp() AS now
+      FROM payments
+      WHERE auction_id = ${auctionId}::uuid
+      FOR UPDATE`;
+    if (auction === undefined || payment?.buyerId !== user.id || !canViewAuction(auction, user)) {
+      throw new ApiError('NOT_FOUND');
+    }
+    if (payment.status !== 'PENDING' || auction.status !== 'AWAITING_PAYMENT') {
+      throw new ApiError('PAYMENT_NOT_PENDING');
+    }
+    return this.currentAttempt(tx, auctionId, auction, payment);
+  }
+```
+
+```ts
+  private async store(attemptId: string, session: CheckoutSession): Promise<string> {
+    const stored = await this.prisma.paymentCheckoutSession.updateMany({
+      where: { id: attemptId, stripeSessionId: null, status: 'OPEN' },
+      data: { stripeSessionId: session.id, url: session.url },
+    });
+    if (stored.count === 1) {
+      return session.url;
+    }
+    const attempt = await this.prisma.paymentCheckoutSession.findUniqueOrThrow({ where: { id: attemptId } });
+    if (attempt.status === 'OPEN' && attempt.stripeSessionId === session.id) {
+      return session.url;
+    }
+    await this.stripe.expireSession(session.id);
+    throw new ApiError('PAYMENT_NOT_PENDING');
+  }
+```
+
+**Co robi:** klient podaje tylko id aukcji. Serwer blokuje konto, aukcję i płatność, sprawdza kupującego i stan, zapisuje próbę
+(`currentAttempt`) i dopiero po commicie woła Stripe. Wynik zapisuje się tylko wtedy, gdy próba jest nadal otwarta.
+
+**Dlaczego ważne:** kwota z żądania to podatność (P15), a cudza płatność to IDOR: sprzedawca i obcy dostają 404 (P04). Wywołanie Stripe poza
+transakcją nie trzyma blokad (P39). Jeśli w tym czasie płatność wygasła albo kupujący został zablokowany, `store` wygasza świeżą
+sesję i nie oddaje adresu (R3). D12.
+
+**Mechanizm biblioteki:** klucz idempotencji `checkout-<id próby>` (`stripe.gateway.ts` `createSession`) sprawia, że ponowienie po timeoucie zwraca tę samą
+sesję zamiast tworzyć drugą (P48).
+
+**Test:** V28, V03, VE06, VE08, VE09, VE35 w `backend/test/checkout.e2e-spec.ts`; `backend/src/payments/stripe.gateway.spec.ts`.
+
+### F22 - Webhook Stripe: podpis, idempotencja, kontrola kwoty
+
+**Plik i wiersze:** `backend/src/payments/stripe-webhook.controller.ts:L21-L35`, `backend/src/payments/stripe-webhook.service.ts:L26-L46`, `L74-L97`
+
+```ts
+  @Public()
+  @SkipOriginCheck()
+  @HttpCode(200)
+  @Post('webhook')
+  async receive(@Req() request: RawBodyRequest<Request>, @Headers('stripe-signature') signature = ''): Promise<void> {
+    const event = this.stripe.verifiedEvent(request.rawBody ?? Buffer.alloc(0), signature);
+    if (event === null) {
+      this.logger.warn(
+        'Webhook signature rejected. Locally: STRIPE_WEBHOOK_SECRET does not match the forwarding stripe listen; run pnpm stripe:secret and restart backend',
+      );
+      await this.events.recordAggregated('WEBHOOK_SIGNATURE_INVALID', 'HIGH', requestContext(request));
+      throw new ApiError('WEBHOOK_SIGNATURE_INVALID');
+    }
+    await this.webhook.process(event, requestContext(request));
+  }
+```
+
+```ts
+function assess(session: PaidSession, payment: LockedPayment | null): { payable: LockedPayment } | { refusal: Refusal } {
+  if (session.payment_status !== 'paid') {
+    return { refusal: { type: 'PAYMENT_NOT_PAID', severity: 'WARN', reason: session.payment_status } };
+  }
+  if (payment === null) {
+    return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'unknown_session' } };
+  }
+  if (session.metadata?.['paymentId'] !== payment.id) {
+    return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'payment_id' } };
+  }
+  if (session.amount_total !== payment.amount || session.currency !== payment.currency) {
+    return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'amount' } };
+  }
+  if (payment.status === 'PAID') {
+    return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'already_paid' } };
+  }
+  if (payment.status !== 'PENDING' || payment.auctionStatus !== 'AWAITING_PAYMENT') {
+    return { refusal: { type: 'PAID_AFTER_EXPIRY', severity: 'HIGH', reason: 'payment_closed' } };
+  }
+  return { payable: payment };
+}
+```
+
+```ts
+  private once(event: Stripe.Event, work: (tx: Prisma.TransactionClient) => Promise<string | null>): Promise<string | null> {
+    return lockingTransaction(this.prisma, async (tx) => {
+      const { id, type } = event;
+      const inserted = await tx.stripeEvent.createMany({ data: { id, type }, skipDuplicates: true });
+      return inserted.count === 0 ? null : work(tx);
+    });
+  }
+
+  private async complete(tx: Prisma.TransactionClient, session: PaidSession, context: RequestContext): Promise<string | null> {
+    const payment = await this.lockPayment(tx, session.id);
+    const assessment = assess(session, payment);
+    if ('refusal' in assessment) {
+      const { type, severity, reason } = assessment.refusal;
+      const details = { reason, stripeSessionId: session.id, ...(payment !== null && { paymentId: payment.id, auctionId: payment.auctionId }) };
+      await this.events.record({ type, severity, context, userId: payment?.buyerId, details }, tx);
+      return null;
+    }
+    const { id, auctionId, now } = assessment.payable;
+    const stripePaymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+    await tx.payment.update({ where: { id }, data: { status: 'PAID', paidAt: now, stripePaymentIntent } });
+    await tx.auction.update({ where: { id: auctionId }, data: { status: 'PAID' } });
+    await tx.paymentCheckoutSession.update({ where: { stripeSessionId: session.id }, data: { status: 'COMPLETE' } });
+    return auctionId;
+  }
+```
+
+**Co robi:** kontroler sprawdza podpis na surowym ciele, zanim cokolwiek przeczyta z treści. `once` zapisuje id zdarzenia w tej samej
+transakcji co zmianę płatności, więc powtórka nic nie robi, a nieudana transakcja zapomina zdarzenie i Stripe może je ponowić.
+`assess` przepuszcza tylko opłaconą sesję, którą sami zapisaliśmy, z naszą kwotą i walutą, dla płatności nadal otwartej.
+
+**Dlaczego ważne:** to jedyne miejsce, które ustawia `PAID`, a trasa jest publiczna i bez kontroli `Origin`, więc podpis jest całą autoryzacją
+(P16, P17, T05, T16). Podpisane, ale niezgodne zdarzenie dostaje 200 i zdarzenie `HIGH` w dzienniku: ponawianie niczego by nie
+naprawiło, a człowiek musi je zobaczyć. D12.
+
+**Mechanizm biblioteki:** `constructEvent` liczy HMAC-SHA256 z `timestamp.ciało`, porównuje w czasie stałym i odrzuca podpis starszy niż 5 minut.
+Potrzebuje dokładnych bajtów, stąd `rawBody: true` w `main.ts`.
+
+**Test:** V26, V27, V28, VE06, VE07, VE08, VE36 w `backend/test/stripe-webhook.e2e-spec.ts`; VX23 w `route-inventory.e2e-spec.ts`.
+
+### F23 - Zamykanie aukcji raz i nigdy za wcześnie
+
+**Plik i wiersze:** `backend/src/payments/auction-closing.service.ts:L39-L60`
+
+```ts
+  async close(auctionId: string): Promise<boolean> {
+    const closed = await this.prisma.$transaction(async (tx): Promise<ClosedAuction | null> => {
+      const locked = await tx.$queryRaw<ExpiredAuction[]>`
+        SELECT current_price AS "currentPrice", highest_bidder_id AS "highestBidderId", clock_timestamp() AS now
+        FROM auctions
+        WHERE id = ${auctionId}::uuid AND status = 'ACTIVE' AND ends_at <= clock_timestamp()
+        FOR UPDATE SKIP LOCKED`;
+      const auction = locked[0];
+      if (auction === undefined) {
+        return null;
+      }
+      const { currentPrice, highestBidderId, now } = auction;
+      if (highestBidderId === null) {
+        await tx.auction.update({ where: { id: auctionId }, data: { status: 'ENDED_NO_BIDS' } });
+        return { status: 'ENDED_NO_BIDS', finalPrice: null };
+      }
+      await tx.auction.update({ where: { id: auctionId }, data: { status: 'AWAITING_PAYMENT', winnerId: highestBidderId } });
+      await tx.payment.create({
+        data: { auctionId, buyerId: highestBidderId, amount: currentPrice, dueAt: new Date(now.getTime() + PAYMENT_WINDOW_MS) },
+      });
+      return { status: 'AWAITING_PAYMENT', finalPrice: currentPrice };
+    });
+```
+
+**Co robi:** harmonogram co 15 s wybiera kandydatów, a `close` sprawdza każdego jeszcze raz pod blokadą wiersza. Zwycięzca, kwota i termin
+zapłaty (72 h) powstają w jednej transakcji ze zmianą stanu.
+
+**Dlaczego ważne:** oferta w ostatniej chwili mogła przedłużyć aukcję po wybraniu kandydatów (VE02). Warunek stanu i czasu w tym samym zapytaniu co
+blokada zamyka to okno i sprawia, że dwa przebiegi nie utworzą dwóch płatności; drugą linią jest `UNIQUE` na
+`payments.auction_id`. T09, D28, D40.
+
+**Mechanizm biblioteki:** `SKIP LOCKED` pomija wiersz zajęty przez trwającą ofertę zamiast czekać; aukcja zamknie się w następnym przebiegu.
+
+**Test:** V25 i VE02 w `backend/test/auction-closing.e2e-spec.ts`; VE02 w `backend/src/scheduler/scheduler.service.spec.ts`.
+
+### F47 - Wygaszanie płatności: najpierw Stripe, potem baza
+
+**Plik i wiersze:** `backend/src/payments/payment-expiry.service.ts:L35-L47`, `L68-L82`
+
+```ts
+  async expire(paymentId: string): Promise<boolean> {
+    const open = await this.prisma.paymentCheckoutSession.findMany({
+      where: { paymentId, status: 'OPEN', stripeSessionId: { not: null } },
+      select: { stripeSessionId: true },
+    });
+    const closedSessions = open.flatMap(({ stripeSessionId }) => (stripeSessionId === null ? [] : [stripeSessionId]));
+    for (const sessionId of closedSessions) {
+      if ((await this.stripe.expireSession(sessionId)) !== 'expired') {
+        return false;
+      }
+    }
+    return lockingTransaction(this.prisma, (tx) => this.close(tx, paymentId, closedSessions));
+  }
+```
+
+```ts
+    if (auction?.status !== 'AWAITING_PAYMENT' || payment?.status !== 'PENDING') {
+      return false;
+    }
+    if (!payment.isOverdue && payment.buyerStatus !== 'BLOCKED') {
+      return false;
+    }
+    const openedMeanwhile = await tx.paymentCheckoutSession.count({
+      where: { paymentId, status: 'OPEN', AND: [{ stripeSessionId: { not: null } }, { stripeSessionId: { notIn: closedSessions } }] },
+    });
+    if (openedMeanwhile > 0) {
+      return false;
+    }
+    await tx.paymentCheckoutSession.updateMany({ where: { paymentId, status: 'OPEN' }, data: { status: 'EXPIRED' } });
+    await tx.payment.update({ where: { id: paymentId }, data: { status: 'EXPIRED' } });
+    await tx.auction.update({ where: { id: auctionId }, data: { status: 'UNPAID' } });
+```
+
+**Co robi:** zamyka sesje w Stripe i dopiero gdy każda jest na pewno zamknięta, oznacza płatność jako `EXPIRED`, a aukcję jako `UNPAID`. Pod
+blokadą sprawdza stan jeszcze raz i rezygnuje, jeśli w międzyczasie powstała nowa sesja.
+
+**Dlaczego ważne:** odwrotna kolejność pozwoliłaby zapłacić za anulowany zakup. Sesja `complete` albo brak odpowiedzi Stripe zostawia płatność w
+`PENDING`. Ta sama funkcja działa po terminie i po blokadzie kupującego; sama blokada konta nie czeka na Stripe (R4). D12, D29.
+
+**Test:** VE23, VE37 w `backend/test/payment-expiry.e2e-spec.ts`.
+
+### F48 - Wspólna transakcja z limitem czekania na blokadę
+
+**Plik i wiersze:** `backend/src/prisma/locking-transaction.ts:L7-L26`
+
+```ts
+export async function lockingTransaction<T>(
+  prisma: PrismaService,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  retryDeadlock = true,
+): Promise<T> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true)`;
+      return work(tx);
+    });
+  } catch (error) {
+    if (isDeadlock(error) && retryDeadlock) {
+      return lockingTransaction(prisma, work, false);
+    }
+    if (isDeadlock(error) || isDatabaseBusy(error)) {
+      throw new ApiError('SERVICE_BUSY');
+    }
+    throw error;
+  }
+}
+```
+
+**Co robi:** oferta, checkout, webhook i wygaszanie używają tej samej funkcji: czekanie na blokadę najwyżej 2 s, jedno ponowienie po
+zakleszczeniu, potem 503 `SERVICE_BUSY`.
+
+**Dlaczego ważne:** bez limitu jedna wisząca transakcja zajęłaby całą pulę połączeń (T27). Stała kolejność blokad (użytkownik → aukcja → płatność →
+sesje, D9) zapobiega zakleszczeniom, a ponowienie jest drugą linią. Webhook odpowiada wtedy 503, więc Stripe wyśle zdarzenie ponownie.
+
+**Mechanizm biblioteki:** trzeci argument `set_config` (`true`) ogranicza `lock_timeout` do bieżącej transakcji, więc połączenie wraca do puli bez
+zmienionego ustawienia.
+
+**Test:** VX20 w `backend/test/bids.e2e-spec.ts`, V27 (503) w `stripe-webhook.e2e-spec.ts`, VE23 (trzy procesy naraz) w `payment-expiry.e2e-spec.ts`.

@@ -6,12 +6,13 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Design documents and the security analysis are in [`docs/`](docs/) (in Polish), current
 progress in [`docs/state.md`](docs/state.md).
 
-> Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account), E4 (auctions and photos) and
-> E5 (bidding) are closed; E6 (auction closing and payments) is next. Working today: registration with e-mail confirmation, login with account lockout,
+> Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account), E4 (auctions and photos),
+> E5 (bidding) and E6 (auction closing and payments) are closed; E7 (moderation and the security log) is next. Working today: registration with e-mail confirmation, login with account lockout,
 > session rotation, logout, password reset, MFA (TOTP and backup codes) with two-step login, an admin account created
 > from the CLI, roles with admin MFA enforced on the server, profile and password change, breeder applications, the
 > admin panel (users, applications, auctions), a catalog with filters, creating and editing auctions with
-> photos, and live bidding (bid history, late bids extend the auction, outbid e-mails, prices updated over WebSocket).
+> photos, live bidding (bid history, late bids extend the auction, outbid e-mails, prices updated over WebSocket),
+> automatic auction closing, and card payments by the winner through Stripe Checkout (test mode, 72 hours to pay).
 > Locally, e-mails go to Mailpit. Features arrive in stages, following `docs/14-plan-implementacji.md`.
 
 ## Requirements
@@ -120,8 +121,8 @@ same Docker gateway address, so a first bid on a breeder's auction may be record
 | Variable | Since stage | Where to get it |
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | E4 (photos); the backend won't start without them | Supabase → Project Settings → API (the `service_role` or `sb_secret_…` key); a **private** `pigeon-photos` bucket, 5 MB limit, type `image/webp` |
-| `STRIPE_SECRET_KEY` | E6 (payments) | Stripe Dashboard → Developers → API keys, `sk_test_…` **only** |
-| `STRIPE_WEBHOOK_SECRET` | E6 | `pnpm stripe:secret` (prints `whsec_…`), then `docker compose --profile stripe up -d` |
+| `STRIPE_SECRET_KEY` | E6 (payments); the backend won't start without it | Stripe Dashboard → Developers → API keys, `sk_test_…` **only** |
+| `STRIPE_WEBHOOK_SECRET` | E6; the backend won't start without it | `pnpm stripe:secret` (prints `whsec_…`), then `docker compose --profile stripe up -d` |
 | `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | only with `MAIL_TRANSPORT=resend` (production) | Resend → API Keys; locally e-mails go to Mailpit |
 
 The team shares test keys over a private channel, never through the repository or an issue. A key that is required at

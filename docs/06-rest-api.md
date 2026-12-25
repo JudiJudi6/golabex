@@ -113,7 +113,7 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
-od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` od E5 (`backend/src/bids/account-bids.controller.ts`), `/won` w E6 (`14-plan-implementacji.md`).
+od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` od E5 (`backend/src/bids/account-bids.controller.ts`), `/won` od E6 (`backend/src/payments/won-auctions.controller.ts`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
 `backend/src/breeder-applications/` (E3).
@@ -163,9 +163,11 @@ seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myP
 
 | Metoda | Ścieżka | Upr. | Żądanie | Odpowiedź |
 |---|---|---|---|---|
-| POST | `/stripe/webhook` | P (podpis `Stripe-Signature`, bez Origin, bez ciasteczek) | surowe ciało zdarzenia Stripe | `200` / `400` przy złym podpisie |
+| POST | `/stripe/webhook` | P (podpis `Stripe-Signature`, bez Origin, bez ciasteczek) | surowe ciało zdarzenia Stripe | `200` / `400` przy złym podpisie / `503` przy zajętej bazie (Stripe ponawia) |
 
-Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`. Inne: `200` i pominięcie.
+Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`. Inne: `200` i pominięcie. Stan: działa od E6
+(`backend/src/payments/stripe-webhook.controller.ts`). Podpisane zdarzenie, które nie zgadza się z płatnością, też dostaje `200`: bez
+zmiany stanu, ze zdarzeniem `HIGH` w dzienniku.
 
 ## 6. Administrator `/api/v1/admin` (wszystkie: **A**)
 
