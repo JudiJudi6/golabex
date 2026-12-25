@@ -151,7 +151,7 @@ function AuctionPage() {
             <p className="text-sm text-muted">{priceLabel(detail, live)}</p>
             <p className="text-[32px] font-semibold leading-tight tabular-nums">{formatPln(detail.currentPrice)}</p>
           </div>
-          {detail.endsAt === null ? null : (
+          {detail.endsAt === null || detail.status === 'BLOCKED' ? null : (
             <div className="text-sm">
               {timeLeft === null ? null : <p className="font-medium tabular-nums">{timeLeft}</p>}
               <p className="text-muted">
