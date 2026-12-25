@@ -504,6 +504,7 @@ Litmus (OPERATE): marka TAK (nagłówek); jeden punkt uwagi TAK (h1 i tabela); c
 | DR23 | po wysłaniu | przycisk zastąpiony podziękowaniem, focus na nim | dialog z drugim ekranem |
 | DR24 | powód u sprzedawcy | w tym samym miejscu, w którym były akcje właściciela | tylko e-mail |
 | DR25 | wygrana zablokowana | bez linku, „Cancelled” i zdanie | „Unpaid” z linkiem do 404 |
+| DR27 | odwracalność (z `/review`) | dialog blokady mówi, że zakończonej aukcji nie da się odblokować | ostrzeżenie dopiero po fakcie |
 | DR26 | czas oczekiwania | `FailureNotice` podaje minuty albo godziny powyżej 2 min / 2 h | „about 86000 s” |
 
 Zadania T7: **a** modele, komunikaty kodów, nawigacja, przekierowanie, `unblocked` w historii, DR26; **b** `/admin/reports`; **c** blok moderacji na obu stronach, DR24; **d** `/admin/events`;

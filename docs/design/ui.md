@@ -332,7 +332,8 @@ Aukcja `CANCELLED`: bez „Block auction”, zdanie „The auction is cancelled,
 **Skutki blokady (DR18)** zależą od statusu i mówią tylko to, co robi serwer (D42):
 - zawsze: „The auction disappears for everyone except the seller, and its open reports are closed. The seller gets an email with your reason.”
 - `ACTIVE`: „Bidding stops.”; `AWAITING_PAYMENT`: „The winner can no longer pay and gets an email without your reason.”; `PAID`: „The payment stays
-  as it is. A refund has to be made in Stripe.”
+  as it is. A refund has to be made in Stripe.”;
+- na końcu, czy da się to cofnąć (DR27, D42 p.2): `ACTIVE` „You can unblock it only until it ends.”, pozostałe „This can't be undone.”
 
 **Aukcja u admina (DR19).** Ten sam blok akcji na `/auctions/[id]` i `/admin/auctions/[id]`: „Block auction” dla statusów publicznych; `BLOCKED`: „Reason:
 <powód>” i „Unblock auction” bez dialogu (przywrócenie), a po końcu aukcji zamiast przycisku „It ended <data>, so it can't be unblocked.” Szkic i anulowana: brak akcji.

@@ -15,8 +15,8 @@ export function isBlockable(status: VisibleStatus): boolean {
 export function blockEffects(status: VisibleStatus): string {
   const everyone =
     'The auction disappears for everyone except the seller, and its open reports are closed. The seller gets an email with your reason.';
-  const sale = EFFECT_ON_SALE[status];
-  return sale === undefined ? everyone : `${everyone} ${sale}`;
+  const undo = status === 'ACTIVE' ? 'You can unblock it only until it ends.' : "This can't be undone.";
+  return [everyone, EFFECT_ON_SALE[status], undo].filter((sentence) => sentence !== undefined).join(' ');
 }
 
 export type ModerationChoice = 'block' | 'unblock' | 'ended' | 'none';

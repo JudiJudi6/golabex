@@ -30,4 +30,11 @@ describe('blockEffects', () => {
     expect(blockEffects('PAID')).toContain('refund has to be made in Stripe');
     expect(blockEffects('UNPAID')).not.toMatch(/Bidding|winner|refund/);
   });
+
+  it('warns that only a live auction can be unblocked', () => {
+    expect(blockEffects('ACTIVE')).toMatch(/You can unblock it only until it ends\.$/);
+    for (const status of ['AWAITING_PAYMENT', 'PAID', 'UNPAID', 'ENDED_NO_BIDS'] as const) {
+      expect(blockEffects(status)).toMatch(/This can't be undone\.$/);
+    }
+  });
 });
