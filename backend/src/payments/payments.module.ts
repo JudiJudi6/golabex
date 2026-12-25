@@ -9,11 +9,13 @@ import { SaleEmailsService } from './sale-emails.service.js';
 import { StripeGateway } from './stripe.gateway.js';
 import { StripeWebhookController } from './stripe-webhook.controller.js';
 import { StripeWebhookService } from './stripe-webhook.service.js';
+import { WonAuctionsController } from './won-auctions.controller.js';
+import { WonAuctionsService } from './won-auctions.service.js';
 
 @Module({
   imports: [MailModule, RealtimeModule],
-  controllers: [CheckoutController, StripeWebhookController],
-  providers: [AuctionClosingService, CheckoutService, PaymentExpiryService, SaleEmailsService, StripeGateway, StripeWebhookService],
+  controllers: [CheckoutController, StripeWebhookController, WonAuctionsController],
+  providers: [AuctionClosingService, CheckoutService, PaymentExpiryService, SaleEmailsService, StripeGateway, StripeWebhookService, WonAuctionsService],
   exports: [AuctionClosingService, PaymentExpiryService],
 })
 export class PaymentsModule {}

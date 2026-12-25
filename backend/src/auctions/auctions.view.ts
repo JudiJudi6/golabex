@@ -1,5 +1,5 @@
 import { minNextBid } from '../bids/bid-rules.js';
-import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma, UserRole } from '../generated/prisma/client.js';
+import type { AuctionStatus, PaymentStatus, PigeonBreed, PigeonSex, Prisma, UserRole } from '../generated/prisma/client.js';
 import { type AuctionViewer, publicStatus, type VisibleStatus, visibleStatus } from './can-view-auction.js';
 
 export const AUCTION_SUMMARY_SELECT = {
@@ -23,6 +23,12 @@ export const AUCTION_DETAIL_SELECT = {
   pigeon: { select: { ringNumber: true, breed: true, sex: true, hatchYear: true } },
   seller: { select: { displayName: true } },
   photos: { select: { id: true, storageKey: true }, orderBy: { position: 'asc' } },
+  payment: { select: { id: true, buyerId: true, status: true, dueAt: true, amount: true } },
+} as const satisfies Prisma.AuctionSelect;
+
+export const OWN_AUCTION_SELECT = {
+  ...AUCTION_SUMMARY_SELECT,
+  payment: { select: { status: true, dueAt: true, paidAt: true } },
 } as const satisfies Prisma.AuctionSelect;
 
 export const ADMIN_AUCTION_SELECT = {
@@ -41,6 +47,7 @@ export const REVISION_SELECT = {
 } as const satisfies Prisma.AuctionRevisionSelect;
 
 export type AuctionSummaryRecord = Prisma.AuctionGetPayload<{ select: typeof AUCTION_SUMMARY_SELECT }>;
+export type OwnAuctionRecord = Prisma.AuctionGetPayload<{ select: typeof OWN_AUCTION_SELECT }>;
 export type AdminAuctionRecord = Prisma.AuctionGetPayload<{ select: typeof ADMIN_AUCTION_SELECT }>;
 export type RevisionRecord = Prisma.AuctionRevisionGetPayload<{ select: typeof REVISION_SELECT }>;
 export type AuctionDetailRecord = Prisma.AuctionGetPayload<{ select: typeof AUCTION_DETAIL_SELECT }>;
@@ -72,10 +79,13 @@ export type AuctionDetailView = AuctionSummaryView & {
   isOwner: boolean | null;
   isLeading: boolean | null;
   myAlias: string | null;
-  myPayment: null;
+  myPayment: { id: string; status: PaymentStatus; dueAt: Date; amount: number } | null;
 };
 
-export type OwnAuctionView = AuctionSummaryView & { status: AuctionStatus; payment: null };
+export type OwnAuctionView = AuctionSummaryView & {
+  status: AuctionStatus;
+  payment: { status: PaymentStatus; dueAt: Date; paidAt: Date | null } | null;
+};
 
 export type AdminAuctionView = AuctionSummaryView & {
   status: AuctionStatus;
@@ -131,12 +141,25 @@ export function toAuctionDetail(
     isOwner: viewer === undefined ? null : viewer.id === record.sellerId,
     isLeading: viewer === undefined ? null : viewer.id === record.highestBidderId,
     myAlias: context.myAlias,
-    myPayment: null,
+    myPayment: winnerPayment(record.payment, viewer),
   };
 }
 
-export function toOwnAuction(record: AuctionSummaryRecord, urls: PhotoUrls): OwnAuctionView {
-  return { ...toAuctionSummary(record, urls), status: record.status, payment: null };
+function winnerPayment(payment: AuctionDetailRecord['payment'], viewer: AuctionViewer): AuctionDetailView['myPayment'] {
+  if (payment === null || viewer?.id !== payment.buyerId) {
+    return null;
+  }
+  const { id, status, dueAt, amount } = payment;
+  return { id, status, dueAt, amount };
+}
+
+export function toOwnAuction(record: OwnAuctionRecord, urls: PhotoUrls): OwnAuctionView {
+  const { status, payment } = record;
+  return {
+    ...toAuctionSummary(record, urls),
+    status,
+    payment: payment === null ? null : { status: payment.status, dueAt: payment.dueAt, paidAt: payment.paidAt },
+  };
 }
 
 export function toAdminAuction(record: AdminAuctionRecord, urls: PhotoUrls): AdminAuctionView {

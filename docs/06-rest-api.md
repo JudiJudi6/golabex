@@ -105,8 +105,8 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione / `401` (liczone do blokady) / `409 MFA_ALREADY_ENABLED` / `409 MFA_SETUP_REQUIRED`; 5/min/IP |
 | POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
-| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
-| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: null` do E6, potem stan płatności, DES-8) |
+| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { id, status, dueAt, paidAt } }], page, pageSize, total }` (tylko własne, od najnowszych; `id` to numer płatności do kontaktu, DX-10) |
+| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: { status, dueAt, paidAt }` albo `null`, gdy nie ma zwycięzcy, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
@@ -140,8 +140,8 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 `GET /`, `GET /:id` i `GET /:id/bids` to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
 `409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
-(`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`) poza `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
-`null`).
+(`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`; `/:id/checkout` od E6, `backend/src/payments/checkout.controller.ts`)
+poza `/:id/reports` (E7); `myAlias` od E5, `myPayment` od E6.
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
@@ -154,7 +154,7 @@ pozostałe zapisy (globalny limit per IP).
 seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myPayment }`:
 - `isOwner`, `isLeading` tylko dla zalogowanego,
 - `myAlias` tylko dla zalogowanego, który licytował w tej aukcji (DES-6),
-- `myPayment: { status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
+- `myPayment: { id, status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
   ujawniany, także dla `UNPAID` (DES-14); `status` jest prawdziwy dla sprzedawcy, zwycięzcy i admina po MFA, reszta
   dostaje `ENDED` (D39; to samo dotyczy `auctionStatus` w `GET /account/bids`),
 - `url` = signed URL 5 min albo `null`.
