@@ -138,7 +138,7 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 
 `GET /` i `GET /:id` (w E5 także `GET /:id/bids`) to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
-`409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji powstają w E4
+`409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
 poza `/:id/bids` (E5), `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
 `null`).
 

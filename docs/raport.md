@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E3 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A04, A09 częściowo) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E4 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A04, A09 częściowo) |
 | 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E1, `pnpm audit` z 2026-12-23 (9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24) |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -153,3 +153,21 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   poprawionych; drobne sprawy dostępności i kosmetyki odłożone (`12` §3.3, §3.4, `state.md`).
 - **Trudniejsze niż w planie:** dosłowne złożenie D6 p.8 z D14 dawało zakleszczenie admina bez MFA albo regułę
   otwartą dla nowych tras; rozwiązanie po roli użytkownika z jawnymi wyjątkami wymagało decyzji D34 przed kodem.
+
+### E4 Aukcje i zdjęcia (2026-12-25)
+
+- **Zrealizowane:** katalog z filtrami i stronicowaniem, szkic i publikacja, edycja i anulowanie do pierwszej oferty,
+  historia zmian, zdjęcia w prywatnym buckecie, lista własna hodowcy i lista admina. Cudza aukcja daje 404, bo warunek
+  właściciela jest w zapytaniu z blokadą wiersza (F16, V03). O widoczności decyduje jedna funkcja `canViewAuction` (F45,
+  VE13). Czas zakończenia liczy baza przy publikacji, nie klient ani proces. Zdjęcie jest sprawdzane po sygnaturze
+  i przekodowane, więc w storage nie ma bajtów od klienta ani współrzędnych GPS (F17, V29, V30). Upload jest „wszystko
+  albo nic”, a wywołania Supabase są poza transakcją (F46, VE24). Blokada konta blokuje jego aktywne aukcje w tej samej
+  transakcji (VE32).
+- **Proponowane, nie zrealizowane:** składanie ofert i historia ofert (E5), płatność (E6), zgłoszenia i blokowanie
+  pojedynczej aukcji (E7).
+- **Przegląd `/review` + audyt `/cso`:** trzy defekty, wszystkie naprawione z testem. Publikacja w trakcie blokady konta
+  tworzyła aktywną aukcję zablokowanego hodowcy (P65, F44). `null` w edycji kończył się 500 zamiast 400 (P66). Jeden
+  hodowca mógł zająć oba miejsca uploadu powolnymi żądaniami (P67, F43). `/cso` był częściowy: bez skanera sekretów
+  i bez odtworzenia w działającej aplikacji.
+- **Dług:** osierocone obiekty w storage po awarii procesu (SD37), podpisany URL ważny do 5 minut po blokadzie (SD38),
+  dwa konta w zmowie zajmujące oba miejsca uploadu (SD39).

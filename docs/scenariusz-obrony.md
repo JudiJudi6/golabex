@@ -41,7 +41,18 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 
 | Zabezpieczenie | Jak pokazać | Oczekiwany wynik | Wiersz V |
 |---|---|---|---|
-| (uzupełniane od E4) | | | |
+| cudza aukcja (IDOR) | `pnpm --filter backend test:e2e -t "V03"`; na żywo: hodowca B wkleja adres edycji aukcji hodowcy A | 404 na edycję, anulowanie i zdjęcia, aukcja bez zmian | V03 |
+| szkic i zablokowana aukcja niewidoczne | `pnpm --filter backend test -t "VE13"`, `pnpm --filter backend test:e2e -t "VX18"`; na żywo: adres szkicu w oknie prywatnym | 404; szkicu nie otworzy nawet admin, zablokowaną widzi właściciel i admin po MFA | VE13, VX18 |
+| pola liczone przez serwer (mass assignment) | `pnpm --filter backend test:e2e -t "V04"` | `status`, `sellerId`, `currentPrice`, `endsAt` w ciele → 400, aukcja nie powstaje | V04 |
+| czas zakończenia z bazy, liczony od publikacji | `pnpm --filter backend test:e2e -t "VX07"` | szkic bez `endsAt`; edycja po ofercie albo po końcu → 409 | VX07 |
+| SQL injection w wyszukiwarce | `pnpm --filter backend test:e2e -t "V33"`; na żywo: `' OR 1=1 --` i `%` w polu szukania | zero wyników zamiast całego katalogu; `sort` spoza listy → 400 | V33 |
+| XSS w opisie aukcji | na żywo: aukcja z opisem `<img src=x onerror=alert(1)>` | widoczny tekst, brak `alert`, konsola bez naruszeń CSP | V32 |
+| plik udający JPEG | `pnpm --filter backend test:e2e -t "V29"`; na żywo: plik HTML z nazwą `.jpg` | 415 `UNSUPPORTED_IMAGE` ze wskazaniem pliku | V29 |
+| metadane GPS usunięte | `pnpm --filter backend test -t "V30"` | zapisany WebP bez EXIF, orientacja zachowana | V30 |
+| limity uploadu | `pnpm --filter backend test:e2e -t "V31\|VE24"` | 6 MB → 413, szósty plik → 400, 6000×6000 → 415, 21. żądanie w godzinie → 429, drugi równoległy upload hodowcy → 503 | V31, VE24 |
+| wszystko albo nic | `pnpm --filter backend test:e2e -t "VE24"` | zły plik 3 z 5 → 0 obiektów i 0 wierszy | VE24 |
+| zdjęcia tylko przez podpisany URL | `pnpm --filter backend test:e2e -t "VX19"`; na żywo: adres zdjęcia otwarty po 5 minutach | adres wygasa; dla aukcji niewidocznej nie powstaje | VX19 |
+| blokada konta blokuje aukcje, także publikowaną w tej chwili (z /review) | `pnpm --filter backend test:e2e -t "VE32"` | aktywne aukcje → `BLOCKED` w tej samej transakcji; publikacja w trakcie blokady → 401, szkic bez zmian | VE32 |
 
 ### Osoba C: RBAC, admin, płatności, dziennik, infrastruktura (A01, A02, A03, A08, A09)
 
@@ -92,4 +103,5 @@ Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera
 | Po co JWT, skoro rola jest czytana z bazy przy każdym żądaniu? | JWT niesie tożsamość sesji (`sub`, `sid`) z podpisem i krótkim TTL; baza daje natychmiastowe unieważnienie i aktualną rolę (D3). Wymaganie zadania + brak przestarzałej roli przez 15 min. |
 | Dlaczego nie token CSRF? | SameSite=Strict + Origin + tylko JSON to trzy niezależne warstwy; token synchronizujący to opcja wzmocnienia (D4, SD07). |
 | Co, jeśli dwie oferty przyjdą naraz? | blokada wiersza aukcji i czas odczytany po blokadzie; test 20 równoległych ofert (D9, VE01, VE22). |
+| Dlaczego backend przekodowuje zdjęcia, zamiast sprawdzić typ? | typ i rozszerzenie podaje klient; po przekodowaniu w storage leży tylko obraz utworzony przez nas, bez GPS i doklejonych danych (D11, F17). |
 | Skąd wiadomo, że płatność jest prawdziwa? | tylko podpisany webhook zmienia stan; kwota, waluta i id płatności z bazy; idempotencja po `event.id` (D12). |

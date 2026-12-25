@@ -7,11 +7,11 @@ Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. I
 Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
 [`docs/state.md`](docs/state.md).
 
-> Status: etapy E0a (szkielet), E1 (uwierzytelnianie), E2 (MFA) i E3 (RBAC i konto) zamknięte, następny E4 (aukcje
-> i zdjęcia). Działa rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset
+> Status: etapy E0a (szkielet), E1 (uwierzytelnianie), E2 (MFA), E3 (RBAC i konto) i E4 (aukcje i zdjęcia) zamknięte,
+> następny E5 (licytacja). Działa rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset
 > hasła, MFA (TOTP i kody zapasowe) z logowaniem dwuetapowym, konto admina z CLI, role z wymuszeniem MFA admina na
-> serwerze, profil i zmiana hasła, wniosek o rolę hodowcy oraz panel admina (użytkownicy, wnioski); e-maile lokalnie
-> trafiają do Mailpit.
+> serwerze, profil i zmiana hasła, wniosek o rolę hodowcy oraz panel admina (użytkownicy, wnioski, aukcje), katalog
+> z filtrami, wystawianie i edycja aukcji ze zdjęciami; e-maile lokalnie trafiają do Mailpit.
 > Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
 
 ## Wymagania

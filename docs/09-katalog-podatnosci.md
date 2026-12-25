@@ -14,12 +14,12 @@ Szybki indeks:
 | P01 | JWT w `localStorage` | A07, A05 | ZROBIONE |
 | P02 | JWT bez przypiętego algorytmu, `iss`, `aud` | A04, A07 | ZROBIONE |
 | P03 | rola z tokenu zamiast z bazy | A01 | ZROBIONE |
-| P04 | IDOR: wyszukanie po samym `id` | A01 | PLAN |
+| P04 | IDOR: wyszukanie po samym `id` | A01 | ZROBIONE |
 | P05 | endpoint bez guarda (allow by default) | A01 | ZROBIONE |
-| P06 | mass assignment: `data: body` | A08, A01 | PLAN |
-| P07 | zwracanie encji z bazy | A01 | PLAN |
-| P08 | SQL injection przez `$queryRawUnsafe` / `orderBy` od klienta | A05 | PLAN |
-| P09 | XSS przez `dangerouslySetInnerHTML` | A05 | PLAN |
+| P06 | mass assignment: `data: body` | A08, A01 | ZROBIONE |
+| P07 | zwracanie encji z bazy | A01 | ZROBIONE |
+| P08 | SQL injection przez `$queryRawUnsafe` / `orderBy` od klienta | A05 | ZROBIONE |
+| P09 | XSS przez `dangerouslySetInnerHTML` | A05 | ZROBIONE |
 | P10 | CSP z `unsafe-inline` | A05, A02 | ZROBIONE |
 | P11 | CSRF przy uwierzytelnianiu ciasteczkami | A01 | ZROBIONE |
 | P12 | CORS `origin: true` + `credentials` | A01, A02 | ZROBIONE |
@@ -29,8 +29,8 @@ Szybki indeks:
 | P16 | webhook bez weryfikacji podpisu | A08 | PLAN |
 | P17 | brak idempotencji webhooka | A08, A10 | PLAN |
 | P18 | status płatności ze strony powrotu | A06 | PLAN |
-| P19 | upload: typ z rozszerzenia / `Content-Type` | A06 | PLAN |
-| P20 | upload: nazwa pliku od klienta | A01 | PLAN |
+| P19 | upload: typ z rozszerzenia / `Content-Type` | A06 | ZROBIONE |
+| P20 | upload: nazwa pliku od klienta | A01 | ZROBIONE |
 | P21 | enumeracja kont w komunikatach | A07 | ZROBIONE |
 | P22 | enumeracja kont przez czas odpowiedzi | A07 | ZROBIONE |
 | P23 | słabe lub jawnie przechowywane tokeny | A04 | ZROBIONE |
@@ -41,23 +41,23 @@ Szybki indeks:
 | P28 | logowanie sekretów i całych obiektów | A09 | ZROBIONE |
 | P29 | log injection | A09 | ZROBIONE |
 | P30 | `trust proxy: true` i sfałszowany `X-Forwarded-For` | A02, A07 | ZROBIONE |
-| P31 | konto domyślne / seed w produkcji | A07 | PLAN |
+| P31 | konto domyślne / seed w produkcji | A07 | ZROBIONE |
 | P32 | wartość awaryjna sekretu | A02, A04 | ZROBIONE |
 | P33 | fail open w `catch` | A10 | ZROBIONE |
 | P34 | open redirect | A01 | ZROBIONE |
 | P35 | Swagger i trasy debugowe w produkcji | A02 | ZROBIONE |
-| P36 | brak limitów rozmiaru, ReDoS, bomba dekompresyjna | A10 | PLAN |
+| P36 | brak limitów rozmiaru, ReDoS, bomba dekompresyjna | A10 | ZROBIONE |
 | P37 | autoryzacja tylko w middleware Next.js | A01, A03 | PLAN |
-| P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | PLAN |
-| P39 | wywołanie zewnętrznego API w transakcji | A10 | PLAN |
+| P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | ZROBIONE |
+| P39 | wywołanie zewnętrznego API w transakcji | A10 | ZROBIONE |
 | P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | ZROBIONE |
 | P41 | Czas startu transakcji zamiast czasu po blokadzie | A06 | PLAN |
 | P42 | Odczyt, potem zapis przy jednorazowym sekrecie | A07 | ZROBIONE |
 | P43 | Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia | A09, A10 | ZROBIONE |
-| P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | PLAN |
+| P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | ZROBIONE |
 | P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
 | P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
-| P47 | Reguła widoczności powielona w kilku miejscach | A01 | PLAN |
+| P47 | Reguła widoczności powielona w kilku miejscach | A01 | W TOKU (E5: historia ofert i WS) |
 | P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
 | P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
 | P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
@@ -75,6 +75,9 @@ Szybki indeks:
 | P62 | Trasa chroniona bez `@Roles` traktowana jak „dowolny zalogowany” | A01 | ZROBIONE |
 | P63 | Walidacja długości na tekście nieprzyciętym; przycinanie tylko w formularzu | A06, A09 | ZROBIONE |
 | P64 | Wyszukiwanie `contains` bez ucieczki znaków `%` i `_` | A05 | ZROBIONE |
+| P65 | Stan konta sprawdzony tylko w guardzie: operacja w locie mija się z blokadą konta | A01, A06 | ZROBIONE |
+| P66 | `@IsOptional` na polu edycji przepuszcza `null` do kolumny `NOT NULL` | A05, A10 | ZROBIONE |
+| P67 | Globalny limit współbieżności bez limitu na użytkownika | A06, A10 | ZROBIONE |
 
 ---
 
@@ -115,7 +118,10 @@ if (result.count === 0) throw new NotFoundException();
 ```
 Warunek właściciela i reguły biznesowej jest częścią zapytania, więc nie ma okna między sprawdzeniem a zapisem.
 **Test:** hodowca B edytuje aukcję hodowcy A → 404, aukcja bez zmian.
-**Kod:** -
+**Kod:** `backend/src/auctions/editable-auction.ts` (`lockEditableAuction`: `WHERE id AND seller_id … FOR UPDATE`, wspólne dla
+edycji, anulowania i zdjęć), `auctions.service.ts` (`publish`: warunek właściciela w `UPDATE`). Blokada wiersza zamiast
+`updateMany`, bo odpowiedź ma rozróżniać 404 od 409 (`design/auctions.md` §3). Testy V03 w `auctions.e2e-spec.ts`
+i `photos.e2e-spec.ts`; F16.
 
 ### P05 - Endpoint bez guarda
 **Źle:** guard dodawany ręcznie na kontroler; nowy kontroler bez `@UseGuards` jest publiczny.
@@ -128,13 +134,15 @@ Warunek właściciela i reguły biznesowej jest częścią zapytania, więc nie 
 **Dobrze:** DTO z jawną listą pól + `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`; do Prismy
 trafiają pola wybrane po nazwie.
 **Test:** `PATCH /account/profile` z `{"displayName":"x","role":"ADMIN"}` → 400, rola bez zmian.
-**Kod:** -
+**Kod:** `backend/src/app.module.ts` (globalny `ValidationPipe`), `backend/src/auctions/auctions.dto.ts`; do Prismy trafiają pola
+po nazwie (`auctions.service.ts` `create`, `update`). Testy V04 w `account.e2e-spec.ts` i `auctions.e2e-spec.ts`.
 
 ### P07 - Zwracanie encji z bazy
 **Źle:** `return this.prisma.user.findUnique(...)`: w odpowiedzi `passwordHash`, `mfaSecretEnc`.
 **Dobrze:** funkcja mapująca z białą listą pól (`toUserResponse`). Nowa kolumna w bazie nie wycieka sama (D17).
 **Test:** snapshot kluczy odpowiedzi `/auth/me`, `/auctions/:id`; brak pól `password*`, `mfa*Secret*`, `email` innych użytkowników.
-**Kod:** -
+**Kod:** `backend/src/auctions/auctions.view.ts` (jawne `select` i mapowanie), tak samo widoki kont i wniosków. Testy V05:
+`auctions.view.spec.ts` (dokładny zbiór kluczy), `admin-users.e2e-spec.ts`; VE24: odpowiedzi bez kluczy storage.
 
 ### P08 - SQL injection
 **Źle:**
@@ -144,13 +152,16 @@ prisma.$queryRawUnsafe(`SELECT * FROM auctions WHERE title ILIKE '%${q}%' ORDER 
 **Dobrze:** API Prismy (`contains`, `mode: 'insensitive'`) albo `prisma.$queryRaw\`… WHERE title ILIKE ${'%' + q + '%'}\``
 (tagged template = parametry); `sort` jako enum mapowany na stały `orderBy`.
 **Test:** `?q=' OR 1=1 --` zwraca 0 wyników zamiast wszystkich; `?sort=password_hash` → 400; test grep: brak `Unsafe(` w `src/`.
-**Kod:** -
+**Kod:** `backend/src/auctions/auctions.service.ts` (`titleOrRingSearch`, `CATALOG_ORDER`: enum → stały `orderBy`),
+`auctions.dto.ts` (`CatalogQueryDto`). Testy V33: `auctions.e2e-spec.ts`, `backend/src/prisma/raw-sql.spec.ts` (brak `Unsafe`
+i `Prisma.raw` w źródłach); znaki wzorca `LIKE`: P64.
 
 ### P09 - XSS przez `dangerouslySetInnerHTML`
 **Źle:** `<div dangerouslySetInnerHTML={{ __html: auction.description }} />` „żeby działały nowe linie”.
 **Dobrze:** `<p className="whitespace-pre-line">{auction.description}</p>`: React escapuje, CSS obsługuje nowe linie.
 **Test:** aukcja z opisem `<img src=x onerror=alert(1)>` wyświetla tekst; lint `react/no-danger` jako błąd.
-**Kod:** `eslint.config.mjs` (`no-restricted-syntax` na `dangerouslySetInnerHTML`); test treści aukcji w E4
+**Kod:** `eslint.config.mjs` (`no-restricted-syntax` na `dangerouslySetInnerHTML`); V32: ładunki w tytule i opisie aukcji
+widoczne jako tekst (`/qa` 2026-12-25)
 
 ### P10 - CSP z `unsafe-inline`
 **Źle:** `script-src 'self' 'unsafe-inline'`: każdy wstrzyknięty `<script>` się wykona, CSP nic nie daje.
@@ -219,13 +230,15 @@ błąd → 400 + zdarzenie `HIGH` (D12).
 **Dobrze:** sygnatura bajtów (`FF D8 FF`, `89 50 4E 47`, `RIFF….WEBP`) + dekodowanie i przekodowanie przez `sharp`;
 co się nie zdekoduje jako obraz, odpada (D11).
 **Test:** HTML z `Content-Type: image/jpeg` → 415; SVG → 415; JPEG z EXIF GPS → zapisany WebP bez metadanych; obraz 20 000 × 20 000 px → 413/415.
-**Kod:** -
+**Kod:** `backend/src/auctions/image.ts` (`hasImageSignature`, `toWebp`); testy V29, V30, V31 w `photos.e2e-spec.ts`
+i `image.spec.ts`; F17
 
 ### P20 - Upload: nazwa pliku od klienta
 **Źle:** `storage.upload(\`${auctionId}/${file.originalname}\`)`: `../../`, nadpisanie cudzych plików, XSS w nazwie.
 **Dobrze:** klucz `${auctionId}/${randomUUID()}.webp` generowany przez serwer (D11).
 **Test:** plik o nazwie `../../x.webp` zapisany pod kluczem UUID.
-**Kod:** -
+**Kod:** `backend/src/auctions/photos.service.ts` (`uploadAll`: `${auctionId}/${randomUUID()}.webp`; `originalname` nie jest nigdzie
+czytane, typ `UploadedFile` ma tylko `buffer`); test V29 z nazwą `../../x.webp` w `photos.e2e-spec.ts`
 
 ### P21 - Enumeracja kont w komunikatach
 **Źle:** „Email already registered”, „No account with this email”, „Wrong password”.
@@ -292,7 +305,8 @@ throttling i blokada po IP nie działają.
 ### P31 - Konto domyślne / seed w produkcji
 **Źle:** migracja tworzy `admin@golabex.local` / `admin123`.
 **Dobrze:** admin tylko z CLI z hasłem podanym przy uruchomieniu; `seed-dev` kończy się błędem przy `NODE_ENV=production` (D13).
-**Kod:** -
+**Test:** VX03 (`NODE_ENV=production` → odmowa), VE27.
+**Kod:** `backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`, `create-admin.ts`; żadna migracja nie tworzy konta
 
 ### P32 - Wartość awaryjna sekretu
 **Źle:** `secret: process.env.JWT_SECRET ?? 'dev-secret'`: brak zmiennej w produkcji = znany sekret.
@@ -323,7 +337,9 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 **Źle:** domyślne limity, regex z zagnieżdżonymi kwantyfikatorami na danych od klienta, `sharp()` bez `limitInputPixels`.
 **Dobrze:** JSON 100 KB, Multer `limits`, `@Length` przed `@Matches`, proste regexy z kotwicami, `sharp(buf, { limitInputPixels: 40_000_000 })`.
 **Test:** ciało 200 KB → 413; plik 6 MB → 413.
-**Kod:** -
+**Kod:** `backend/src/auctions/auctions.controller.ts` (`FilesInterceptor` z `limits`), `image.ts` (`limitInputPixels` 25 Mpx),
+`upload-slot.interceptor.ts` (2 uploady naraz, najwyżej 1 na użytkownika), `caddy/Caddyfile` (26 MB tylko dla trasy zdjęć). Testy
+V31, VE24; reszta ryzyka: SD39.
 
 ### P37 - Autoryzacja tylko w middleware Next.js
 **Źle:** ochrona `/admin` wyłącznie przez `middleware.ts`/`proxy.ts` Next.js. CVE-2025-29927: nagłówek
@@ -335,13 +351,15 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 **Źle:** `NEXT_PUBLIC_STRIPE_SECRET_KEY`: wszystko z prefiksem `NEXT_PUBLIC_` trafia do bundla w przeglądarce.
 **Dobrze:** frontend nie ma żadnych sekretów; jedyna zmienna frontu to publiczny origin (D2).
 **Test:** skan buildu frontu (`.next/static`) na wzorce kluczy (`sk_test_`, `re_`, `eyJ`).
-**Kod:** -
+**Kod:** w repozytorium nie ma żadnej zmiennej `NEXT_PUBLIC_*`; origin storage trafia do CSP z env kontenera
+(`frontend/lib/csp.ts`)
 
 ### P39 - Wywołanie zewnętrznego API w transakcji
 **Źle:** `await tx.bid.create(...); await resend.emails.send(...);` w transakcji: wolny Resend trzyma blokadę wiersza aukcji
 (wszystkie oferty czekają), a jego błąd wycofuje poprawną ofertę.
 **Dobrze:** e-mail i broadcast po commicie, z obsługą błędu (D9, D22).
-**Kod:** -
+**Kod:** `backend/src/common/after-commit.ts`, `photos.service.ts` (upload między dwiema transakcjami, usunięcie obiektu po
+commicie). Test: `photos.e2e-spec.ts` V03 (usunięcie obiektu po commicie, awaria storage → 204), VE14. Oferty: E5.
 
 ### P40 - Powtórzenie kodu TOTP, brak limitu prób
 **Źle:** `authenticator.check(code, secret)` bez zapamiętania kroku; 6 cyfr = 1 000 000 kombinacji bez limitu.
@@ -379,8 +397,10 @@ wyniku, wyjątek HTTP powstaje po niej (D19 p.4, ENG-4). Status: ZROBIONE.
 **Źle:** jeden globalny `ThrottlerGuard` przed `JwtAuthGuard` z kluczem `user?.id ?? ip`; użytkownika jeszcze nie ma,
 więc limit ofert jest w praktyce per IP (wszyscy za NAT-em dzielą jeden limit, a jeden użytkownik obchodzi go
 zmianą IP).
-**Dobrze:** `IpThrottlerGuard` na początku i osobny `UserThrottlerGuard` po `RolesGuard` (D14, ENG-9). Status: PLAN.
-**Test:** VE10. **Kod:** -
+**Dobrze:** `IpThrottlerGuard` na początku i osobny `UserThrottlerGuard` po `RolesGuard` (D14, ENG-9). Status: ZROBIONE dla uploadu
+(E4), oferty w E5.
+**Test:** VE10. **Kod:** `backend/src/common/auth/user-throttler.guard.ts` na `POST /auctions/:id/photos`; VE24: 21. żądanie
+użytkownika → 429 z innego IP
 
 ### P45 - Token jednorazowy w query stringu linku z e-maila
 **Źle:** `/reset-password?token=…`; token trafia do logów dostępu proxy, historii przeglądarki i nagłówka `Referer`
@@ -400,8 +420,8 @@ go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: ZROBIONE
 **Źle:** warunek „zablokowana aukcja tylko dla właściciela i admina” w szczegółach, ale nie w `GET /:id/bids`,
 podpisywaniu zdjęć albo WS `join`; ukryta aukcja wycieka bocznym kanałem (CWE-639).
 **Dobrze:** jedna czysta funkcja `canViewAuction` wołana przez każdą ścieżkę odczytu, z testem tabelarycznym
-(D31 p.6, ENG-19). Status: PLAN.
-**Test:** VE13, VX07. **Kod:** -
+(D31 p.6, ENG-19). Status: W TOKU: szczegóły, katalog admina i podpisywanie zdjęć (E4); `GET /:id/bids` i WS `join` w E5.
+**Test:** VE13, VX07. **Kod:** `backend/src/auctions/can-view-auction.ts`; VX18, VX19 w `auctions.e2e-spec.ts`
 
 ### P48 - Klucz idempotencji liczony przy każdym wywołaniu
 **Źle:** `idempotencyKey: 'checkout-' + payment.id + '-' + attempt` z licznikiem w pamięci albo `expires_at`
@@ -580,3 +600,30 @@ dowolnego znaku, a długie wzorce typu `%_%_%_…` kosztują bazę więcej niż 
 PostgreSQL); długość `q` 1-100 w DTO. Status: ZROBIONE (`backend/src/auctions/auctions.service.ts` `likeLiteral`;
 testy V33 w `backend/test/auctions.e2e-spec.ts`: `%`, `_`, `\` i ładunki SQL dają tylko tytuły z tym tekstem;
 bez ucieczki padają przypadki `%` i `_`).
+
+### P65 - Stan konta sprawdzony tylko w guardzie
+**Źle:** guard czyta `status = 'ACTIVE'`, a transakcja publikacji sprawdza już tylko właściciela i `DRAFT`. Gdy admin
+blokuje konto między guardem a `UPDATE`, blokada pomija szkic (przełącza tylko `ACTIVE`), a publikacja chwilę później
+tworzy aktywną aukcję zablokowanego hodowcy (CWE-367, CWE-362).
+**Dobrze:** `lockActiveSeller` w tej samej transakcji: `SELECT status FROM users … FOR SHARE` koliduje z `UPDATE users`
+w blokadzie konta, więc jedna z operacji czeka na drugą i widzi jej wynik. D31 p.7, kolejność blokad D9.
+Status: ZROBIONE (`backend/src/auctions/seller-block.ts` `lockActiveSeller`, `auctions.service.ts` `publish`; test
+`backend/test/auction-lists.e2e-spec.ts` VE32: publikacja wysłana w trakcie otwartej transakcji blokady → 401, szkic
+bez zmian; przed poprawką aukcja była `ACTIVE`).
+
+### P66 - `@IsOptional` przepuszcza `null` do kolumny `NOT NULL`
+**Źle:** `@IsOptional()` pomija wszystkie walidatory także dla `null`; `PATCH {"title": null}` dochodził do bazy
+i kończył się 500 zamiast 400 (CWE-20, A10).
+**Dobrze:** pole edycji można pominąć, ale nie wyzerować: `ValidateIf((_, value) => value !== undefined)`. Parametry
+zapytania zostają przy `@IsOptional`, bo z URL `null` nie przyjdzie.
+Status: ZROBIONE (`backend/src/auctions/auctions.dto.ts` `IfPresent`; test `backend/test/auctions.e2e-spec.ts` VX07 ×2).
+
+### P67 - Globalny limit współbieżności bez limitu na użytkownika
+**Źle:** semafor „2 uploady naraz” dla całego procesu, zajmowany przed odczytem ciała. Jeden hodowca otwiera dwa
+żądania, wysyła dane po bajcie i zajmuje oba miejsca: zdjęć nie doda nikt inny (CWE-400, CWE-770). Limit
+20 żądań na godzinę tego nie zatrzymuje, bo wystarczą dwa.
+**Dobrze:** interceptor pamięta, kto zajmuje miejsce, i odmawia drugiego temu samemu użytkownikowi (503
+`SERVICE_BUSY`); miejsce zwalnia `finalize`, także po błędzie i zerwaniu. D11 p.3, wykryte w /cso E4; reszta ryzyka
+(dwa konta w zmowie): SD39.
+Status: ZROBIONE (`backend/src/auctions/upload-slot.interceptor.ts`; VE24 w `upload-slot.interceptor.spec.ts`
+i `photos.e2e-spec.ts`).
