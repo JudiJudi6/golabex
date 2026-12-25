@@ -4,7 +4,6 @@ import { lockActiveAccount } from '../common/auth/lock-active-account.js';
 import type { AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { extendedEnd, MAX_BID_AMOUNT, maxAllowedBid, minNextBid } from './bid-rules.js';
 import { bidderAliasOf } from './bidder-aliases.js';
-import { BID_LOCK_TIMEOUT } from './bids.constants.js';
 
 export type BidRejection =
   | { code: 'NOT_FOUND' | 'AUCTION_NOT_ACTIVE' | 'AUCTION_ENDED' | 'OWN_AUCTION' | 'ALREADY_LEADING' }
@@ -73,7 +72,6 @@ export async function placeBid(
   bid: { auctionId: string; amount: number; ip: string | null },
 ): Promise<BidOutcome> {
   const { auctionId, amount, ip } = bid;
-  await tx.$queryRaw`SELECT set_config('lock_timeout', ${BID_LOCK_TIMEOUT}, true)`;
   await lockActiveAccount(tx, user.id);
   const locked = await tx.$queryRaw<LockedAuction[]>`
     SELECT title, seller_id AS "sellerId", status, starting_price AS "startingPrice", current_price AS "currentPrice",

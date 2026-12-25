@@ -52,3 +52,21 @@ export async function createAuctionWithLeader(
   });
   return id;
 }
+
+export async function createWonAuction(
+  prisma: PrismaService,
+  sellerId: string,
+  winnerId: string,
+  amount: number,
+  payment: Partial<Prisma.PaymentUncheckedCreateInput> = {},
+): Promise<{ auctionId: string; paymentId: string }> {
+  const auctionId = await createAuctionWithLeader(prisma, sellerId, winnerId, amount, {
+    status: 'AWAITING_PAYMENT',
+    endsAt: new Date(Date.now() - MINUTE_MS),
+  });
+  await prisma.auction.update({ where: { id: auctionId }, data: { winnerId } });
+  const created = await prisma.payment.create({
+    data: { auctionId, buyerId: winnerId, amount, dueAt: new Date(Date.now() + 72 * HOUR_MS), ...payment },
+  });
+  return { auctionId, paymentId: created.id };
+}

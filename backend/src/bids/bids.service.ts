@@ -3,10 +3,10 @@ import { type AuctionViewer, canViewAuction, visibleStatus } from '../auctions/c
 import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
-import { isDatabaseBusy, isDeadlock } from '../common/errors/database-errors.js';
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import type { RequestContext } from '../common/http/request-context.js';
 import { MailService } from '../mail/mail.service.js';
+import { lockingTransaction } from '../prisma/locking-transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
@@ -106,21 +106,12 @@ export class BidsService {
     );
   }
 
-  private async attempt(user: AuthUser, bid: BidRequest & { ip: string | null }, retryDeadlock = true): Promise<BidOutcome> {
+  private async attempt(user: AuthUser, bid: BidRequest & { ip: string | null }): Promise<BidOutcome> {
     try {
-      return await this.prisma.$transaction((tx) => placeBid(tx, user, bid));
+      return await lockingTransaction(this.prisma, (tx) => placeBid(tx, user, bid));
     } catch (error) {
       if (error instanceof AuctionEndedDuringBid) {
         return { rejected: { code: 'AUCTION_ENDED' } };
-      }
-      if (isDeadlock(error)) {
-        if (retryDeadlock) {
-          return this.attempt(user, bid, false);
-        }
-        throw new ApiError('SERVICE_BUSY');
-      }
-      if (isDatabaseBusy(error)) {
-        throw new ApiError('SERVICE_BUSY');
       }
       throw error;
     }
