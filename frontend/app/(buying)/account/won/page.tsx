@@ -10,7 +10,7 @@ import { Button, ButtonLink, Notice, Pagination, StatusBadge } from '@/component
 import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage } from '@/lib/list-query';
 import { formatPln } from '@/lib/money';
-import { formatDueIn, paymentPhase, type PaymentReturn, WON_PATH, type WonAuction } from '@/lib/payments';
+import { closedNote, formatDueIn, paymentPhase, type PaymentReturn, WON_PATH, type WonAuction } from '@/lib/payments';
 import { useExistingPage } from '@/lib/use-existing-page';
 import { useNow } from '@/lib/use-now';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -57,7 +57,7 @@ function PaymentState({ won, nowMs, waiting, onStale }: { won: WonAuction; nowMs
     return (
       <>
         <StatusBadge tone="danger">Unpaid</StatusBadge>
-        <p className="text-sm text-muted">Payment window closed on {formatDateTime(payment.dueAt)}</p>
+        <p className="text-sm text-muted">{closedNote(payment, nowMs)}</p>
       </>
     );
   }

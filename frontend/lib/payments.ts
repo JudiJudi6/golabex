@@ -35,6 +35,14 @@ export function paymentPhase({ status, dueAt }: Pick<SalePayment, 'status' | 'du
   return status === 'PENDING' && Date.parse(dueAt) > nowMs ? 'due' : 'closed';
 }
 
+export function closedNote({ status, dueAt }: Pick<SalePayment, 'status' | 'dueAt'>, nowMs: number): string {
+  if (Date.parse(dueAt) > nowMs) {
+    return 'The sale was cancelled before the payment deadline.';
+  }
+  const closed = `The payment window closed on ${formatDateTime(dueAt)}.`;
+  return status === 'EXPIRED' ? `${closed} The sale was cancelled.` : closed;
+}
+
 export function formatDueIn(dueAt: string, nowMs: number): string {
   const left = Math.max(Date.parse(dueAt) - nowMs, MINUTE_MS);
   if (left >= 2 * DAY_MS) {

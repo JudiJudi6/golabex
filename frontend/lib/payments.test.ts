@@ -3,6 +3,7 @@ import type { ErrorCodeName } from './error-messages';
 import {
   checkoutAddress,
   checkoutFailurePlan,
+  closedNote,
   formatDueIn,
   landingPath,
   type MyPayment,
@@ -57,6 +58,15 @@ describe('paymentPhase', () => {
     expect(paymentPhase({ status: 'PENDING', dueAt: inMs(0) }, NOW)).toBe('closed');
     expect(paymentPhase({ status: 'EXPIRED', dueAt: inMs(HOUR) }, NOW)).toBe('closed');
     expect(paymentPhase({ status: 'PAID', dueAt: inMs(-HOUR) }, NOW)).toBe('paid');
+  });
+});
+
+describe('closedNote', () => {
+  it('names the deadline only when it has passed', () => {
+    const passed = { dueAt: inMs(-HOUR) };
+    expect(closedNote({ ...passed, status: 'PENDING' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET.');
+    expect(closedNote({ ...passed, status: 'EXPIRED' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET. The sale was cancelled.');
+    expect(closedNote({ dueAt: inMs(HOUR), status: 'EXPIRED' }, NOW)).toBe('The sale was cancelled before the payment deadline.');
   });
 });
 

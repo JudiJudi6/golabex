@@ -296,7 +296,8 @@ Kolejność uwagi: ile, do kiedy, przycisk. Historia ofert zostaje pod blokiem.
 | powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can try again until <termin>.” |
 
 Zwycięzca wg `myPayment.status`: `PENDING` przed terminem → blok zapłaty; `PENDING` po terminie albo `EXPIRED` → „The payment
-window closed on <termin>. The sale was cancelled.”; `PAID` → „You paid <kwota>. Handover is arranged outside GołąbEx.”
+window closed on <termin>. The sale was cancelled.”, a przy wygaszeniu przed terminem (blokada konta) „The sale was cancelled
+before the payment deadline.”; `PAID` → „You paid <kwota>. Handover is arranged outside GołąbEx.”
 Sprzedawca na stronie aukcji: „Sold. Waiting for the buyer's payment.”, „Sold. The buyer has paid.”, „The buyer didn't pay in
 time. You can list this pigeon again.” Na „My auctions” pod odznaką: „Until <data>”, „On <data>”.
 
