@@ -9,9 +9,12 @@ export abstract class AppConfig {
   abstract readonly mfaEncryptionKey: Buffer;
   abstract readonly mail: MailConfig;
   abstract readonly storage: StorageConfig;
+  abstract readonly stripe: StripeConfig;
 }
 
 export type StorageConfig = { readonly url: string; readonly serviceRoleKey: string; readonly bucket: string };
+
+export type StripeConfig = { readonly secretKey: string; readonly webhookSecret: string };
 
 export type MailConfig =
   | { readonly transport: 'mailpit'; readonly dailyBudget: number }
@@ -30,6 +33,8 @@ const MIN_JWT_SECRET_BYTES = 32;
 const MFA_KEY_BYTES = 32;
 const MIN_STORAGE_KEY_LENGTH = 32;
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+const STRIPE_TEST_KEY_PATTERN = /^(?:sk|rk)_test_[A-Za-z0-9]{16,}$/;
+const STRIPE_WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/=_-]{16,}$/;
 const STORAGE_FIX = 'copy it from Supabase Project Settings into .env (README)';
 
 export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
@@ -89,12 +94,22 @@ export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
   }
   const storage = Object.freeze({ url: storageUrl, serviceRoleKey, bucket });
 
+  const stripeKey = required('STRIPE_SECRET_KEY', 'copy the test key from Stripe Dashboard, Developers, API keys into .env (README)');
+  if (stripeKey !== '' && !STRIPE_TEST_KEY_PATTERN.test(stripeKey)) {
+    fail('STRIPE_SECRET_KEY', 'must be a test mode key', 'use the key that starts with sk_test_, never a live key');
+  }
+  const webhookSecret = required('STRIPE_WEBHOOK_SECRET', 'run pnpm stripe:secret and paste the printed value into .env');
+  if (webhookSecret !== '' && !STRIPE_WEBHOOK_SECRET_PATTERN.test(webhookSecret)) {
+    fail('STRIPE_WEBHOOK_SECRET', 'must start with whsec_', 'run pnpm stripe:secret and paste the printed value into .env');
+  }
+  const stripe = Object.freeze({ secretKey: stripeKey, webhookSecret });
+
   if (errors.length > 0 || nodeEnv === undefined || mail === undefined) {
     return { ok: false, errors };
   }
   return {
     ok: true,
-    config: Object.freeze({ nodeEnv, appOrigin, databaseUrl, jwtAccessSecret, mfaEncryptionKey, mail, storage }),
+    config: Object.freeze({ nodeEnv, appOrigin, databaseUrl, jwtAccessSecret, mfaEncryptionKey, mail, storage, stripe }),
   };
 }
 

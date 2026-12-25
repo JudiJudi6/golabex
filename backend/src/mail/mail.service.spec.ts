@@ -19,6 +19,8 @@ function config(overrides: Record<string, string> = {}): AppConfig {
     SUPABASE_URL: 'https://project.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'unit-storage-key-'.repeat(2),
     SUPABASE_BUCKET: 'pigeon-photos',
+    STRIPE_SECRET_KEY: `sk_test_${'s'.repeat(24)}`,
+    STRIPE_WEBHOOK_SECRET: `whsec_${'w'.repeat(24)}`,
     ...overrides,
   });
   if (!result.ok) {

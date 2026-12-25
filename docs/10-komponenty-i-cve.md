@@ -54,7 +54,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `cookie-parser` | 1.4.x | odczyt ciasteczek |
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
 | `sharp` | 0.35.6 (`~0.35.6`; libvips 8.18.8, libwebp 1.6.0) | dekodowanie i przekodowanie zdjęć (T7 E4); binaria `@img/sharp-*` instalowane skryptem z listy `allowBuilds` (D33) |
-| `stripe` | 23.x | Stripe API (Checkout, webhook) |
+| `stripe` | 23.4.0 (API `2026-12-16.endive`, przypięte w kodzie) | Stripe API (Checkout, webhook); bez zależności wykonawczych; `pnpm audit --prod` przy dodaniu (2026-12-25) bez znalezisk |
 | ~~`@supabase/supabase-js`~~ | - | nie dodajemy: Storage API wołane wbudowanym `fetch` (D37, przegląd E4) |
 | `@types/multer` | 2.3.x (dev) | typy plików z `FilesInterceptor`; sam multer 2.5.0 (z busboy 1.6.0) przychodzi z `@nestjs/platform-express`, backend go nie importuje (domyślny `memoryStorage`) |
 | `jest`, `supertest`, `ts-jest` | 30.x | testy |

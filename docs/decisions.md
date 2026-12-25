@@ -331,7 +331,8 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
 **Decyzja.**
 1. Zwycięzca wywołuje `POST /api/v1/auctions/:id/checkout`. Backend sprawdza, że to zwycięzca i płatność jest
    `PENDING`, tworzy **Stripe Checkout Session** z kwotą i walutą **z bazy**, `metadata.paymentId`,
-   `payment_method_types: ['card']` (bez metod opóźnionych, ENG-7) i adresami powrotu z `APP_ORIGIN`. Zwraca URL;
+   `allowed_payment_method_types: ['card']` (bez metod opóźnionych, ENG-7; w API `2026-12-16` zastąpiło
+   `payment_method_types` i jest filtrem: gdy konto nie ma włączonych kart, sesja nie powstaje) i adresami powrotu z `APP_ORIGIN`. Zwraca URL;
    frontend przekierowuje tylko, jeśli host to `checkout.stripe.com`.
    - Próby checkoutu są w tabeli `payment_checkout_sessions` (ENG-8). W transakcji z blokadą płatności backend zwraca
      URL istniejącej otwartej sesji (CEO-12) albo zapisuje nową próbę z wyliczonym `expires_at`; wywołanie Stripe

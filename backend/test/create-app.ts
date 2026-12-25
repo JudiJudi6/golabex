@@ -11,6 +11,7 @@ import { type AppConfig, parseConfig } from '../src/config/app-config.js';
 import { testDatabaseUrls } from './database.js';
 
 export const TEST_ORIGIN = 'http://localhost:8080';
+export const STRIPE_WEBHOOK_SECRET = `whsec_${'e'.repeat(24)}`;
 
 export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   const result = parseConfig({
@@ -24,6 +25,8 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
     SUPABASE_URL: 'https://storage.example.test',
     SUPABASE_SERVICE_ROLE_KEY: 'e2e-storage-key-'.repeat(3),
     SUPABASE_BUCKET: 'pigeon-photos',
+    STRIPE_SECRET_KEY: `sk_test_${'e'.repeat(24)}`,
+    STRIPE_WEBHOOK_SECRET,
     ...overrides,
   });
   if (!result.ok) {

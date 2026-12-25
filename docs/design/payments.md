@@ -13,7 +13,8 @@ Zagrożenia: T05, T16, T29, T36; MUC5.
 
 - Następny przebieg planowany jest po końcu poprzedniego, więc przebiegi się nie nakładają (D40).
 - Oferta przedłużająca zatwierdzona między wyborem kandydatów a zamknięciem → aukcja zostaje `ACTIVE`.
-- Błąd jednej aukcji nie zatrzymuje pozostałych; log i zdarzenie zawierają `auctionId` i `paymentId` (DX-10).
+- Błąd jednej aukcji nie zatrzymuje pozostałych; błąd trafia do logu z `auctionId` (bez zdarzenia w dzienniku: przy trwałej awarii
+  powtarzałoby się co 15 s).
 - Kolejność blokad w każdej transakcji: użytkownik (tylko gdy potrzebny) → aukcja → płatność → sesje płatności (ENG-15).
 - Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED`. Aukcja, w której prowadzi zablokowany użytkownik, kończy się
   normalnie, a jej płatność wygasa w najbliższym przebiegu (D29 p.2, zmiana z E6). Zablokowani nie dostają e-maili.
@@ -32,11 +33,12 @@ transakcja 1 (lock: użytkownik FOR SHARE → aukcja → płatność):
   attempt = INSERT (payment_id, attempt = n + 1, expires_at = clock_timestamp() + 35 min, OPEN)
 poza transakcją:
   session = stripe.checkout.sessions.create({
-    mode: 'payment', payment_method_types: ['card'],
+    mode: 'payment', allowed_payment_method_types: ['card'],
     line_items: [{ quantity: 1, price_data: { currency: 'pln', unit_amount: payment.amount,
                    product_data: { name: 'GolabEx auction: <ring number>' } } }],
     client_reference_id: payment.id, metadata: { paymentId, auctionId, attemptId },
-    success_url: APP_ORIGIN + '/account/won?paid=1', cancel_url: APP_ORIGIN + '/auctions/' + id,
+    success_url: APP_ORIGIN + '/account/won?paid=' + id,
+    cancel_url: APP_ORIGIN + '/auctions/' + id + '?checkout=cancelled',
     expires_at: attempt.expires_at }, { idempotencyKey: 'checkout-' + attempt.id })
   timeout / 5xx → 503 PAYMENT_PROVIDER_UNAVAILABLE (próba zostaje; ponowienie wyśle identyczne żądanie)
 zapis: UPDATE payment_checkout_sessions SET stripe_session_id, url
@@ -167,10 +169,10 @@ Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z 
 
 ## 9. Zadania
 
-- [ ] **T1 (P1)** `scheduler` i zamykanie aukcji (R7, R8). Pliki: `scheduler/`, `payments/auction-closing.service.ts`,
+- [x] **T1 (P1)** `scheduler` i zamykanie aukcji (R7, R8). Pliki: `scheduler/`, `payments/auction-closing.service.ts`,
   `main.ts`. Testy: V25, VE02.
-- [ ] **T2 (P1)** e-maile `auction-won`, `auction-sold`, `auction-ended-no-bids`. Testy: VE14, V25.
-- [ ] **T3 (P1)** zależność `stripe`, konfiguracja, compose, `StripeGateway` (R5, R9, R10). Testy: VX01, VE09 (unit).
+- [x] **T2 (P1)** e-maile `auction-won`, `auction-sold`, `auction-ended-no-bids`. Testy: VE14, V25.
+- [x] **T3 (P1)** zależność `stripe`, konfiguracja, compose, `StripeGateway` (R5, R9, R10). Testy: VX01, VE09 (unit).
 - [ ] **T4 (P1)** `POST /auctions/:id/checkout` (R1, R3). Testy: V03, VE06, VE08, VE09, VE35.
 - [ ] **T5 (P1)** webhook, `@SkipOriginCheck`, e-mail `payment-confirmed` (R2, R6). Testy: V26, V27, V28, VE06, VE07, VE08, VE36, VX23.
 - [ ] **T6 (P1)** wygaszanie i blokada kupującego (R4, R9). Testy: VE23, VE37.

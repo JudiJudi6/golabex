@@ -11,6 +11,8 @@ const validEnv = {
   SUPABASE_URL: 'https://project.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: `sb_secret_${'k'.repeat(31)}`,
   SUPABASE_BUCKET: 'pigeon-photos',
+  STRIPE_SECRET_KEY: `sk_test_${'s'.repeat(24)}`,
+  STRIPE_WEBHOOK_SECRET: `whsec_${'w'.repeat(24)}`,
 };
 
 function errorsFor(env: Record<string, string | undefined>): string[] {
@@ -48,6 +50,27 @@ describe('parseConfig', () => {
   it('V38 never puts the storage key into an error message', () => {
     const key = `sb_secret_ with a space ${'x'.repeat(20)}`;
     expect(errorsFor({ ...validEnv, SUPABASE_SERVICE_ROLE_KEY: key }).join('\n')).not.toContain('sb_secret_');
+  });
+
+  it('VX01 refuses to start without the Stripe key and webhook secret', () => {
+    expect(errorsFor({ ...validEnv, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: '' })).toEqual([
+      expect.stringMatching(/^CONFIG_INVALID STRIPE_SECRET_KEY: is required/),
+      expect.stringMatching(/^CONFIG_INVALID STRIPE_WEBHOOK_SECRET: is required/),
+    ]);
+  });
+
+  it.each(['sk', 'rk'])('VX01 rejects a live %s key and never prints it, but accepts the test one', (kind) => {
+    const live = `${kind}_live_${'s'.repeat(24)}`;
+    const errors = errorsFor({ ...validEnv, STRIPE_SECRET_KEY: live });
+    expect(errors).toEqual([expect.stringMatching(/^CONFIG_INVALID STRIPE_SECRET_KEY: must be a test mode key/)]);
+    expect(errors.join('')).not.toContain(live);
+    expect(errorsFor({ ...validEnv, STRIPE_SECRET_KEY: `${kind}_test_${'s'.repeat(24)}` })).toEqual([]);
+  });
+
+  it('VX01 rejects a webhook secret of another kind', () => {
+    expect(errorsFor({ ...validEnv, STRIPE_WEBHOOK_SECRET: `sk_test_${'s'.repeat(24)}` })).toEqual([
+      expect.stringMatching(/^CONFIG_INVALID STRIPE_WEBHOOK_SECRET: must start with whsec_/),
+    ]);
   });
 
   it('VX01 rejects mailpit transport in production', () => {
