@@ -22,7 +22,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#6 scalone do `main`, PR #7 (E5) czeka na scalenie.
+E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#7 (do E5 włącznie) scalone do `main`.
 E6 jest na lokalnej gałęzi `feat/e6-payments` od `feat/e5-bidding`, jeszcze niewypchniętej (lokalna gałąź `main` jest nieaktualna).
 Działa cały cykl: konto z MFA, role, wnioski hodowcy, panel admina, katalog i aukcje ze zdjęciami, licytacja na żywo, zamykanie
 aukcji co 15 s, płatność zwycięzcy, webhook, wygaszanie po 72 h, „Won auctions”, baner i e-maile o wyniku.
@@ -55,7 +55,6 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
 | Nazwiska zespołu w `docs/raport.md` | PDF §8 wymaga składu zespołu, a repozytorium jest publiczne: zostawić w repo czy wpisać dopiero do `.docx` | 2026-12-24 |
 | Klucz testowy Stripe (blokuje zwykły start backendu od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret`, wpisać jako `STRIPE_WEBHOOK_SECRET` (D32) | 2026-12-23 |
-| Scalenie PR #7 (E5) | scala użytkownik | 2026-12-25 |
 | Zgoda na push gałęzi `feat/e6-payments` i pull request | decyzja użytkownika | 2026-12-25 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 
