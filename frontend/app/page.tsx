@@ -108,7 +108,9 @@ function readPrice(value: string | undefined, errors: FilterErrors, field: 'minP
   return grosze;
 }
 
-function FilterForm({ filters, onApply }: { filters: CatalogFilters; onApply: (next: CatalogFilters) => void }) {
+type FilterFormProps = { filters: CatalogFilters; onApply: (next: CatalogFilters) => void; onClose?: () => void };
+
+function FilterForm({ filters, onApply, onClose }: FilterFormProps) {
   const [errors, setErrors] = useState<FilterErrors>({});
 
   return (
@@ -167,6 +169,11 @@ function FilterForm({ filters, onApply }: { filters: CatalogFilters; onApply: (n
         <Button type="button" variant="secondary" onClick={() => onApply(withoutFilters(filters))}>
           Clear filters
         </Button>
+        {onClose === undefined ? null : (
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -338,7 +345,7 @@ function Catalog() {
         </div>
       </div>
       <Dialog open={filtersOpen} title="Filters" onClose={() => setFiltersOpen(false)}>
-        <FilterForm filters={filters} onApply={go} />
+        <FilterForm filters={filters} onApply={go} onClose={() => setFiltersOpen(false)} />
       </Dialog>
     </section>
   );
