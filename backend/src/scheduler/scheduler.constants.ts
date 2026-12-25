@@ -1,0 +1,1 @@
+export const CLOSE_AUCTIONS_INTERVAL_MS = 15_000;

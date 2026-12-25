@@ -1,16 +1,14 @@
-import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import type { Response } from 'supertest';
 import { AfterCommit } from '../src/common/after-commit.js';
 import type { AuctionStatus, Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createAuction, HOUR_MS, MINUTE_MS } from './auction-helpers.js';
 import { accessCookie, adminWithMfa, Client, eventsOf, MailCatcher, type SessionCookies, signedInAs, uniqueIp } from './auth-helpers.js';
 import { createApp, errorOf, testConfig } from './create-app.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
 
 type Member = { id: string; session: SessionCookies };
 type PlacedBid = {
@@ -53,33 +51,7 @@ describe('Bidding', () => {
   const buyer = (): Promise<Member> => signedInAs(app, 'BUYER');
   const buyers = (count: number): Promise<Member[]> => Promise.all(Array.from({ length: count }, buyer));
 
-  async function auctionOf(overrides: Partial<Prisma.AuctionUncheckedCreateInput> = {}): Promise<string> {
-    const pigeon = await prisma.pigeon.create({
-      data: {
-        ownerId: seller.id,
-        ringNumber: `PL-${String(randomInt(10_000)).padStart(4, '0')}-24-${randomInt(1_000_000)}`,
-        breed: 'RACING_HOMER',
-        sex: 'MALE',
-        hatchYear: 2024,
-      },
-    });
-    const auction = await prisma.auction.create({
-      data: {
-        pigeonId: pigeon.id,
-        sellerId: seller.id,
-        title: 'Racing homer',
-        description: 'Healthy and vaccinated.',
-        startingPrice: 5_000,
-        currentPrice: 5_000,
-        durationHours: 72,
-        status: 'ACTIVE',
-        createdAt: new Date(Date.now() - 2 * HOUR_MS),
-        endsAt: new Date(Date.now() + HOUR_MS),
-        ...overrides,
-      },
-    });
-    return auction.id;
-  }
+  const auctionOf = (overrides: Partial<Prisma.AuctionUncheckedCreateInput> = {}): Promise<string> => createAuction(prisma, seller.id, overrides);
 
   const bid = (member: Member, auctionId: string, amount: unknown, client = new Client(app)) =>
     client.post(`/auctions/${auctionId}/bids`, { amount }, accessCookie(member.session));
