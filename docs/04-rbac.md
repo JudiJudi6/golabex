@@ -28,7 +28,7 @@ Uprawnienia są nazwane, żeby tabela dała się porównać z kodem (`@Roles(...
 | `account:manage` profil, hasło, MFA | - | ✔ | ✔ | ✔ | tylko własne konto; zmiany MFA wymagają `currentPassword`; admin nie wyłącza MFA |
 | `bid:create` złożenie oferty | - | ✔ | ✔ | ✘ | aukcja `ACTIVE`, `clock_timestamp() < ends_at` po blokadzie, `seller != user`, użytkownik nie jest liderem |
 | `bid:read-own` historia własnych ofert | - | ✔ | ✔ | - | `bidder_id = user` |
-| `payment:checkout` opłacenie wygranej | - | ✔ | ✔ | ✘ | `winner_id = user`, płatność `PENDING`, ≥ 30 min przed terminem |
+| `payment:checkout` opłacenie wygranej | - | ✔ | ✔ | ✘ | `winner_id = user`, płatność `PENDING`, ≥ 35 min przed terminem (albo otwarta sesja) |
 | `report:create` zgłoszenie aukcji | - | ✔ | ✔ | ✘ | `seller != user`, brak otwartego zgłoszenia tego użytkownika |
 | `breeder-application:create` | - | ✔ | - | ✘ | brak otwartego wniosku |
 | `auction:create` (szkic) | - | ✘ | ✔ | ✘ | - |

@@ -1,32 +1,35 @@
 # Design: zakończenie aukcji i płatności Stripe
 
-Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E6). Decyzje: D12, D19, D22, D28, D29.
+Status: PROJEKT po przeglądzie /autoplan 2026-12-23 i przeglądzie inżynierskim E6 2026-12-25 (§8). Decyzje: D12, D19, D22,
+D28, D29, D39, D40.
 Zagrożenia: T05, T16, T29, T36; MUC5.
 
 ## 1. Harmonogram (`backend/src/scheduler`)
 
 | Zadanie | Co | Częstotliwość |
 |---|---|---|
-| `closeExpiredAuctions` | kandydaci `SELECT id FROM auctions WHERE status = 'ACTIVE' AND ends_at <= clock_timestamp() FOR UPDATE SKIP LOCKED`; każda aukcja w osobnej transakcji `UPDATE … WHERE id = $1 AND status = 'ACTIVE' AND ends_at <= clock_timestamp()` (kontrola liczby wierszy) → `AWAITING_PAYMENT` + `payments(PENDING, due_at = now() + 72 h)` albo `ENDED_NO_BIDS`; po commicie e-maile i broadcast `auction.ended` | 15 s |
-| `expireUnpaidPayments` | `PENDING` z `due_at <= now()` → najpierw `checkout.sessions.expire` dla otwartych sesji; sesja `complete` → płatność zostaje `PENDING` (kończy ją webhook); inaczej `EXPIRED`, aukcja `UNPAID`, zdarzenie `WARN` | 5 min |
+| `closeExpiredAuctions` | kandydaci: `SELECT id … WHERE status = 'ACTIVE' AND ends_at <= clock_timestamp() ORDER BY ends_at LIMIT 100`; każda aukcja w osobnej transakcji z `SELECT … FOR UPDATE SKIP LOCKED` i tym samym warunkiem → `AWAITING_PAYMENT`, `winner_id`, `payments(PENDING, amount = current_price, due_at = + 72 h)` albo `ENDED_NO_BIDS`; po commicie e-maile i broadcast `auction.ended` ze statusem publicznym (D39) | 15 s |
+| `expireUnpaidPayments` | `PENDING` po `due_at` **albo** kupującego `BLOCKED` → najpierw `checkout.sessions.expire` dla otwartych sesji; sesja `complete` → płatność zostaje `PENDING` (kończy ją webhook); brak odpowiedzi Stripe → bez zmian do następnego przebiegu; inaczej `EXPIRED`, aukcja `UNPAID`, zdarzenie `PAYMENT_EXPIRED` (`WARN`) | 5 min |
 
-- Flaga reentrancji w procesie: przebieg dłuższy niż interwał nie nakłada się na następny (pominięcie z logiem, ENG-2).
+- Następny przebieg planowany jest po końcu poprzedniego, więc przebiegi się nie nakładają (D40).
 - Oferta przedłużająca zatwierdzona między wyborem kandydatów a zamknięciem → aukcja zostaje `ACTIVE`.
 - Błąd jednej aukcji nie zatrzymuje pozostałych; log i zdarzenie zawierają `auctionId` i `paymentId` (DX-10).
 - Kolejność blokad w każdej transakcji: użytkownik (tylko gdy potrzebny) → aukcja → płatność → sesje płatności (ENG-15).
 - Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED`. Aukcja, w której prowadzi zablokowany użytkownik, kończy się
-  normalnie i bez płatności przechodzi w `UNPAID` po terminie (ENG-31).
+  normalnie, a jej płatność wygasa w najbliższym przebiegu (D29 p.2, zmiana z E6). Zablokowani nie dostają e-maili.
 
 ## 2. Checkout (`POST /api/v1/auctions/:id/checkout`)
 
 ```
-transakcja 1 (lock: aukcja → płatność):
-  payment = płatność aukcji, buyer_id = user.id, status PENDING, canViewAuction    inaczej 404 / 409 PAYMENT_NOT_PENDING
-  due_at - clock_timestamp() < 30 min                                                → 409 PAYMENT_WINDOW_CLOSING
-  open = payment_checkout_sessions WHERE payment_id AND status = OPEN AND expires_at > now() + 1 min
-  open z stripe_session_id   → return { url: open.url }                              (CEO-12)
-  open bez stripe_session_id → attempt = open                                        (ponowienie po awarii)
-  brak open                  → attempt = INSERT (payment_id, attempt = n + 1, expires_at = now() + 30 min, OPEN)
+transakcja 1 (lock: użytkownik FOR SHARE → aukcja → płatność):
+  payment = płatność aukcji, buyer_id = user.id, canViewAuction                      inaczej 404
+  status PENDING, aukcja AWAITING_PAYMENT                                            inaczej 409 PAYMENT_NOT_PENDING
+  open = payment_checkout_sessions WHERE payment_id AND status = OPEN
+  open z adresem i > 1 min do końca          → return { url: open.url }              (CEO-12)
+  open bez stripe_session_id i ≥ 31 min      → attempt = open                        (ponowienie po awarii)
+  inne open                                  → EXPIRED
+  due_at - clock_timestamp() < 35 min                                                → 409 PAYMENT_WINDOW_CLOSING
+  attempt = INSERT (payment_id, attempt = n + 1, expires_at = clock_timestamp() + 35 min, OPEN)
 poza transakcją:
   session = stripe.checkout.sessions.create({
     mode: 'payment', payment_method_types: ['card'],
@@ -36,7 +39,10 @@ poza transakcją:
     success_url: APP_ORIGIN + '/account/won?paid=1', cancel_url: APP_ORIGIN + '/auctions/' + id,
     expires_at: attempt.expires_at }, { idempotencyKey: 'checkout-' + attempt.id })
   timeout / 5xx → 503 PAYMENT_PROVIDER_UNAVAILABLE (próba zostaje; ponowienie wyśle identyczne żądanie)
-transakcja 2: UPDATE payment_checkout_sessions SET stripe_session_id, url WHERE id = attempt.id AND stripe_session_id IS NULL
+zapis: UPDATE payment_checkout_sessions SET stripe_session_id, url
+       WHERE id = attempt.id AND stripe_session_id IS NULL AND status = 'OPEN'
+  0 wierszy, ta sama sesja już zapisana (równoległe żądanie) → jej adres
+  0 wierszy, próba EXPIRED (płatność wygasła w trakcie)      → sessions.expire, 409 PAYMENT_NOT_PENDING
 odpowiedź { url }
 ```
 - Wywołanie Stripe nigdy nie odbywa się pod blokadą wiersza (sieć poza transakcją).
@@ -52,9 +58,9 @@ dodatkowego wywołania Stripe.
 ## 3. Webhook (`POST /api/v1/payments/stripe/webhook`)
 
 ```
-@Public, bez OriginGuard, bez middleware 415 (surowe ciało, charset dozwolony), rawBody
+@Public, @SkipOriginCheck (jedyna taka trasa), rawBody; middleware 415 zostaje (Stripe wysyła application/json)
 event = stripe.webhooks.constructEvent(req.rawBody, header 'stripe-signature', STRIPE_WEBHOOK_SECRET)
-  błąd → 400, WEBHOOK_SIGNATURE_INVALID (HIGH, agregowane per IP/min); details i log zawierają wskazówkę
+  błąd → 400 WEBHOOK_SIGNATURE_INVALID (zdarzenie HIGH, agregowane per IP/min); log zawiera wskazówkę
          „STRIPE_WEBHOOK_SECRET does not match the forwarding stripe listen; run pnpm stripe:secret and restart
          backend”, bez nagłówka i sekretu (DX-3)
 checkout.session.completed:
@@ -66,6 +72,7 @@ checkout.session.completed:
     amount_total != payment.amount albo currency != 'pln' albo brak cs
                                               → PAYMENT_MISMATCH (HIGH, paymentId, auctionId), commit, 200
     payment EXPIRED albo aukcja BLOCKED       → PAID_AFTER_EXPIRY (HIGH, paymentId, auctionId), commit, 200
+    payment PAID (zapłata drugą sesją)        → PAYMENT_MISMATCH (HIGH, reason already_paid), commit, 200
     payment PENDING (dowolna sesja tej płatności) → payment PAID (paid_at, stripe_payment_intent),
                                                    auction PAID, cs COMPLETE
   po commicie: e-mail do kupującego i sprzedawcy
@@ -77,14 +84,17 @@ a zdarzenie `HIGH` trafia do admina. Zwrot przy `PAID_AFTER_EXPIRY` wykonuje si�
 
 ## 4. Blokady i wygaszanie z udziałem Stripe
 
-- Admin blokuje aukcję `AWAITING_PAYMENT` albo użytkownika z płatnością `PENDING`: najpierw `sessions.expire` dla
-  otwartych sesji (poza transakcją), potem transakcja: sesja `complete` → płatność zostaje `PENDING`; inaczej
-  `EXPIRED` (ENG-6, ENG-31).
+- Wspólna funkcja `PaymentExpiryService.expire(paymentId)`: poza transakcją `sessions.expire` dla otwartych sesji, potem
+  transakcja (aukcja → płatność → sesje) z ponownym sprawdzeniem warunku. `sessions.expire` działa tylko na sesji `open`;
+  przy błędzie odczytujemy jej stan: `complete` → płatność zostaje `PENDING`, `expired` → dalej, brak odpowiedzi → bez zmian.
+  Sesja, która pojawiła się między wywołaniem a transakcją, odkłada wygaszenie do następnego przebiegu.
+- Admin blokuje użytkownika: konto blokujemy od razu, a `expire` rusza po commicie; gdy zawiedzie, nadrabia harmonogram
+  (D29 p.2). Blokada aukcji `AWAITING_PAYMENT` (E7) użyje tej samej funkcji.
 - Równoległe: blokada + webhook + wygaszanie kończą się spójnym stanem i bez 500 (test e2e).
 
 ## 5. Lokalnie
 
-Profil `stripe` w compose: kontener `stripe/stripe-cli` z `listen --forward-to http://backend:4000/api/v1/payments/stripe/webhook`.
+Profil `stripe` w compose: kontener `stripe/stripe-cli` z `listen --forward-to http://caddy:8080/api/v1/payments/stripe/webhook`.
 Sekret webhooka pobiera jednorazowo `pnpm stripe:secret` (`stripe listen --api-key "$STRIPE_SECRET_KEY" --print-secret`)
 i wpisuje się go do `.env` przed `docker compose up` (`state.md` → Czeka na użytkownika). Stabilność sekretu między
 `--print-secret` a kontenerem forwardującym (ten sam klucz API) sprawdzamy w /qa E6; gdy się różnią, README zmienia
@@ -97,9 +107,146 @@ Baner płatności, blok „Pay now”, powroty z `success_url`/`cancel_url`, sta
 
 ## 7. Testy
 
-V25-V28; checkout cudzej aukcji → 404; checkout 20 min przed `due_at` → 409 `PAYMENT_WINDOW_CLOSING`; dwa równoległe
+V25-V28; checkout cudzej aukcji → 404; checkout 34 min przed `due_at` → 409 `PAYMENT_WINDOW_CLOSING`; dwa równoległe
 checkouty → ten sam URL; timeout mocka Stripe → 503, ponowienie z identycznym kluczem i parametrami; `completed`
 starszej sesji → PAID; `expired` starej sesji nie dotyka bieżącej; `completed` z `payment_status = 'unpaid'` → bez
 zmiany; wygaszenie z sesją `complete` zostawia `PENDING`; `completed` po `EXPIRED` → `PAID_AFTER_EXPIRY` i brak zmiany;
 webhook z poprawnym podpisem i złą kwotą → bez zmian + `PAYMENT_MISMATCH`; oferta przedłużająca między wyborem
-a zamknięciem → `ACTIVE`; test reentrancji harmonogramu; blokada lidera → po terminie `UNPAID` + WARN.
+a zamknięciem → `ACTIVE`; przebiegi harmonogramu się nie nakładają; płatność zablokowanego kupującego → `UNPAID` + WARN.
+
+## 8. Przegląd inżynierski E6 (2026-12-25)
+
+Zakres przyjęty bez cięć. Przegląd porównał §1-§7 z kodem E0a-E5 i dokumentacją Stripe. Wybory rekomendowane przyjęte bez
+pytań (preferencja użytkownika z 2026-12-24).
+
+### 8.1. Ustalenia
+
+- [P1] (9/10) §2, D12: `expires_at = now() + 30 min` liczone przed wywołaniem. Stripe wymaga od 30 min do 24 h **po
+  utworzeniu sesji**, więc zwykłe opóźnienie dawałoby błąd, a ponowienie po timeoucie dawałoby go zawsze. → **R1**, T4.
+- [P1] (9/10) §3: brak przypadku `completed` dla płatności już `PAID`. Dwie sesje (druga karta w drugiej) i pieniądze
+  pobrane dwa razy bez śladu w dzienniku. → **R2**, T5.
+- [P1] (9/10) §2: wygaszenie płatności w trakcie wywołania Stripe zostawiłoby kupującemu działający adres do zapłaty
+  po terminie. → **R3**, T4.
+- [P1] (8/10) §4, D29 p.2: blokada konta najpierw woła Stripe. Awaria zewnętrznego API opóźniałaby odcięcie oszusta. →
+  **R4**, T6.
+- [P1] (10/10) `docker-compose.yml`: `stripe listen` przekazuje na `/api/v1/stripe/webhook`, trasa to
+  `/api/v1/payments/stripe/webhook`; lokalnie każda płatność skończyłaby się na 404. → **R5**, T3.
+- [P1] (10/10) `common/auth/origin.guard.ts` nie ma żadnego wyjątku, a Stripe nie wysyła `Origin`: webhook dostałby 403. →
+  **R6**, T5.
+- [P2] (9/10) §3 „bez middleware 415”: zbędny wyjątek; `request.is('application/json')` przyjmuje nagłówek Stripe. →
+  **R6**, T5.
+- [P2] (9/10) §1: `FOR UPDATE SKIP LOCKED` przy wyborze kandydatów nic nie daje, bo blokada znika z końcem tamtej
+  transakcji. → **R7**, T1.
+- [P2] (9/10) `@nestjs/schedule` nie jest zainstalowany i nie pilnuje nakładania przebiegów. → **R8**, D40, T1.
+- [P2] (8/10) §4: `sessions.expire` zwraca błąd dla sesji `complete` i `expired`, a nie jej stan. → **R9**, T6.
+- [P2] (8/10) `config/app-config.ts` nie zna `STRIPE_*`, a `docker-compose.yml` nie przekazuje ich do backendu. → **R10**, T3.
+- [P2] (9/10) `auctions.view.ts`: `myPayment` i `payment` są na stałe `null`. → T7.
+- [P2] (8/10) zgubiony webhook zostawia opłaconą płatność w `PENDING` na zawsze (sesja `complete` blokuje wygaszenie). →
+  **R11**, SD41.
+- [P3] (8/10) `cli/dev-seed.service.ts`: istniejące bazy mają już część „auctions”, więc płatności demo muszą być osobną
+  częścią. → T8.
+
+### 8.2. Decyzje
+
+| ID | Decyzja | Odrzucone |
+|---|---|---|
+| R1 | sesja 35 min, ponowienie tej samej próby do 31 min przed końcem, próg okna 35 min (D12) | `expires_at` liczone przy każdym wywołaniu (inny parametr przy tym samym kluczu, P48) |
+| R2 | druga zapłata: stan bez zmian, `PAYMENT_MISMATCH` HIGH `already_paid`, zwrot ręczny | automatyczny zwrot (SD17); ciche 200 |
+| R3 | zapis sesji tylko, gdy próba jest nadal `OPEN`; inaczej świeża sesja jest wygaszana | blokada wiersza na czas wywołania Stripe (P39) |
+| R4 | najpierw blokada konta, płatności po commicie i w harmonogramie | Stripe przed blokadą |
+| R5 | `--forward-to http://caddy:8080/api/v1/payments/stripe/webhook` | wprost do backendu (inny `request.ip` niż w produkcji) |
+| R6 | `@SkipOriginCheck()` na jednej metodzie, pilnowany testem inwentarza tras; 415 zostaje | wyjątek po ścieżce w guardzie; wyłączenie middleware 415 |
+| R7 | zwykły wybór kandydatów, `SKIP LOCKED` w transakcji aukcji | jedna transakcja na cały przebieg |
+| R8 | `setTimeout` planowany po końcu przebiegu, start z `main.ts` (D40) | `@nestjs/schedule`; `pg_cron` |
+| R9 | po nieudanym `expire` odczyt stanu sesji | dopasowanie treści komunikatu błędu |
+| R10 | `STRIPE_*` wymagane i tylko testowe; bez nich backend nie startuje | wyłączanie płatności przy braku klucza (fail open) |
+| R11 | bez uzgadniania stanu ze Stripe; ponowne wysłanie zdarzenia z panelu Stripe (SD41) | odpytywanie Stripe o każdą płatność `PENDING` |
+
+Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z tym samym kluczem idempotencji. Kwoty: minimum
+2,00 PLN i górna granica 99 999 999 gr mieszczą się w limitach Stripe (https://docs.stripe.com/currencies, 2026-12-25).
+
+## 9. Zadania
+
+- [ ] **T1 (P1)** `scheduler` i zamykanie aukcji (R7, R8). Pliki: `scheduler/`, `payments/auction-closing.service.ts`,
+  `main.ts`. Testy: V25, VE02.
+- [ ] **T2 (P1)** e-maile `auction-won`, `auction-sold`, `auction-ended-no-bids`. Testy: VE14, V25.
+- [ ] **T3 (P1)** zależność `stripe`, konfiguracja, compose, `StripeGateway` (R5, R9, R10). Testy: VX01, VE09 (unit).
+- [ ] **T4 (P1)** `POST /auctions/:id/checkout` (R1, R3). Testy: V03, VE06, VE08, VE09, VE35.
+- [ ] **T5 (P1)** webhook, `@SkipOriginCheck`, e-mail `payment-confirmed` (R2, R6). Testy: V26, V27, V28, VE06, VE07, VE08, VE36, VX23.
+- [ ] **T6 (P1)** wygaszanie i blokada kupującego (R4, R9). Testy: VE23, VE37.
+- [ ] **T7 (P1)** odczyt: `GET /account/won`, `myPayment`, `payment` w „moje aukcje”. Testy: V03, VX08.
+- [ ] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
+- [ ] **T9 (P1)** `/plan-design-review` ekranów płatności.
+- [ ] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu.
+- [ ] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja.
+
+Kolejność sekwencyjna: T1 → T2, T3 → T4 → T5 → T6 dotykają tego samego modułu `payments`. T8 po T1. Do T3 nie trzeba klucza
+Stripe; żadne testy go nie używają. Klucz jest potrzebny do uruchomienia stosu od T3 i do płatności na żywo w T11.
+
+## 10. Przepływ i pokrycie testami
+
+```
+harmonogram 15 s ► closeExpiredAuctions                        TESTY
+ ├─ przedłużona / zablokowana / zajęta wierszem ► bez zmian    e2e VE02, V25
+ ├─ 0 ofert ► ENDED_NO_BIDS                                    e2e V25
+ ├─ oferty ► AWAITING_PAYMENT + payment                        e2e V25 (dwa równoległe przebiegi = jedna płatność)
+ └─ błąd jednej ► pozostałe zamknięte                          e2e V25
+POST /auctions/:id/checkout
+ ├─ 401 / 403 admin / 404 cudza, brak płatności                e2e V03, VX16
+ ├─ PAID, EXPIRED ► 409 / okno < 35 min ► 409                  e2e VE06
+ ├─ otwarta sesja ► ten sam adres (także równolegle)           e2e VE08
+ ├─ Stripe timeout ► 503 ► ponowienie tym samym kluczem        e2e + unit VE09
+ └─ wygaszona w trakcie ► sessions.expire + 409                e2e VE35
+POST /payments/stripe/webhook
+ ├─ brak / zły / stary podpis ► 400                            e2e V26
+ ├─ duplikat ► 200 bez zmian                                   e2e V27
+ ├─ kwota, waluta, paymentId, nieznana sesja ► HIGH            e2e V28
+ ├─ unpaid ► WARN / po terminie ► HIGH / druga zapłata ► HIGH  e2e VE07, VE06, VE36
+ ├─ poprawny ► PAID + e-maile                                  e2e V26, VE08
+ └─ expired ► tylko ten wiersz                                 e2e VE08
+harmonogram 5 min / blokada konta ► expire(payment)
+ ├─ open ► EXPIRED + UNPAID / complete ► PENDING               e2e VE23
+ ├─ Stripe nie działa ► bez zmian, konto i tak zablokowane     e2e VE37
+ └─ równolegle z webhookiem ► spójny stan, bez 500             e2e VE23
+```
+
+## 11. Tryby awarii
+
+| Ścieżka | Awaria | Obsługa | Test | Użytkownik widzi |
+|---|---|---|---|---|
+| zamykanie | restart backendu w połowie przebiegu | każda aukcja w osobnej transakcji; reszta w następnym przebiegu | V25 | najwyżej 15 s opóźnienia |
+| zamykanie | backend nie działa po `ends_at` | oferty i tak odrzucane po czasie (D9); zamknięcie po starcie | VE01, V25 | „Ended” na stronie |
+| checkout | timeout Stripe | 503, próba zostaje, ponowienie tym samym kluczem | VE09 | „Payment provider unavailable, try again” |
+| webhook | baza niedostępna | 5xx, Stripe ponawia | V27 | „Payment processing…” |
+| webhook | zdarzenie nigdy nie dotarło | brak automatu (SD41) | - | „Still processing” z numerem płatności |
+| wygaszanie | Stripe nie działa | płatność zostaje `PENDING`, następny przebieg | VE37 | bez zmian |
+| e-mail | transport nie działa | `EMAIL_FAILED`, stan płatności zostaje | VE14 | stan na `/account/won` |
+
+Luk krytycznych (bez testu, bez obsługi i po cichu): 0. Zgubiony webhook jest opisany i widoczny dla kupującego.
+
+## 12. Co już istnieje i co używamy
+
+Tabele i kody błędów płatności (E0a), `AfterCommit`, `MailService`, `RealtimeService.auctionEnded`, `publicStatus`,
+`lockActiveAccount`, `isDatabaseBusy`/`isDeadlock`, `UserThrottlerGuard`, `pageWindow`/`toPage`, `recordAggregated`, redakcja
+`stripe-signature` w logach.
+
+## 13. Poza zakresem E6
+
+- blokada aukcji `AWAITING_PAYMENT` przez admina i przegląd zdarzeń: E7 (używa `PaymentExpiryService`),
+- e-mail `security-alert` dla zdarzeń `HIGH`: E7,
+- zwroty przez API (SD17), BLIK i przelewy (SD18), Stripe Connect (SD11), uzgadnianie ze Stripe (SD41).
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
+| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | Codex niezainstalowany; natywny fallback nieuruchomiony |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open (E6 PLAN) | 14 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | przed T10 |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
+
+- **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, agenty tylko na prośbę użytkownika), brak ustaleń.
+- **VERDICT:** ENG REVIEW E6 ukończony: 14 ustaleń → R1-R11 (auto-decyzje), D40, zadania T1-T11. Można zaczynać T1.
+
+NO UNRESOLVED DECISIONS

@@ -80,6 +80,7 @@ Szybki indeks:
 | P67 | Globalny limit współbieżności bez limitu na użytkownika | A06, A10 | ZROBIONE |
 | P68 | Stan płatności w polu `status`, ukryty tylko przez frontend | A01 | ZROBIONE |
 | P69 | Licznik limitu trzymany w połączeniu WebSocket | A06 | ZROBIONE |
+| P70 | Termin sesji płatniczej równy minimum dostawcy, liczony przed wywołaniem | A10 | PLAN |
 
 ---
 
@@ -648,3 +649,9 @@ to zapytanie do bazy bez logowania (CWE-770). Limit 20 połączeń na IP dotyczy
 połączeń. D10, wykryte w /cso E5.
 Status: ZROBIONE (`backend/src/realtime/auctions.gateway.ts` `exceedsJoinLimit`; VX10 w `realtime.e2e-spec.ts`: ponowne
 połączenie nie zeruje licznika; przed poprawką test padał).
+
+### P70 - Termin sesji płatniczej równy minimum dostawcy, liczony przed wywołaniem
+**Źle:** `expires_at = now() + 30 min` zapisane w bazie, a potem wysłane do Stripe. Minimum liczy się od utworzenia sesji u
+dostawcy, więc zapytanie sekundę później jest odrzucane, a ponowienie z tym samym kluczem nie uda się nigdy.
+**Dobrze:** zapas (35 min), ponowienie tej samej próby tylko, gdy zostało ≥ 31 min, potem nowa próba. D12, wykryte w przeglądzie E6.
+Status: PLAN. **Test:** VE09.

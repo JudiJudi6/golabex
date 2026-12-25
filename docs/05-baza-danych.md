@@ -301,7 +301,7 @@ stateDiagram-v2
     ACTIVE --> ENDED_NO_BIDS : ends_at minął, 0 ofert
     ACTIVE --> AWAITING_PAYMENT : ends_at minął, są oferty
     AWAITING_PAYMENT --> PAID : webhook Stripe (podpis + kwota)
-    AWAITING_PAYMENT --> UNPAID : 72 h bez płatności
+    AWAITING_PAYMENT --> UNPAID : 72 h bez płatności albo konto kupującego zablokowane
     AWAITING_PAYMENT --> BLOCKED : admin blokuje (sessions.expire, płatność EXPIRED)
 ```
 

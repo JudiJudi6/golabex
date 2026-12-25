@@ -151,15 +151,15 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant S as Stripe
     B->>API: POST /api/v1/auctions/:id/checkout
-    API->>DB: BEGIN; płatność PENDING FOR UPDATE (winner = użytkownik, due_at - teraz >= 30 min)
+    API->>DB: BEGIN; płatność PENDING FOR UPDATE (winner = użytkownik, otwarta sesja albo due_at - teraz >= 35 min)
     alt otwarta sesja istnieje
         API->>DB: COMMIT
         API-->>B: {url} istniejącej sesji
     else
-        API->>DB: INSERT payment_checkout_sessions (attempt, expires_at = teraz + 30 min); COMMIT
+        API->>DB: INSERT payment_checkout_sessions (attempt, expires_at = teraz + 35 min); COMMIT
         API->>S: Checkout Session poza transakcją (kwota z bazy, card, metadata.paymentId, idempotencyKey checkout-<id próby>)
         S-->>API: session.url, session.id (timeout/5xx → 503, ponowienie z tą samą próbą)
-        API->>DB: UPDATE próby SET stripe_session_id WHERE stripe_session_id IS NULL
+        API->>DB: UPDATE próby SET stripe_session_id WHERE stripe_session_id IS NULL AND status = OPEN
         API-->>B: {url}
     end
     B->>S: płatność kartą testową na checkout.stripe.com
@@ -206,11 +206,11 @@ GolabEx/
       auctions/             katalog, CRUD, historia zmian, zdjęcia (Supabase, przetwarzanie obrazów), widoczność
       bids/                 składanie ofert, reguły
       realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
-      payments/             Stripe Checkout, webhook
+      payments/             zamykanie i wygaszanie, Stripe Checkout, webhook
       reports/              zgłoszenia
       security-events/      dziennik, alerty
       mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
-      scheduler/            zamykanie aukcji, wygasanie płatności
+      scheduler/            kiedy uruchomić zadania z payments (D40)
       cli/                  create-admin, seed-dev
     test/                   e2e (baza golabex_test)
   frontend/

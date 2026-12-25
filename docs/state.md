@@ -22,8 +22,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1, E2, E3, E4 i E5 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#6 scalone do `main`. E5 jest na
-lokalnej gałęzi `feat/e5-bidding` (baza: `origin/main`; lokalna gałąź `main` jest nieaktualna).
+E0a, E1, E2, E3, E4 i E5 zamknięte, E6 w toku. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#6 scalone do `main`,
+PR #7 (E5) czeka na scalenie. E6 jest na lokalnej gałęzi `feat/e6-payments` od `feat/e5-bidding` (lokalna gałąź `main` jest nieaktualna).
 Działa: rejestracja, logowanie z blokadą konta, MFA, role, konto, wnioski hodowcy, panel admina, katalog, aukcje ze zdjęciami
 (Supabase), licytacja na żywo z historią ofert, „My bids” i e-mailem o przebiciu. Nie ma jeszcze zamykania aukcji ani płatności.
 Testy 2026-12-25: backend unit 189, e2e 311, frontend 115; lint i typecheck czyste. E5 przeszło `/qa`, `/design-review`, `/cso`
@@ -35,13 +35,12 @@ starsze `qa-*`; hasła nie są zapisane w repozytorium, do nowych testów najpro
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| wypchnięcie E5 | gałąź `feat/e5-bidding`, lokalna | gotowa | push i PR do `main` po zgodzie użytkownika; scala użytkownik |
+| E6 zakończenie i płatność | gałąź `feat/e6-payments`, `design/payments.md` §8-§13 | przegląd inżynierski zrobiony (R1-R11, D40), kod nierozpoczęty | T1 z `design/payments.md` §9 |
 
 ## Następny krok
 
-E6 (zakończenie i płatność): `/plan-eng-review` na `docs/design/payments.md`, potem zadania w jego nowej sekcji i gałąź
-`feat/e6-payments` od `feat/e5-bidding` (albo od `origin/main`, gdy PR z E5 będzie scalony). Zamykanie aukcji (D28) nie potrzebuje
-Stripe, więc od niego zaczynamy; płatność na żywo wymaga klucza z „Czeka na użytkownika”, testy go nie wymagają.
+E6 T1: harmonogram i zamykanie aukcji (`design/payments.md` §1, §9), test V25 i VE02. Potem kolejne zadania z §9.
+Klucza Stripe nie potrzebują testy; od T3 bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` backend nie startuje (R10).
 `/review` i `/cso` obowiązkowe. E6 dokańcza wiersze W TOKU w `12`: V03, V05, V25-V28, VE02, VE05, VX08 (`myPayment`).
 
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -54,7 +53,8 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 |---|---|---|
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
 | Nazwiska zespołu w `docs/raport.md` | PDF §8 wymaga składu zespołu, a repozytorium jest publiczne: zostawić w repo czy wpisać dopiero do `.docx` | 2026-12-24 |
-| Stripe test (od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
+| Stripe test (od E6 T3) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret` (D32) | 2026-12-23 |
+| Scalenie PR #7 (E5) | scala użytkownik | 2026-12-25 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 
 Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
@@ -92,8 +92,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR #6) | 2026-12-25 |
-| E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR do otwarcia) | 2026-12-25 |
-| E6 Zakończenie i płatność | - | |
+| E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
+| E6 Zakończenie i płatność | W TOKU (gałąź `feat/e6-payments`) | |
 | E7 Moderacja i dziennik | - | |
 | E8 Utwardzenie i weryfikacja | - | |
 | E9 Raport i obrona | - | |
@@ -102,6 +102,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-25 | E6: przegląd inżynierski `design/payments.md` (14 ustaleń, R1-R11, D40, uzupełnienia D12, D28, D29, P70, SD41) |
 | 2026-12-25 | E5 zamknięty (T10): `/qa` w dwóch przeglądarkach, `/design-review`, `/review` (stan płatności w publicznym `status`, D39, P68), `/cso` (limit `join` per IP, P69, SD40), dokumentacja |
 | 2026-12-25 | E5 T8-T9 (frontend): `BidPanel`, `BidForm`, `BidHistory`, `use-live-auction.ts`, `/account/bids` |
 | 2026-12-25 | E5 T1-T7 (backend): moduły `bids` i `realtime`, throttler `user` (D38), e-mail `outbid`, `SUSPICIOUS_BID`, `seed-dev --ending-in` |

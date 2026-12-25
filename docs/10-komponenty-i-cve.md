@@ -42,7 +42,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express` | 12.7.x | framework HTTP |
 | `@nestjs/jwt` | 12.0.x | podpis i weryfikacja JWT |
 | `@nestjs/throttler` | 6.8.x | limity żądań |
-| `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
+| ~~`@nestjs/schedule`~~ | - | nie dodajemy: `setTimeout` planowany po końcu przebiegu (D40, przegląd E6) |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
 | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.6 / 4.8.4 (engine.io 6.6.13) | aktualizacje na żywo |
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
@@ -110,7 +110,7 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `jsonwebtoken` 9.0.3; dodatkowo `algorithms: ['HS256']`, `issuer` i `audience` przypięte w `JwtModule` (P02, test V07) |
 | CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
 | CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | libwebp 1.3.2 (sharp 0.32.6) | **NIE DOTYCZY WERSJI** (2026-12-24): `sharp.versions` zgłasza libwebp 1.6.0 w sharp 0.35.6; klasa podatności (parsery obrazów) zostaje, więc ograniczenie skutków: sygnatura przed dekodowaniem, 25 Mpx, `failOn: 'error'`, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
-| - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
+| - | Stripe (limit kwoty PLN) | nie CVE: minimum 2,00 PLN; górna granica dla kart to 12 cyfr, dla pozostałych metod 99 999 999 w najmniejszej jednostce | - | **POTWIERDZONE** (2026-12-25, https://docs.stripe.com/currencies): nasz zakres 200-99 999 999 gr mieści się w limitach (ENG-5) |
 | (do wyszukania) | PostgreSQL 18.x, Caddy 2.11.x, Node.js 24.x | biuletyny producentów | - | przypięcie najnowszej wersji poprawkowej |
 
 ## 4. Wyniki analizy
