@@ -128,7 +128,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   Stan: `DevSeedService.seedAuctions` (siedem aukcji, obrączki `PL-0420-…-9001`…`9007`, rewizje z czasami zgodnymi z
   przebiegiem, blokada moderacyjna z powodem `Misleading description (seed-dev)`), wołane przez `seed-dev.ts` po kontach;
   testy `dev-seed.service.spec.ts` i `backend/test/seed-dev.e2e-spec.ts`.
-- [ ] **T10 (P1)** frontend wg §12 (po `/plan-design-review` 2026-12-24, DE1-DE16), jeden commit na podzadanie:
+- [x] **T10 (P1)** frontend wg §12 (po `/plan-design-review` 2026-12-24, DE1-DE16), jeden commit na podzadanie:
   - [x] **T10a** `frontend/lib`: `formatPln`, `parsePln`, `formatTimeLeft`, `clockOffset`, `displayStatus`, `describeRevision`,
     etykiety w `models.ts`, kody E4 w `codeToMessage`; `api-client` z `delete` i `postForm` (`FormData` bez nagłówka
     `Content-Type`); testy Jest.
@@ -143,7 +143,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
     27 MB → 413 (VE24) potwierdzone. Naprawione: strona aukcji szersza niż ekran 375 px; strona listy za końcem
     (`useExistingPage`, wspólne dla wszystkich list) i zły identyfikator w adresie (400 pokazywane jak 404). Nieodtworzone
     w przeglądarce stany z §12.9: 429, `STORAGE_UNAVAILABLE`, `SERVICE_BUSY`, brak sieci, szkielety, `url: null`.
-- [ ] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
+- [x] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
   `state.md`, `/document-release`.
 
 Klucze Supabase są w `.env` użytkownika (sprawdzone 2026-12-24: bucket prywatny, limit 5 MB, tylko `image/webp`, upload,
@@ -365,7 +365,7 @@ Auctions, Account. „New auction” nie jest linkiem w nagłówku (zawijałby s
 
 - Pierwsze: h1 „Pigeon auctions”, zakładki-linki „Live” / „Ended” (`?status`), sortowanie. Drugie: wyniki. Trzecie:
   filtry (desktop lewa kolumna 240 px, poniżej `lg` przycisk „Filters” z liczbą aktywnych filtrów otwierający
-  `Dialog` z tymi samymi polami i przyciskiem „Apply”).
+  `Dialog` z tymi samymi polami, przyciskiem „Apply” i zamykającym bez zmian „Close”).
 - Filtry (DE4, wzorzec DR13): „Search” (tytuł albo numer obrączki, maks. 100), „Breed” (Any breed + 11 ras),
   „Sex” (Any, Male, Female, Unknown), „Hatch year” od/do (`inputmode="numeric"`), „Price (PLN)” od/do (parser kwot
   z `ui.md` §10, wartości w groszach do API). Stan w adresie, `router.replace`, wysyłka przyciskiem „Apply” albo Enterem,
@@ -400,7 +400,8 @@ Auctions, Account. „New auction” nie jest linkiem w nagłówku (zawijałby s
 - Blok właściciela (DE8): `DRAFT`: notka „Draft. Only you can see it.”, „Runs <n> hours from publishing.”, przyciski
   „Edit draft” (link do edycji), „Publish auction” (primary, `Dialog`), „Cancel draft” (secondary-danger, `Dialog`).
   `ACTIVE`, 0 ofert, przed końcem: „Edit” (link), „Cancel auction”. Z ofertami: „Locked: the auction has bids.” bez
-  przycisków. `BLOCKED`: „This auction was blocked by a moderator.” (`danger`, bez powodu w E4, DE15). `CANCELLED`:
+  przycisków. `BLOCKED`: „This auction was blocked by a moderator.” (`danger`, bez powodu w E4, DE15), bez daty końca
+  (blokada nie zmienia `ends_at`, więc planowany termin wyglądałby jak data zakończenia). `CANCELLED`:
   „You cancelled this auction.”.
 - Dialog publikacji: tytuł „Publish this auction?”, treść „It goes live now and ends <n> hours later. You can edit the
   title, description and photos until the first bid. Pigeon data and the starting price can't change.”, przyciski

@@ -352,7 +352,8 @@ V31, VE24; reszta ryzyka: SD39.
 **Dobrze:** frontend nie ma żadnych sekretów; jedyna zmienna frontu to publiczny origin (D2).
 **Test:** skan buildu frontu (`.next/static`) na wzorce kluczy (`sk_test_`, `re_`, `eyJ`).
 **Kod:** w repozytorium nie ma żadnej zmiennej `NEXT_PUBLIC_*`; origin storage trafia do CSP z env kontenera
-(`frontend/lib/csp.ts`)
+(`frontend/lib/csp.ts`). Skan 2026-12-25 w kontenerze (`/app/frontend/.next/static`, wzorce `sk_test_`,
+`sb_secret_`, `service_role`, `eyJhbG`): 0 plików; ręczny, nie w CI (E0b)
 
 ### P39 - Wywołanie zewnętrznego API w transakcji
 **Źle:** `await tx.bid.create(...); await resend.emails.send(...);` w transakcji: wolny Resend trzyma blokadę wiersza aukcji

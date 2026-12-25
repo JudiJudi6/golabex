@@ -200,3 +200,18 @@ wzorców „AI slop”. Sześć ustaleń średniej wagi, każde poprawione osobn
 Odłożone (kosmetyka): nazwa użytkownika w nagłówku w kolorze `muted` wygląda jak nieaktywny link; znak marki ma
 28 px wysokości (cel dotyku); komórki tabeli wyrównane do góry, a przycisk akcji ma 44 px; e-mail w dialogu
 przeglądu łamany w środku (`break-all`); komunikat dla ADMIN na zakładce wniosku bez nagłówka.
+
+### 3.5. /design-review E4 (2026-12-25)
+
+Katalog z filtrami, strona aukcji (szkic, zablokowana, anulowana ze zdjęciami), nowa aukcja, edycja, „My auctions” i lista
+aukcji admina, przy 375 i 1280 px (szkic i anulowana obejrzane tylko przy 375), wobec `docs/design/ui.md` i `auctions.md` §12
+(przeglądarka bez głowy, konta syntetyczne). Pięć ekranów hodowcy zmierzonych w DOM nie jest szerszych od okna. Dwa ustalenia, każde
+poprawione osobnym commitem i sprawdzone po przebudowie kontenera:
+
+| Ustalenie | Przyczyna | Poprawka | Sprawdzenie |
+|---|---|---|---|
+| dialog filtrów na telefonie bez widocznego zamknięcia | formularz miał tylko „Apply” i „Clear filters” | przycisk „Close” wyłącznie w dialogu | trzy przyciski po 44 px w jednej linii przy 375 px; po „Close” dialog zamknięty, fokus na „Filters” |
+| zablokowana aukcja pokazuje „Ended” z datą w przyszłości | blokada nie zmienia `ends_at`, a ekran każdą nieaktywną aukcję podpisywał „Ended” | brak daty końca przy `BLOCKED` | blok ceny: „Blocked”, cena, „No bids”, komunikat o blokadzie |
+
+Nie uruchomiono: automatycznego detektora wzorców i zewnętrznych recenzentów. Kolumna „Ends” w „My auctions” nadal
+pokazuje planowany koniec zablokowanej aukcji.

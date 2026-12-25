@@ -1,116 +1,125 @@
 # GołąbEx
 
-Bezpieczna platforma aukcji gołębi. Projekt z przedmiotu *Bezpieczeństwo aplikacji webowych*.
-Zespół: Paweł Ochał, Łukasz Ligęzka, Łukasz Michnik.
+A secure pigeon auction platform, built as the course project for *Web Application Security*.
 
-Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. Integracje: Stripe (tryb testowy),
-Resend, Supabase Storage. Dokumentacja projektowa i analiza bezpieczeństwa: [`docs/`](docs/), stan prac:
-[`docs/state.md`](docs/state.md).
+Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. Integrations: Stripe (test mode),
+Resend, Supabase Storage. Design documents and the security analysis are in [`docs/`](docs/) (in Polish), current
+progress in [`docs/state.md`](docs/state.md).
 
-> Status: etapy E0a (szkielet), E1 (uwierzytelnianie), E2 (MFA), E3 (RBAC i konto) i E4 (aukcje i zdjęcia) zamknięte,
-> następny E5 (licytacja). Działa rejestracja z potwierdzeniem e-maila, logowanie z blokadą konta, rotacja sesji, wylogowanie, reset
-> hasła, MFA (TOTP i kody zapasowe) z logowaniem dwuetapowym, konto admina z CLI, role z wymuszeniem MFA admina na
-> serwerze, profil i zmiana hasła, wniosek o rolę hodowcy oraz panel admina (użytkownicy, wnioski, aukcje), katalog
-> z filtrami, wystawianie i edycja aukcji ze zdjęciami; e-maile lokalnie trafiają do Mailpit.
-> Funkcje dochodzą etapami według `docs/14-plan-implementacji.md`.
+> Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account) and E4 (auctions and photos) are
+> closed; E5 (bidding) is next. Working today: registration with e-mail confirmation, login with account lockout,
+> session rotation, logout, password reset, MFA (TOTP and backup codes) with two-step login, an admin account created
+> from the CLI, roles with admin MFA enforced on the server, profile and password change, breeder applications, the
+> admin panel (users, applications, auctions), a catalog with filters, and creating and editing auctions with photos.
+> Locally, e-mails go to Mailpit. Features arrive in stages, following `docs/14-plan-implementacji.md`.
 
-## Wymagania
+## Requirements
 
-- Docker Desktop (Docker Engine 27+, Compose 2.32+), uruchomiony
-- Node.js 24 (`.nvmrc`) i corepack (`corepack enable`), który sam pobierze pnpm 12 z pola `packageManager`
+- Docker Desktop (Docker Engine 27+, Compose 2.32+), running
+- Node.js 24 (`.nvmrc`) and corepack (`corepack enable`), which fetches pnpm 12 from the `packageManager` field
 
-## Pierwsze uruchomienie
+## First run
 
 ```bash
 pnpm env:init
+```
+
+Since E4 the backend also needs the Supabase values: fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`
+(see [External service keys](#external-service-keys-by-stage)). Then:
+
+```bash
 docker compose up -d --build
 curl http://localhost:8080/api/v1/health
 ```
 
-Czas do pierwszego działania (TTHW, pomiar 2026-12-23 na czystym klonie, build bez cache, obrazy bazowe już pobrane):
-ok. 3 min. Pierwsze pobranie obrazów bazowych dokłada kilka minut zależnie od łącza.
+Time to a working app (measured 2026-12-23 in stage E0a, clean clone, no build cache, base images already pulled):
+about 3 minutes. The first pull of the base images adds a few minutes, depending on your connection.
 
-`pnpm env:init` tworzy `.env` z `.env.example` i generuje lokalne sekrety (hasła ról bazy, sekret JWT, klucz MFA,
-hasło kont demo). Nie nadpisuje istniejących wartości i nie wypisuje sekretów, tylko nazwy zmiennych, które nadal
-musisz uzupełnić sam. `.env` nigdy nie trafia do repozytorium ani do obrazów Dockera.
+`pnpm env:init` creates `.env` from `.env.example` and generates local secrets (database role passwords, JWT secret,
+MFA key, demo account password). It never overwrites existing values and never prints secrets, only the names of the
+variables you still have to fill in yourself. `.env` never goes into the repository or into Docker images.
 
-| Adres | Co |
+| Address | What |
 |---|---|
-| http://localhost:8080 | aplikacja (frontend i API przez Caddy) |
-| http://localhost:8080/api/docs | dokumentacja API (tylko poza produkcją) |
-| http://127.0.0.1:8025 | Mailpit: e-maile wysłane lokalnie |
+| http://localhost:8080 | the app (frontend and API behind Caddy) |
+| http://localhost:8080/api/docs | API documentation (outside production only) |
+| http://127.0.0.1:8025 | Mailpit: e-mails sent locally |
 
-Kolejność startu: `postgres` (zdrowy) → `migrate` (`prisma migrate deploy` jako `golabex_migrator`) → `backend`
-i `frontend` (zdrowe) → `caddy`.
+Start order: `postgres` (healthy) → `migrate` (`prisma migrate deploy` as `golabex_migrator`) → `backend` and
+`frontend` (healthy) → `caddy`.
 
-## Pierwsze konto
+## First account
 
-1. http://localhost:8080/register: e-mail (dowolny, np. `ja@example.test`), nazwa, hasło min. 12 znaków.
-2. http://127.0.0.1:8025 (Mailpit): otwórz „Confirm your GolabEx email address” i kliknij link.
-3. http://localhost:8080/login. Po 5 nieudanych próbach w 15 min konto jest zablokowane na 15 min (`docs/design/auth.md`).
+1. http://localhost:8080/register: an e-mail (any, for example `me@example.test`), a name, a password of at least 12
+   characters.
+2. http://127.0.0.1:8025 (Mailpit): open "Confirm your GolabEx email address" and click the link.
+3. http://localhost:8080/login. After 5 failed attempts within 15 minutes the account is locked for 15 minutes
+   (`docs/design/auth.md`).
 
-MFA włączasz w http://localhost:8080/account/security: hasło, kod QR do aplikacji uwierzytelniającej (np. Aegis albo
-Google Authenticator), 6-cyfrowy kod, potem 10 kodów zapasowych pokazanych jeden raz (Copy albo Download .txt). Przy
-kolejnym logowaniu po haśle pojawia się `/login/mfa`: kod z aplikacji albo jeden kod zapasowy (każdy działa raz).
-Złe kody MFA liczą się do tej samej blokady konta co złe hasła (D33). Wyłączenie MFA wymaga hasła i kodu.
+Turn on MFA at http://localhost:8080/account/security: password, QR code for an authenticator app (such as Aegis or
+Google Authenticator), the 6-digit code, then 10 backup codes shown once (Copy or Download .txt). The next login asks
+for a second step at `/login/mfa`: a code from the app or one backup code (each works once). Wrong MFA codes count
+towards the same account lockout as wrong passwords (D33). Turning MFA off requires the password and a code.
 
-„Forgot password?” działa tak samo: link resetu przychodzi do Mailpit i jest ważny 30 min. Na jeden adres idą
-najwyżej 3 e-maile weryfikacyjne i 3 resetu na godzinę (D22).
+"Forgot password?" works the same way: the reset link arrives in Mailpit and is valid for 30 minutes. One address gets
+at most 3 verification e-mails and 3 reset e-mails per hour (D22).
 
-## Konto administratora
+## Admin account
 
-Admina nie da się zarejestrować przez stronę. Tworzy go polecenie w kontenerze backendu, hasło wpisujesz dwa razy
-(nie jest widoczne i nie trafia do historii powłoki). Bez terminala (`docker compose exec -T`) hasło jest czytane
-jednorazowo ze standardowego wejścia, np. z menedżera haseł przez potok:
+An admin can't register through the site. A command in the backend container creates one; you type the password twice
+(it isn't displayed and doesn't end up in the shell history). Without a terminal (`docker compose exec -T`) the
+password is read once from standard input, for example piped from a password manager:
 
 ```bash
 docker compose exec backend node dist/cli/create-admin.js --email admin@example.test
 ```
 
-Konto jest od razu aktywne. Po pierwszym logowaniu aplikacja przekierowuje admina do `/account/security?setup=required`
-i do czasu włączenia MFA pokazuje tylko tę stronę; admin nie może wyłączyć MFA. Serwer odpowiada `403 MFA_REQUIRED` na
-każdą trasę poza `/auth/me`, wylogowaniem i konfiguracją MFA, dopóki sesja admina nie przejdzie MFA (E3, `RolesGuard`). Istniejący e-mail kończy się błędem bez zmian w koncie. Gdy admin straci telefon i kody zapasowe:
+The account is active right away. After the first login the app redirects the admin to
+`/account/security?setup=required` and shows only that page until MFA is on; an admin can't turn MFA off. The server
+answers `403 MFA_REQUIRED` on every route except `/auth/me`, logout and MFA setup until the admin's session passes MFA
+(`RolesGuard`). If the e-mail is already taken, the command fails and leaves the account unchanged. When an admin loses
+both the phone and the backup codes:
 
 ```bash
 docker compose exec backend node dist/cli/create-admin.js --email admin@example.test --reset-mfa
 ```
 
-To wyłącza MFA i wylogowuje wszystkie sesje konta (dowolnej roli); przy następnym logowaniu MFA trzeba skonfigurować
-od nowa. Dla konta bez włączonego MFA polecenie kończy się błędem i niczego nie zmienia. Skrót: `pnpm cli:create-admin
---email admin@example.test`.
+This turns MFA off and signs out every session of the account (any role); MFA has to be set up again at the next login.
+For an account without MFA the command fails and changes nothing. Shortcut: `pnpm cli:create-admin --email
+admin@example.test`.
 
-## Dane demonstracyjne (`seed-dev`)
+## Demo data (`seed-dev`)
 
-Po utworzeniu admina można dodać konta demo (tylko przy `NODE_ENV=development` albo `test`):
+Once an admin exists you can add demo accounts (only with `NODE_ENV=development` or `test`):
 
 ```bash
 pnpm cli:seed-dev
 ```
 
-Tworzy `buyer1@example.test`, `buyer2@example.test` (kupujący) i `breeder1@example.test` (hodowca przez zatwierdzony
-wniosek). Hasło wszystkich trzech to `SEED_DEMO_PASSWORD` z `.env` (generuje je `pnpm env:init`; skrypt go nie
-wypisuje). Ponowne uruchomienie niczego nie dubluje („already seeded: accounts”). Bez admina, przy słabym albo pustym
-`SEED_DEMO_PASSWORD` i przy `NODE_ENV=production` kończy się błędem (kod 1).
+It creates `buyer1@example.test` and `buyer2@example.test` (buyers) and `breeder1@example.test` (a breeder, through an
+approved application). The password for all three is `SEED_DEMO_PASSWORD` from `.env` (generated by `pnpm env:init`; the
+script doesn't print it). Running it again duplicates nothing ("already seeded: accounts"). Without an admin, with a
+weak or empty `SEED_DEMO_PASSWORD`, or with `NODE_ENV=production` it fails with exit code 1.
 
-Od E4 skrypt dodaje też siedem aukcji `breeder1@example.test` (obrączki `PL-0420-…-9001`…`9007`): szkic, trzy
-aktywne (koniec za 2 h, około 3 dni i około 12 dni), zakończoną bez ofert, anulowaną i zablokowaną przez moderację,
-bez zdjęć (okładka pusta; zdjęcia dodaje się w UI hodowcy). Czasy liczone od zegara bazy w chwili uruchomienia, więc
-aktywne aukcje po kilku dniach same się kończą; ponowne uruchomienie ich nie odświeża („already seeded: auctions”),
-pomaga dopiero świeża baza. Płatności demo dochodzą w E6.
+It also adds seven auctions owned by `breeder1@example.test` (rings `PL-0420-…-9001` to `9007`): a draft, three live
+ones (ending in 2 hours, about 3 days and about 12 days), one that ended without bids, one cancelled and one blocked by
+moderation. They have no photos (add them in the breeder's UI). Times are counted from the database clock at the moment
+of the run, so the live auctions end by themselves after a few days; running the script again doesn't refresh them
+("already seeded: auctions"), only a fresh database does. Demo payments arrive in E6.
 
-## Klucze usług zewnętrznych (per etap)
+## External service keys, by stage
 
-| Zmienna | Od etapu | Skąd |
+| Variable | Since stage | Where to get it |
 |---|---|---|
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | E4 (zdjęcia); bez nich backend nie wystartuje | Supabase → Project Settings → API (klucz `service_role` albo `sb_secret_…`); bucket **prywatny** `pigeon-photos`, limit 5 MB, typ `image/webp` |
-| `STRIPE_SECRET_KEY` | E6 (płatności) | Stripe Dashboard → Developers → API keys, **tylko** `sk_test_…` |
-| `STRIPE_WEBHOOK_SECRET` | E6 | `pnpm stripe:secret` (wypisuje `whsec_…`), potem `docker compose --profile stripe up -d` |
-| `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | tylko przy `MAIL_TRANSPORT=resend` (produkcja) | Resend → API Keys; lokalnie e-maile idą do Mailpit |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | E4 (photos); the backend won't start without them | Supabase → Project Settings → API (the `service_role` or `sb_secret_…` key); a **private** `pigeon-photos` bucket, 5 MB limit, type `image/webp` |
+| `STRIPE_SECRET_KEY` | E6 (payments) | Stripe Dashboard → Developers → API keys, `sk_test_…` **only** |
+| `STRIPE_WEBHOOK_SECRET` | E6 | `pnpm stripe:secret` (prints `whsec_…`), then `docker compose --profile stripe up -d` |
+| `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | only with `MAIL_TRANSPORT=resend` (production) | Resend → API Keys; locally e-mails go to Mailpit |
 
-Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue. Brak klucza
-wymaganego na danym etapie zatrzymuje start backendu z komunikatem `CONFIG_INVALID <ZMIENNA>` (D19).
+The team shares test keys over a private channel, never through the repository or an issue. A key that is required at
+the current stage but missing stops the backend at startup with `CONFIG_INVALID <VARIABLE>` (D19).
 
-## Testy
+## Tests
 
 ```bash
 pnpm install --frozen-lockfile
@@ -120,24 +129,25 @@ pnpm test
 pnpm --filter backend test:e2e
 ```
 
-- `pnpm test`: testy skryptu `env:init` (`node --test`), testy jednostkowe backendu i logiki `frontend/lib`, bez Dockera.
-- `pnpm --filter backend test:e2e`: e2e na bazie `golabex_test`. Wymaga Postgresa dostępnego z hosta:
-  `cp docker-compose.override.example.yml docker-compose.override.yml`, potem `docker compose up -d postgres`.
-  Override publikuje port wyłącznie na `127.0.0.1:5432`; gdy port jest zajęty (np. lokalny Postgres), ustaw w `.env`
-  `DEV_DB_PORT=5433`. Harness sam migruje `golabex_test` i łączy się jako
-  `golabex_app`; adresy budowane są z `.env`, więc testy nie trafią w inną bazę.
+- `pnpm test`: tests of the `env:init` script (`node --test`) and unit tests of the backend and `frontend/lib`, no
+  Docker needed.
+- `pnpm --filter backend test:e2e`: e2e on the `golabex_test` database. It needs Postgres reachable from the host:
+  `cp docker-compose.override.example.yml docker-compose.override.yml`, then `docker compose up -d postgres`. The
+  override publishes the port on `127.0.0.1:5432` only; if that port is taken (for example by a local Postgres), set
+  `DEV_DB_PORT=5433` in `.env`. The harness migrates `golabex_test` itself and connects as `golabex_app`; addresses are
+  built from `.env`, so the tests can't hit another database.
 
-## Rozwiązywanie problemów
+## Troubleshooting
 
-| Objaw | Przyczyna i naprawa |
+| Symptom | Cause and fix |
 |---|---|
-| `required variable … is missing a value: run pnpm env:init` przy `docker compose` | brak `.env` albo pustej wartości: `pnpm env:init` |
-| backend kończy się `CONFIG_INVALID <ZMIENNA>: …` | wiersz mówi, czego brakuje i jak to naprawić; wartość nigdy nie jest wypisywana |
-| `migrate` kończy się `password authentication failed` po zmianie haseł w `.env` | skrypt ról działa tylko przy pierwszej inicjalizacji wolumenu: `docker compose down -v` (usuwa lokalne dane) |
-| `ERR_PNPM_IGNORED_BUILDS` przy `pnpm install` | nowa zależność ze skryptem instalacyjnym: decyzja w `docs/decisions.md` D21 i wpis w `allowBuilds` |
-| `High-risk trust downgrade` przy `pnpm install` | wersja pakietu opublikowana z niższym poziomem zaufania niż poprzednie; wybierz wersję z provenance (D21), nie wyłączaj polityki |
-| logowanie nie działa w Safari na `http://localhost` | ciasteczka `__Host-`/`Secure` (D3): użyj Chrome, Firefox albo Edge |
-| e2e: `ECONNREFUSED 127.0.0.1:5432` | brak `docker-compose.override.yml` albo Postgres nie działa |
-| `docker compose build frontend` pada na pobieraniu fontów | build pobiera IBM Plex z Google Fonts (`next/font/google`): potrzebny dostęp do sieci (SD29) |
-| e-mail z linkiem nie przychodzi do Mailpit | limit na odbiorcę (3/h dla weryfikacji i resetu) albo konto już potwierdzone; sprawdź `docker compose logs backend` |
-| `Ports are not available: … 127.0.0.1:5432` | port zajęty przez lokalnego Postgresa: `DEV_DB_PORT=5433` w `.env` |
+| `required variable … is missing a value: run pnpm env:init` from `docker compose` | no `.env` or an empty value: `pnpm env:init` |
+| the backend exits with `CONFIG_INVALID <VARIABLE>: …` | the line says what is missing and how to fix it; the value is never printed |
+| `migrate` fails with `password authentication failed` after changing passwords in `.env` | the role script runs only when the volume is first initialized: `docker compose down -v` (deletes local data) |
+| `ERR_PNPM_IGNORED_BUILDS` from `pnpm install` | a new dependency with an install script: record the decision in `docs/decisions.md` D21 and add it to `allowBuilds` |
+| `High-risk trust downgrade` from `pnpm install` | the package version was published with a lower trust level than earlier ones; choose a version with provenance (D21), don't turn the policy off |
+| login doesn't work in Safari on `http://localhost` | `__Host-`/`Secure` cookies (D3): use Chrome, Firefox or Edge |
+| e2e: `ECONNREFUSED 127.0.0.1:5432` | no `docker-compose.override.yml`, or Postgres isn't running |
+| `docker compose build frontend` fails while fetching fonts | the build downloads IBM Plex from Google Fonts (`next/font/google`), so it needs network access (SD29) |
+| the e-mail with the link doesn't reach Mailpit | the per-recipient limit (3 per hour for verification and for reset) or the account is already confirmed; check `docker compose logs backend` |
+| `Ports are not available: … 127.0.0.1:5432` | a local Postgres uses the port: `DEV_DB_PORT=5433` in `.env` |

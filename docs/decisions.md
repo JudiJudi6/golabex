@@ -597,6 +597,9 @@ Mailpit nie mają uwierzytelnienia i pokazują tokeny, więc Mailpit istnieje ty
 Cały kod po angielsku. Zero komentarzy w kodzie (także nagłówków plików). Uzasadnienia w `docs/`. Diagramy UML
 i dokumentacja po polsku. Kod ma być prosty, bez nadmiarowych warstw i martwych fragmentów.
 
+**Zmiana (2026-12-24, decyzja użytkownika).** `README.md`, opisy commitów i PR po angielsku; w README żadnych danych
+osobowych (repozytorium jest publiczne).
+
 ---
 
 ## D24 - Diagramy: Mermaid, a diagram przypadków użycia w PlantUML -> PRZYJĘTE (2026-12-23)
