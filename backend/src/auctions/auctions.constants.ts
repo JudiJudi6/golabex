@@ -1,3 +1,5 @@
+import { MAX_BID_AMOUNT } from '../bids/bid-rules.js';
+
 export const RING_NUMBER_PATTERN = /^[A-Z]{2}-[0-9]{4}-[0-9]{2}-[0-9]{1,6}$/;
 
 export const AUCTION_FIELD_LENGTHS = {
@@ -43,27 +45,6 @@ export const SIGNED_URL_CACHE_SIZE = 1000;
 
 export const STORAGE_TIMEOUT_MS = { upload: 15_000, remove: 10_000, sign: 3_000 } as const;
 
-export const MAX_BID_AMOUNT = 99_999_999;
-
 export const STARTING_PRICE = { min: 200, max: MAX_BID_AMOUNT } as const;
 
-export const BID_STEPS = [
-  { below: 10_000, step: 500 },
-  { below: 100_000, step: 1_000 },
-  { below: 1_000_000, step: 5_000 },
-] as const;
-
-export const TOP_BID_STEP = 10_000;
-
 export const SELLER_BLOCKED_REASON = 'Seller account blocked';
-
-export type PriceState = { startingPrice: number; currentPrice: number; bidCount: number };
-
-export function bidStep(currentPrice: number): number {
-  return BID_STEPS.find((threshold) => currentPrice < threshold.below)?.step ?? TOP_BID_STEP;
-}
-
-export function minNextBid(auction: PriceState): number | null {
-  const next = auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + bidStep(auction.currentPrice);
-  return next > MAX_BID_AMOUNT ? null : next;
-}

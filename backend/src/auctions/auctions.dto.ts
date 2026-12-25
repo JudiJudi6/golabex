@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
+import { MAX_BID_AMOUNT } from '../bids/bid-rules.js';
 import { PageQueryDto } from '../common/http/pagination.js';
 import { Trim } from '../common/http/trim.js';
 import { MULTI_LINE_TEXT_PATTERN, SINGLE_LINE_TEXT_PATTERN } from '../common/security.constants.js';
@@ -11,7 +12,6 @@ import {
   CATALOG_STATUSES,
   DURATION_HOURS,
   HATCH_YEAR_FILTER,
-  MAX_BID_AMOUNT,
   MIN_HATCH_YEAR,
   RING_NUMBER_PATTERN,
   SEARCH_LENGTH,

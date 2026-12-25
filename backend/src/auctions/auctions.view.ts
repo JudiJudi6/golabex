@@ -1,5 +1,5 @@
+import { minNextBid } from '../bids/bid-rules.js';
 import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma, UserRole } from '../generated/prisma/client.js';
-import { minNextBid } from './auctions.constants.js';
 import type { AuctionViewer } from './can-view-auction.js';
 
 export const AUCTION_SUMMARY_SELECT = {
