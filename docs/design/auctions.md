@@ -137,7 +137,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   - [x] **T10c** katalog `/` (§12.3) i nagłówek wg DE3.
   - [x] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
   - [x] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
-  - [ ] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
+  - [x] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
   - [ ] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta z `seed-dev`, zdjęcia gołębi CC z katalogu
     tymczasowego): V32 (`<script>` w tytule i opisie), Caddy 27 MB → 413 (VE24), każdy stan z §12.9.
 - [ ] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
@@ -452,8 +452,8 @@ listed before with a different breed, sex or hatch year. Use the same pigeon dat
 Wzorzec listy admina (§9.1): h1 „My auctions” i obok przycisk „New auction” (primary), filtr „Status” (Any status,
 Draft, Live, Awaiting payment, Paid, Unpaid, Ended, no bids, Cancelled, Blocked; `?status`), licznik w `role="status"`,
 tabela w `TableScroll`, stronicowanie 20. Kolumny: Auction (miniatura 64×48 albo placeholder, tytuł jako link do
-strony aukcji, numer obrączki Plex Mono pod spodem), Status (odznaka wg DE7), Price, Bids, Ends (data z strefą;
-szkic: „<n> h after publishing”), Action („Edit” dla szkicu i `ACTIVE` bez ofert przed końcem, inaczej „View”).
+strony aukcji; numeru obrączki lista własna w API nie niesie), Status (odznaka wg DE7), Price, Bids, Ends (data z strefą;
+szkic: „Not published”), Action („Edit” dla szkicu i `ACTIVE` bez ofert przed końcem, inaczej „View”).
 Puste bez filtra: „List your first pigeon” + „New auction”; z filtrem: „No auctions with this status.” + „Show all”.
 Notki po akcjach (DE14): „Auction cancelled.” po anulowaniu z edycji.
 
@@ -465,8 +465,8 @@ aukcji w E7.
   Auction (miniatura, tytuł, numer obrączki), Seller (nazwa), Status (odznaka; przy `BLOCKED` powód w jednej linii z
   pełnym tekstem w `title`), Price, Bids, Created, Action „History”. `DRAFT` bez linku do strony publicznej
   (`canViewAuction` go nie pokazuje adminowi), pozostałe z linkiem.
-- `/admin/auctions/[id]`: h1 „History: <title>” (tytuł z pierwszej pozycji listy aukcji albo z `GET /auctions/:id`;
-  dla szkicu z rewizji `created`), tabela When, Who („<nazwa> (Breeder)”), Change. Opis zmiany z czystej funkcji
+- `/admin/auctions/[id]`: h1 „History: <title>” (tytuł z `GET /auctions/:id`; dla szkicu z najnowszej
+  rewizji z tytułem, `titleFromHistory`; gdy nieznany: „Auction history”), tabela When, Who („<nazwa> (Breeder)”), Change. Opis zmiany z czystej funkcji
   `describeRevision(changes)` w `frontend/lib` (test Jest): `created` → „Created draft” + numer, tytuł, cena, czas;
   `published` → „Published, ends <data>”; `updated` → pole: „before” → „after” (tekst zwykły, obcięty do 3 linii z
   „Show more”); `photosAdded` → „Added <n> photos”; `photoRemoved` → „Removed a photo”; `cancelled` → „Cancelled

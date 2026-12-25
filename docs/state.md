@@ -52,26 +52,12 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 i §12 | backend T1-T9 kompletny; `/plan-design-review` ekranów zrobiony (DE1-DE16, §12); frontend T10a-T10d zrobione (logika `frontend/lib`, CSP `img-src` z originem Supabase, komponenty zdjęć, katalog `/`, strona aukcji `/auctions/[id]`); gałąź **nie wypchnięta** od T9 | T10e, T10f, T10g, T11 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 i §12 | backend T1-T9 kompletny; `/plan-design-review` ekranów zrobiony (DE1-DE16, §12); frontend T10a-T10f zrobione (logika, CSP, katalog, strona aukcji, nowa aukcja, edycja ze zdjęciami, moje aukcje, admin aukcji z historią); gałąź **nie wypchnięta** od T9 | T10g, T11 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4: T10e** (`docs/design/auctions.md` §8, projekt w §12.5, §12.6 i stanach §12.9): `frontend/app/breeder/auctions/new/page.tsx`
-(formularz szczegółów: sekcje „Pigeon” i „Listing”, pola niekontrolowane przez `useSubmit` + `formValues`, `RequireRole`
-BREEDER, `parsePln` dla ceny, presety `DURATION_PRESETS`; po zapisie `router.push(withDone('/breeder/auctions/<id>/edit',
-'created'))`) oraz `frontend/app/breeder/auctions/[id]/edit/page.tsx` (sekcje 1 Details: `PATCH /auctions/:id {title?,
-description?}`; 2 Photos: nowy komponent `PhotoManager` z `api.postForm` (pole `photos`, 1-5 plików, ≤ 5 MB) i
-`api.delete`, teksty błędów z §12.9 (`PHOTO_LIMIT` z `details {limit, existing}`, `UNSUPPORTED_IMAGE` z indeksem w
-`fields photos[i]`, 413, `STORAGE_UNAVAILABLE`, `SERVICE_BUSY`, 429); 3 Publish: `PublishAction`/`CancelAction` z
-`components/auction-actions.tsx`; konflikty 409 `AUCTION_HAS_BIDS`/`AUCTION_ENDED`/`AUCTION_NOT_ACTIVE` → ekran DE11).
-Stan aukcji pobiera hook `useAuctionDetail` (`frontend/lib/use-auction.ts`); notki po przejściu przez `doneKey`/`withDone`
-(`frontend/lib/done-notice.ts`); strona aukcji czyta już `?done=published|cancelled`.
-Potem po kolei: **T10f** (`/breeder/auctions` tabela §12.7 z `GET /account/auctions`; `/admin/auctions` i
-`/admin/auctions/[id]` §12.8 z `describeRevision` z `frontend/lib/revisions.ts`; w `frontend/app/admin/users/page.tsx`
-tekst modala blokady: „This signs the user out of every device, stops them from signing in and blocks their live
-auctions. They get an email without your reason.” i notka „Blocked <e-mail>. Their sessions were signed out and live
-auctions blocked.”), **T10g** (`/qa` na przebudowanym stosie: `docker compose up -d --build`, `pnpm cli:seed-dev` daje
+**E4: T10g, potem T11.** **T10g** (`/qa` na przebudowanym stosie: `docker compose up -d --build`, `pnpm cli:seed-dev` daje
 aukcje demo `breeder1`; 375 i 1280 px; V32, Caddy 27 MB → 413 (VE24), każdy stan §12.9; sprawdzić, że nagłówek CSP
 ma origin Supabase, czyli że `process.env['SUPABASE_URL']` w `frontend/proxy.ts` jest czytane w czasie działania Next 16;
 zdjęcia gołębi CC do katalogu tymczasowego, nie do repo), **T11** (`/review` + `/cso`, `08`, `09`, `12`,
@@ -79,7 +65,7 @@ zdjęcia gołębi CC do katalogu tymczasowego, nie do repo), **T11** (`/review` 
 Jeden commit na zadanie, opisy commitów i PR po angielsku. Przy najbliższym `git push` (zapytać użytkownika) README po
 angielsku bez imion i nazwisk (wiersz w „W toku”), potem PR #6 dla `feat/e4-auctions` na `feat/e3-rbac`.
 Testy e2e podmieniają `StorageService` atrapą, klucze Supabase niepotrzebne do testów. Sprawdzenie:
-`pnpm --filter frontend test` (69/69 przy T10d), `pnpm --filter frontend lint`, `pnpm --filter frontend typecheck`;
+`pnpm --filter frontend test` (94/94 przy T10f), `pnpm --filter frontend lint`, `pnpm --filter frontend typecheck`;
 backend bez zmian od T9 (unit 137, e2e 253).
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
@@ -133,6 +119,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-25 | E4 T10e-T10f (frontend): `/breeder/auctions/new`, `/breeder/auctions/[id]/edit` (`PhotoManager`, ekran blokady DE11), `/breeder/auctions`, `/admin/auctions`, `/admin/auctions/[id]`; `auction-form.ts`, `photo-upload.ts`, `titleFromHistory` z testami; tekst modala blokady użytkownika |
 | 2026-12-24 | E4 T10a-T10d (frontend): `money.ts`, `auction-time.ts`, `auctions.ts`, `revisions.ts`, `catalog-query.ts` z testami; `api-client` z `postForm`/`delete`; CSP `img-src` z originem `SUPABASE_URL` (`lib/csp.ts`, `photoOrigin` odrzuca hosty spoza `[a-z0-9.-]`); `AuctionImage`, `PhotoPlaceholder`, `AuctionCard`; katalog `/` z filtrami w adresie; strona aukcji z galerią, licznikiem wg `serverNow`, blokiem właściciela i dialogami publikacji/anulowania; nawigacja BREEDER i ADMIN (Auctions) |
 | 2026-12-24 | E4 T9: `seed-dev` dodaje siedem aukcji demo `breeder1` (szkic, trzy aktywne, bez ofert, anulowana, zablokowana) z historią zmian, idempotentnie; README; e2e każdy plik w osobnym procesie (SD36, commit `6333b64`) |
 | 2026-12-24 | E4 T8: `GET /account/auctions` (własne, także `DRAFT`, `payment: null`), `GET /admin/auctions` (wszystkie statusy, `q` po tytule/obrączce, okładka tylko dla aukcji widocznych dla admina) i `/:id/revisions`; blokada konta przełącza jego `ACTIVE` na `BLOCKED` w tej samej transakcji (R9, `seller-block.ts`), `blockedAuctions` w `ADMIN_ACTION`; e2e `auction-lists.e2e-spec.ts` ×10 |
@@ -147,7 +134,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-24 | E2 zamknięty: `/document-release` (README: status, MFA w „Pierwsze konto”, hasło admina ze stdin bez TTY, wymuszenie MFA admina w UI i `--reset-mfa` dla każdej roli; `02` nota o `LockoutService.attempt()`; `06` stan tras `/account`) |
 | 2026-12-24 | E2 `/review` + `/cso` (agenty w tle, na prośbę użytkownika): atomowa blokada konta `LockoutService.attempt()` z `SELECT … FOR UPDATE` dla logowania, `mfa/verify` i step-upu, reset hasła konta z MFA nie zdejmuje blokady (D33, VE30, P59); kod spoza formatu → 400, `--reset-mfa` przy wyłączonym MFA odmawia, właściwy błąd przy wyścigu `enable`/`setup`; testy A2/A4/A5 → VE29; T9: `08`, `09` (P54-P59), `fragmenty-kodu.md` (F30-F37), `scenariusz-obrony.md`, `raport.md`, `12`; rozjazdy D3, D13, `admin.md`, `06`, `auth.md` poprawione; SD35, SD36 |
 | 2026-12-24 | E2 T8: `/login/mfa` (TOTP albo kod zapasowy), `/account/security` (setup z QR, enable, kody raz z Copy/Download, disable; admin bez wyłączania), `AdminMfaGate`, klient API ponawia tylko po `UNAUTHENTICATED` (VX15); `/qa` na 375 i 1280 px: poprawione schowek, nagłówek i siatka kodów |
-| 2026-12-24 | E2 T7: `backend/src/cli/create-admin.ts` (hasło ze stdin, `--reset-mfa`), `AdminAccountsService`, README „Konto administratora” |
 
 ## Mapa repo
 
