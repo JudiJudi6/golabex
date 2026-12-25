@@ -69,6 +69,18 @@ function describeOne(key: string, value: unknown, timeZone?: string): RevisionDe
   }
 }
 
+export function titleFromHistory(newestFirst: readonly { changes: unknown }[]): string | null {
+  for (const { changes } of newestFirst) {
+    const updated = isObject(changes) && isObject(changes['updated']) ? changes['updated']['title'] : null;
+    const created = isObject(changes) && isObject(changes['created']) ? changes['created']['title'] : null;
+    const title = isObject(updated) ? text(updated['to']) : text(created);
+    if (title !== '') {
+      return title;
+    }
+  }
+  return null;
+}
+
 export function describeRevision(changes: unknown, timeZone?: string): RevisionDescription[] {
   if (!isObject(changes)) {
     return [{ summary: 'Changed', facts: [], fieldChanges: [] }];

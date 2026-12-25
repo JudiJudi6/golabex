@@ -1,6 +1,7 @@
 'use client';
 
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import Link from 'next/link';
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
@@ -19,6 +20,17 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   return (
     <button
       className={`min-h-11 rounded-[var(--radius-field)] px-4 font-medium disabled:opacity-60 ${look} ${className}`}
+      {...props}
+    />
+  );
+}
+
+type ButtonLinkProps = Omit<ComponentProps<typeof Link>, 'className'> & { variant?: 'primary' | 'secondary' };
+
+export function ButtonLink({ variant = 'primary', ...props }: ButtonLinkProps) {
+  return (
+    <Link
+      className={`inline-flex min-h-11 items-center justify-center rounded-[var(--radius-field)] px-4 font-medium ${BUTTON_LOOKS[variant]}`}
       {...props}
     />
   );

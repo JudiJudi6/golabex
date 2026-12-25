@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AuctionCard, AuctionCardSkeleton } from '@/components/auction-card';
-import { Button, Dialog, FailureNotice, Pagination, SelectField, TextField } from '@/components/ui';
+import { Button, ButtonLink, Dialog, FailureNotice, Pagination, SelectField, TextField } from '@/components/ui';
 import { api, ApiFailure } from '@/lib/api-client';
 import {
   type AuctionSummary,
@@ -245,9 +245,7 @@ function EmptyCatalog({ filters, onClear }: { filters: CatalogFilters; onClear: 
     <div className="flex flex-col items-start gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-6">
       <p className="font-medium">No live auctions yet</p>
       {me?.role === 'BREEDER' ? (
-        <Link href="/breeder/auctions/new" className="flex min-h-11 items-center rounded-[var(--radius-field)] bg-primary px-4 font-medium text-white hover:bg-primary-hover">
-          New auction
-        </Link>
+        <ButtonLink href="/breeder/auctions/new">New auction</ButtonLink>
       ) : (
         <p className="text-muted">Check back soon.</p>
       )}

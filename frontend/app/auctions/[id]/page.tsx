@@ -7,7 +7,7 @@ import { CancelAction, PublishAction } from '@/components/auction-actions';
 import { bidCountText } from '@/components/auction-card';
 import { AuctionStatusBadge } from '@/components/auction-photo';
 import { Gallery } from '@/components/gallery';
-import { Notice } from '@/components/ui';
+import { ButtonLink, Notice } from '@/components/ui';
 import { AuctionFailure } from '@/components/unavailable';
 import type { ApiFailure } from '@/lib/api-client';
 import { formatTimeLeft } from '@/lib/auction-time';
@@ -20,9 +20,6 @@ import { type DoneNotice, useDoneNotice } from '@/lib/use-done-notice';
 import { useNow } from '@/lib/use-now';
 
 type PageNotice = DoneNotice<'conflict'>;
-
-const LINK_BUTTON =
-  'inline-flex min-h-11 items-center justify-center rounded-[var(--radius-field)] border border-border bg-surface px-4 font-medium hover:bg-primary-soft';
 
 function priceLabel(auction: AuctionDetail, live: boolean): string {
   if (auction.bidCount === 0) {
@@ -64,9 +61,9 @@ function OwnerBlock({ auction, nowMs, onDone, onConflict }: OwnerProps) {
         <p className="font-medium">Draft. Only you can see it.</p>
         <p className="text-sm text-muted">Runs {auction.durationHours} hours from publishing.</p>
         <div className="flex flex-wrap gap-2">
-          <Link href={editHref} className={LINK_BUTTON}>
+          <ButtonLink href={editHref} variant="secondary">
             Edit draft
-          </Link>
+          </ButtonLink>
           <PublishAction auction={auction} onDone={(next) => onDone(next, 'published')} onConflict={onConflict} />
           <CancelAction auction={auction} onDone={(next) => onDone(next, 'cancelled')} onConflict={onConflict} />
         </div>
@@ -88,9 +85,9 @@ function OwnerBlock({ auction, nowMs, onDone, onConflict }: OwnerProps) {
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Link href={editHref} className={LINK_BUTTON}>
+      <ButtonLink href={editHref} variant="secondary">
         Edit
-      </Link>
+      </ButtonLink>
       <CancelAction auction={auction} onDone={(next) => onDone(next, 'cancelled')} onConflict={onConflict} />
     </div>
   );

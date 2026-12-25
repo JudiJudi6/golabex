@@ -1,7 +1,7 @@
 import { clockOffset, formatTimeLeft } from './auction-time';
 import { displayStatus, editLock, lockReason } from './auctions';
 import { formatPln, parsePln } from './money';
-import { describeRevision } from './revisions';
+import { describeRevision, titleFromHistory } from './revisions';
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 const inMs = (ms: number) => new Date(NOW + ms).toISOString();
@@ -126,5 +126,18 @@ describe('lockReason', () => {
     expect(lockReason('NOT_EDITABLE', 'ENDED_NO_BIDS')).toBe('It has ended.');
     expect(lockReason('NOT_EDITABLE', 'BLOCKED')).toBe("It's blocked.");
     expect(lockReason('NOT_EDITABLE', 'CANCELLED')).toBe("It's cancelled.");
+  });
+});
+
+describe('titleFromHistory', () => {
+  const created = { changes: { created: { title: 'First' } } };
+
+  it('takes the newest title, or the one the draft was created with', () => {
+    expect(titleFromHistory([{ changes: { photoRemoved: 'a' } }, { changes: { updated: { title: { from: 'First', to: 'Second' } } } }, created])).toBe('Second');
+    expect(titleFromHistory([{ changes: { updated: { description: { from: '', to: 'x' } } } }, created])).toBe('First');
+  });
+
+  it('returns null when no title is known or the data is malformed', () => {
+    expect(titleFromHistory([{ changes: null }, { changes: { created: { title: 5 } } }])).toBeNull();
   });
 });

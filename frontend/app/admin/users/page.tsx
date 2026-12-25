@@ -91,7 +91,10 @@ function BlockForm({ user, onClose, onBlocked }: { user: AdminUser; onClose: () 
 
   return (
     <>
-      <p>This signs the user out of every device and stops them from signing in. They get an email without your reason.</p>
+      <p>
+        This signs the user out of every device, stops them from signing in and blocks their live auctions. They get an email without
+        your reason.
+      </p>
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
         <TextArea
           label="Reason (visible to administrators only)"
@@ -261,7 +264,7 @@ function UsersContent() {
             onBlocked={(updated) => {
               list.replaceItem((item) => item.id === updated.id, updated);
               setBlocking(null);
-              setNotice(`Blocked ${updated.email}. Their sessions were signed out.`);
+              setNotice(`Blocked ${updated.email}. Their sessions were signed out and live auctions blocked.`);
             }}
           />
         )}
