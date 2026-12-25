@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StatusBadge } from '@/components/ui';
 import { type AuctionSummary, displayStatus } from '@/lib/auctions';
 
@@ -18,15 +18,11 @@ type AuctionImageProps = {
   src: string | null;
   alt: string;
   className?: string;
-  onBroken?: () => boolean;
+  onBroken?: () => void;
 };
 
 export function AuctionImage({ src, alt, className = '', onBroken }: AuctionImageProps) {
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    setBrokenSrc(null);
-  }, [src]);
 
   if (src === null || src === brokenSrc) {
     return <PhotoPlaceholder className={className} />;
@@ -37,9 +33,8 @@ export function AuctionImage({ src, alt, className = '', onBroken }: AuctionImag
       alt={alt}
       className={`aspect-[4/3] w-full bg-primary-soft object-cover ${className}`}
       onError={() => {
-        if (onBroken === undefined || !onBroken()) {
-          setBrokenSrc(src);
-        }
+        setBrokenSrc(src);
+        onBroken?.();
       }}
     />
   );

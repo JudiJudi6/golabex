@@ -1,5 +1,5 @@
 import { clockOffset, formatTimeLeft } from './auction-time';
-import { displayStatus, editLock } from './auctions';
+import { displayStatus, editLock, lockReason } from './auctions';
 import { formatPln, parsePln } from './money';
 import { describeRevision } from './revisions';
 
@@ -116,5 +116,15 @@ describe('describeRevision', () => {
     expect(describeRevision('<img src=x onerror=alert(1)>')).toEqual([{ summary: 'Changed', facts: [], fieldChanges: [] }]);
     expect(describeRevision({ cancelled: { previousStatus: '<b>x</b>' } })[0]?.summary).toBe('Cancelled (was unknown)');
     expect(describeRevision({ published: { endsAt: 'soon' } })[0]?.summary).toBe('Published');
+  });
+});
+
+describe('lockReason', () => {
+  it('explains why an auction cannot be edited', () => {
+    expect(lockReason('HAS_BIDS', 'ACTIVE')).toBe('It has bids.');
+    expect(lockReason('ENDED', 'ACTIVE')).toBe('It has ended.');
+    expect(lockReason('NOT_EDITABLE', 'ENDED_NO_BIDS')).toBe('It has ended.');
+    expect(lockReason('NOT_EDITABLE', 'BLOCKED')).toBe("It's blocked.");
+    expect(lockReason('NOT_EDITABLE', 'CANCELLED')).toBe("It's cancelled.");
   });
 });

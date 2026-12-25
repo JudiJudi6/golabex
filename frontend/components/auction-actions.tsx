@@ -9,6 +9,7 @@ type ActionProps = {
   auction: Pick<AuctionDetail, 'id' | 'durationHours' | 'status'>;
   onDone: (auction: AuctionDetail) => void;
   onConflict: (failure: ApiFailure) => void;
+  disabled?: boolean;
 };
 
 function useAction(run: () => Promise<AuctionDetail>, onDone: (auction: AuctionDetail) => void, onConflict: (failure: ApiFailure) => void) {
@@ -39,11 +40,11 @@ function useAction(run: () => Promise<AuctionDetail>, onDone: (auction: AuctionD
   return { open, setOpen, pending, failure, confirm, close: () => setFailure(null) };
 }
 
-export function PublishAction({ auction, onDone, onConflict }: ActionProps) {
+export function PublishAction({ auction, onDone, onConflict, disabled = false }: ActionProps) {
   const action = useAction(() => api.post<AuctionDetail>(`/auctions/${encodeURIComponent(auction.id)}/publish`), onDone, onConflict);
   return (
     <>
-      <Button type="button" onClick={() => action.setOpen(true)}>
+      <Button type="button" disabled={disabled} onClick={() => action.setOpen(true)}>
         Publish auction
       </Button>
       <Dialog
@@ -72,7 +73,7 @@ export function PublishAction({ auction, onDone, onConflict }: ActionProps) {
   );
 }
 
-export function CancelAction({ auction, onDone, onConflict }: ActionProps) {
+export function CancelAction({ auction, onDone, onConflict }: Omit<ActionProps, 'disabled'>) {
   const action = useAction(() => api.post<AuctionDetail>(`/auctions/${encodeURIComponent(auction.id)}/cancel`), onDone, onConflict);
   const draft = auction.status === 'DRAFT';
   return (

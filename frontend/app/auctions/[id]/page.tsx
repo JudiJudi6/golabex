@@ -1,25 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { CancelAction, PublishAction } from '@/components/auction-actions';
 import { bidCountText } from '@/components/auction-card';
 import { AuctionStatusBadge } from '@/components/auction-photo';
 import { Gallery } from '@/components/gallery';
-import { Button, FailureNotice, Notice } from '@/components/ui';
-import { AuctionUnavailable } from '@/components/unavailable';
+import { Notice } from '@/components/ui';
+import { AuctionFailure } from '@/components/unavailable';
 import type { ApiFailure } from '@/lib/api-client';
 import { formatTimeLeft } from '@/lib/auction-time';
 import { type AuctionDetail, BREED_LABELS, displayStatus, editLock, SEX_LABELS } from '@/lib/auctions';
 import { useAuth } from '@/lib/auth-context';
-import { doneKey } from '@/lib/done-notice';
 import { formatDateTime } from '@/lib/format';
 import { formatPln } from '@/lib/money';
 import { useAuctionDetail } from '@/lib/use-auction';
+import { type DoneNotice, useDoneNotice } from '@/lib/use-done-notice';
 import { useNow } from '@/lib/use-now';
 
-type PageNotice = 'published' | 'cancelled' | 'conflict' | null;
+type PageNotice = DoneNotice<'conflict'>;
 
 const LINK_BUTTON =
   'inline-flex min-h-11 items-center justify-center rounded-[var(--radius-field)] border border-border bg-surface px-4 font-medium hover:bg-primary-soft';
@@ -112,36 +112,13 @@ function DetailSkeleton() {
 function AuctionPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const { me } = useAuth();
-  const { detail, failure, offset, reload, replace } = useAuctionDetail(id);
+  const { detail, failure, offset, reload, replace, refreshPhotosOnce } = useAuctionDetail(id);
   const now = useNow() + offset;
-  const [notice, setNotice] = useState<PageNotice>(null);
-  const refetchedForPhoto = useRef(false);
-  const done = doneKey(searchParams.get('done'));
-
-  useEffect(() => {
-    if (done === null) {
-      return;
-    }
-    setNotice(done === 'published' || done === 'cancelled' ? done : null);
-    router.replace(`/auctions/${encodeURIComponent(id)}`);
-  }, [done, id, router]);
+  const [notice, setNotice] = useDoneNotice<'conflict'>(`/auctions/${encodeURIComponent(id)}`);
 
   if (failure !== null && detail === null) {
-    if (failure.status === 404) {
-      return <AuctionUnavailable />;
-    }
-    return (
-      <section className="flex max-w-md flex-col items-start gap-3">
-        <p>Couldn&apos;t load this auction.</p>
-        <FailureNotice failure={failure} />
-        <Button type="button" variant="secondary" onClick={reload}>
-          Try again
-        </Button>
-      </section>
-    );
+    return <AuctionFailure failure={failure} onRetry={reload} />;
   }
   if (detail === null) {
     return <DetailSkeleton />;
@@ -150,15 +127,6 @@ function AuctionPage() {
   const status = displayStatus(detail, now);
   const live = status.label === 'Live';
   const timeLeft = live && detail.endsAt !== null ? formatTimeLeft(detail.endsAt, now) : null;
-
-  const onBroken = () => {
-    if (refetchedForPhoto.current) {
-      return false;
-    }
-    refetchedForPhoto.current = true;
-    reload();
-    return true;
-  };
 
   const onConflict = (conflict: ApiFailure) => {
     setNotice(conflict.code === 'AUCTION_NOT_DRAFT' ? 'conflict' : null);
@@ -172,7 +140,7 @@ function AuctionPage() {
       <NoticeText notice={notice} auction={detail} />
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
         <div className="flex flex-col gap-4">
-          <Gallery title={detail.title} photos={detail.photos} onBroken={onBroken} />
+          <Gallery title={detail.title} photos={detail.photos} onBroken={refreshPhotosOnce} />
           <h1 className="break-words text-2xl font-semibold">{detail.title}</h1>
         </div>
         <aside

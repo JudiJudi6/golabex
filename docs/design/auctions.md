@@ -136,7 +136,7 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
     komponenty §12.11.
   - [x] **T10c** katalog `/` (§12.3) i nagłówek wg DE3.
   - [x] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
-  - [ ] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
+  - [x] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
   - [ ] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
   - [ ] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta z `seed-dev`, zdjęcia gołębi CC z katalogu
     tymczasowego): V32 (`<script>` w tytule i opisie), Caddy 27 MB → 413 (VE24), każdy stan z §12.9.
@@ -387,8 +387,8 @@ Auctions, Account. „New auction” nie jest linkiem w nagłówku (zawijałby s
   przyklejonego w E4).
 - Galeria (DE6): główne zdjęcie 4:3, przyciski „Previous photo” / „Next photo” (44 px, tylko przy > 1 zdjęciu),
   miniatury jako przyciski (`aria-label="Show photo 2 of 4"`, `aria-current` na bieżącej), strzałki ← → gdy fokus jest
-  w galerii. `alt` zdjęcia: „<title>, photo 2 of 4”. `onError` (DES-12): jedno ponowne pobranie szczegółów na wejście
-  na stronę; drugi błąd tego samego zdjęcia → placeholder, bez pętli.
+  w galerii. `alt` zdjęcia: „<title>, photo 2 of 4”. `onError` (DES-12): od razu placeholder i jedno ponowne pobranie szczegółów
+  na wejście na stronę; nowy adres zdejmuje placeholder, ten sam nie, więc bez pętli.
 - Opis i tytuł zwykłym tekstem (`whitespace-pre-wrap break-words`), nigdy jako HTML (V32). Numer obrączki Plex Mono.
 - Status wyświetlany (DE7): `ACTIVE` z `endsAt` w przeszłości (wg `serverNow`) pokazuje „Ended”, jak katalog (R5);
   akcje właściciela znikają, serwer i tak zwraca 409 `AUCTION_ENDED`. Odznaki: Live (`accent`, tekst), Draft
@@ -418,11 +418,11 @@ Jedna kolumna ≤ 640 px, sekcje „Pigeon” i „Listing”, pola niekontrolow
 | Hatch year | `TextField` `inputmode="numeric"`, `min` 1990, `max` bieżący rok | „Between 1990 and <rok>.” |
 | Title | `TextField` `maxLength` 100 | „5-100 characters.” |
 | Description | `TextArea` 2000 | „Plain text. Optional.” |
-| Starting price | `TextField` z sufiksem „PLN”, `inputmode="decimal"` | „At least 2.00 PLN.” (parser `ui.md` §10; zła kwota → błąd pod polem bez żądania) |
+| Starting price | `TextField` „Starting price (PLN)” (jak filtr katalogu), `inputmode="decimal"` | „At least 2.00 PLN.” (parser `ui.md` §10; zła kwota → błąd pod polem bez żądania) |
 | Duration | radio: 1 day, 3 days, 7 days, Custom (wtedy pole „Hours”, 1-336) | „Counts from publishing, not from now.” |
 
 Przycisk „Save draft” (primary) i link „Cancel”. Błędy: `fields` pod polami (mapa nadpisań DR10), `RING_NUMBER_TAKEN`
-pod numerem („This ring number is already listed.”), `PIGEON_DATA_MISMATCH` nad formularzem („This ring number was
+pod numerem („This ring number is already listed.”), `PIGEON_DATA_MISMATCH` przy przycisku zapisu („This ring number was
 listed before with a different breed, sex or hatch year. Use the same pigeon data.”). Sukces → edycja z notką
 „Draft saved. Add photos, then publish.” (DE14).
 
@@ -440,7 +440,8 @@ listed before with a different breed, sex or hatch year. Use the same pigeon dat
   i ponownym dodaniem. Wstępne sprawdzenie w przeglądarce (liczba wolnych miejsc, 5 MB, typ) tylko jako wygoda,
   bez wysyłki; rozstrzyga serwer. Przy 5 zdjęciach wybór plików wyłączony z tekstem „Photo limit reached”.
 - 3 Publish (tylko `DRAFT`): „Runs <n> hours from publishing.”, „Publish auction” (ten sam dialog co na stronie
-  aukcji), „Cancel draft”. Dla `ACTIVE` bez ofert sekcja nazywa się „Auction” i ma tylko „Cancel auction”.
+  aukcji), „Cancel draft”. Niezapisane zmiany w Details wyłączają „Publish auction” z tekstem „Save your changes in
+  Details before you publish.”. Dla `ACTIVE` bez ofert sekcja nazywa się „Auction” i ma tylko „Cancel auction”.
 - Zablokowana edycja (DE11): odpowiedź 409 `AUCTION_HAS_BIDS` / `AUCTION_ENDED` / `AUCTION_NOT_ACTIVE` na dowolną akcję,
   albo wejście na edycję aukcji, która nie spełnia warunków (wg `GET`), daje jeden ekran „This auction can't be edited
   anymore” z przyczyną („It has bids.” / „It has ended.” / „It's <status>.”) i linkiem do strony aukcji; formularze
@@ -485,9 +486,9 @@ aukcji w E7.
 | Aukcja: odczyt | szkielet dwóch kolumn | - | 404 → karta „not available”; inne → „Couldn't load this auction.” + „Try again” | strona | zdjęcie z `url: null` → placeholder w tym slocie |
 | Aukcja: publikacja | „Publishing…” w dialogu | - | 409 `AUCTION_NOT_DRAFT` → „This draft was already published or cancelled.” i odświeżenie; inne w dialogu | dialog zamknięty, odznaka Live, notka „Your auction is live. It ends <data>.” | - |
 | Aukcja/edycja: anulowanie | „Cancelling…” | - | 409 → ekran DE11 | strona aukcji: odznaka Cancelled; z edycji → `/breeder/auctions` z notką | - |
-| Nowa: zapis | „Saving…”, pola zablokowane | - | `fields` z fokusem na pierwszym, kody jak §12.5, 429 | edycja z notką „Draft saved…” | - |
+| Nowa: zapis | „Saving…”, przycisk wyłączony (pola nie, bo fokus wraca na błędne pole) | - | `fields` z fokusem na pierwszym, kody jak §12.5, 429 | edycja z notką „Draft saved…” | - |
 | Edycja: Details | „Saving…” | - | `fields`; 409 → DE11 | „Changes saved.” | - |
-| Edycja: upload | „Uploading <n> photos…”, przyciski wyłączone, lista plików zostaje | 0 zdjęć: „No photos yet. Listings with photos get more bids.” | `PHOTO_LIMIT` → „You can add <limit − existing> more (limit 5). Nothing was uploaded.”; `UNSUPPORTED_IMAGE` → „<nazwa pliku> isn't a JPEG, PNG or WebP image. Nothing was uploaded.” (indeks z `fields`); 413 → „Each photo must be 5 MB or smaller. Nothing was uploaded.”; `STORAGE_UNAVAILABLE` → „Photo storage is unavailable. Nothing was uploaded. Try again in a moment.”; `SERVICE_BUSY` → „The server is busy with other uploads. Try again in a moment.”; 429 → „Upload limit reached (20 per hour). Try again in about <n> min.”; 409 stanu → DE11 | siatka z odpowiedzi 201 (wszystkie zdjęcia), wybór plików wyczyszczony, „<n> photos added.” | nie istnieje: serwer zapisuje wszystko albo nic, każdy błąd mówi „Nothing was uploaded.” |
+| Edycja: upload | „Uploading <n> photos…”, przyciski wyłączone, lista plików zostaje | 0 zdjęć: „No photos yet. Listings with photos get more bids.” | `PHOTO_LIMIT` → „You can add <limit − existing> more (limit 5). Nothing was uploaded.”; `UNSUPPORTED_IMAGE` → „<nazwa pliku> isn't a JPEG, PNG or WebP image. Nothing was uploaded.” (indeks z `fields`); 413 → „Each photo must be 5 MB or smaller. Nothing was uploaded.”; `STORAGE_UNAVAILABLE` → „Photo storage is unavailable. Nothing was uploaded. Try again in a moment.”; `SERVICE_BUSY` → „The server is busy with other uploads. Try again in a moment.”; 429 → „Upload limit reached (20 per hour). Try again in about <n> min.”; 409 stanu → DE11 | siatka z odpowiedzi 201 (wszystkie zdjęcia), wybór plików wyczyszczony, „<n> photos added.” | nie istnieje: serwer zapisuje wszystko albo nic, każdy błąd mówi „Nothing was uploaded.”; wyjątek: zerwane połączenie albo 5xx bez kodu, gdy wynik jest nieznany → „We couldn't confirm the upload. Check the photos above before you try again.” i ponowne pobranie |
 | Edycja: usunięcie | „Removing…” na przycisku | - | błąd pod siatką; 409 → DE11 | miniatura znika, fokus na następnym „Remove” albo na „Choose photos” | - |
 | Moje aukcje | 5 wierszy szkieletu | §12.7 | „Try again”; `FORBIDDEN` → `reload()` (rola mogła się zmienić, DR15) | licznik | - |
 | Admin: aukcje / historia | szkielet tabeli | „No auctions match.” + „Clear filters” / „No changes recorded.” | jak listy E3; 404 historii → „This auction doesn't exist.” | licznik | - |

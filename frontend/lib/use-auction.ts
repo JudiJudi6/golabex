@@ -1,15 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure } from './api-client';
 import { clockOffset } from './auction-time';
-import type { AuctionDetail } from './auctions';
+import type { AuctionDetail, Photo } from './auctions';
 
 type AuctionState = { detail: AuctionDetail | null; failure: ApiFailure | null; offset: number };
 
 export function useAuctionDetail(id: string) {
   const [state, setState] = useState<AuctionState>({ detail: null, failure: null, offset: 0 });
   const [version, setVersion] = useState(0);
+  const photosRefreshed = useRef(false);
 
   const replace = useCallback((detail: AuctionDetail) => {
     setState({ detail, failure: null, offset: clockOffset(detail.serverNow, Date.now()) });
@@ -39,5 +40,16 @@ export function useAuctionDetail(id: string) {
 
   const reload = useCallback(() => setVersion((value) => value + 1), []);
 
-  return { ...state, reload, replace };
+  const refreshPhotosOnce = useCallback(() => {
+    if (!photosRefreshed.current) {
+      photosRefreshed.current = true;
+      reload();
+    }
+  }, [reload]);
+
+  const setPhotos = useCallback((photos: Photo[]) => {
+    setState((previous) => (previous.detail === null ? previous : { ...previous, detail: { ...previous.detail, photos } }));
+  }, []);
+
+  return { ...state, reload, replace, refreshPhotosOnce, setPhotos };
 }

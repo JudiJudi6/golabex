@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AuctionImage, PhotoPlaceholder } from '@/components/auction-photo';
 import type { Photo } from '@/lib/auctions';
 
-type GalleryProps = { title: string; photos: Photo[]; onBroken: () => boolean };
+type GalleryProps = { title: string; photos: Photo[]; onBroken: () => void };
 
 const STEP_BUTTON =
   'flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-field)] border border-border bg-surface text-lg hover:bg-primary-soft';

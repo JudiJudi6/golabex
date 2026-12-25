@@ -165,3 +165,16 @@ export function editLock(auction: Pick<AuctionSummary, 'status' | 'endsAt' | 'bi
   }
   return hasEnded(auction.endsAt, nowMs) ? 'ENDED' : null;
 }
+
+export function lockReason(lock: EditLock, status: AuctionStatus): string {
+  if (lock === 'HAS_BIDS') {
+    return 'It has bids.';
+  }
+  if (lock === 'NOT_EDITABLE' && status === 'BLOCKED') {
+    return "It's blocked.";
+  }
+  if (lock === 'NOT_EDITABLE' && status === 'CANCELLED') {
+    return "It's cancelled.";
+  }
+  return 'It has ended.';
+}
