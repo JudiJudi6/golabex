@@ -544,6 +544,14 @@ describe('Auctions: drafts and publishing', () => {
       expect(fieldsOf(response)).toEqual(['title']);
     });
 
+    it.each(['title', 'description'])('VX07 rejects a null %s in an edit with 400', async (field) => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const draft = await draftOf(breeder.session);
+      const response = await update(breeder.session, draft.id, { [field]: null });
+      expect(response.status).toBe(400);
+      expect([...new Set(fieldsOf(response))]).toEqual([field]);
+    });
+
     it('VX07 refuses to edit or cancel once the auction has a bid', async () => {
       const breeder = await signedInAs(app, 'BREEDER');
       const active = await activeOf(breeder.session);

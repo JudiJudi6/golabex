@@ -10,7 +10,8 @@ D25, D31, D37. Zagrożenia: T15, T24, T28; MUC6.
    guardach: ciało nie jest parsowane przed uwierzytelnieniem i sprawdzeniem roli.
 2. `UserThrottlerGuard` 20/h/użytkownik (`common/auth/user-throttler.guard.ts`: klucz `user:<id>`, więc zmiana adresu
    IP limitu nie zeruje; globalny limit per IP działa niezależnie). Guard: `BREEDER`. Limit równoległych żądań uploadu
-   w procesie: 2 (`UploadSlotInterceptor`, nadmiar → 503 `SERVICE_BUSY`; slot zwalniany w `finalize`, także po błędzie).
+   w procesie: 2, w tym 1 na użytkownika (`UploadSlotInterceptor`, nadmiar → 503 `SERVICE_BUSY`; slot zwalniany
+   w `finalize`, także po błędzie; D11 p.3).
    Multer: domyślny `memoryStorage` (backend nie importuje `multer`, który pnpm trzyma jako zależność
    `@nestjs/platform-express`), `limits: { fileSize: 5 MB, files: 5, fields: 0, parts: 6 }`, tylko pole `photos`.
    Błędy Multera: rozmiar pliku → 413 `PAYLOAD_TOO_LARGE`; liczba plików, części, pole spoza `photos`, pole tekstowe

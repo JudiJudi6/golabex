@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { PageQueryDto } from '../common/http/pagination.js';
 import { Trim } from '../common/http/trim.js';
 import { MULTI_LINE_TEXT_PATTERN, SINGLE_LINE_TEXT_PATTERN } from '../common/security.constants.js';
@@ -20,6 +20,8 @@ import {
 
 const NormalizeRingNumber = () =>
   Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value));
+
+const IfPresent = () => ValidateIf((_dto: object, value: unknown) => value !== undefined);
 
 export class CreateAuctionDto {
   @NormalizeRingNumber()
@@ -61,14 +63,14 @@ export class CreateAuctionDto {
 }
 
 export class UpdateAuctionDto {
-  @IsOptional()
+  @IfPresent()
   @Trim()
   @IsString()
   @Length(LENGTHS.title.min, LENGTHS.title.max)
   @Matches(SINGLE_LINE_TEXT_PATTERN)
   title?: string;
 
-  @IsOptional()
+  @IfPresent()
   @Trim()
   @IsString()
   @Length(LENGTHS.description.min, LENGTHS.description.max)

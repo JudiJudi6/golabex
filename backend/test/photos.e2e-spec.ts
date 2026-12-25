@@ -2,8 +2,10 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import sharp from 'sharp';
 import request, { type Response } from 'supertest';
+import { PhotosService } from '../src/auctions/photos.service.js';
 import { StorageService } from '../src/auctions/storage.service.js';
 import { AfterCommit } from '../src/common/after-commit.js';
+import type { AuthUser } from '../src/common/auth/auth-user.js';
 import { ApiError } from '../src/common/errors/api-error.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { accessCookie, Client, cookieHeader, type SessionCookies, signedInAs, uniqueIp } from './auth-helpers.js';
@@ -15,20 +17,27 @@ const SIGNED_PREFIX = 'https://storage.example.test/signed/';
 type Upload = { name?: string; field?: string; buffer: Buffer; contentType?: string };
 type PhotoList = { photos: { id: string; url: string | null }[] };
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 class FakeStorage {
   readonly uploaded = new Map<string, Buffer>();
   readonly removed: string[][] = [];
   failUploadAt: number | null = null;
   failRemove = false;
   private uploadCalls = 0;
-  private gate: { waiting: number; release: () => void; opened: Promise<void> } | null = null;
+  private gate: { waiting: number; reached: () => void; release: () => void; opened: Promise<void> } | null = null;
 
-  holdUploadsUntil(waiting: number): void {
-    let release = (): void => undefined;
-    const opened = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.gate = { waiting, release, opened };
+  holdUploadsUntil(waiting: number): Promise<void> {
+    const opened = deferred();
+    const firstHeld = deferred();
+    this.gate = { waiting, reached: firstHeld.resolve, release: opened.resolve, opened: opened.promise };
+    return firstHeld.promise;
   }
 
   async upload(storageKey: string, body: Buffer): Promise<void> {
@@ -39,6 +48,7 @@ class FakeStorage {
     const gate = this.gate;
     if (gate !== null && gate.waiting > 0) {
       gate.waiting -= 1;
+      gate.reached();
       if (gate.waiting === 0) {
         gate.release();
       }
@@ -230,18 +240,30 @@ describe('Auction photos', () => {
       const breeder = await signedInAs(app, 'BREEDER');
       const auctionId = await activeOf(breeder.session);
       await withPhotos(breeder.session, auctionId, 2);
-      storage.holdUploadsUntil(2);
-      const [first, second] = await Promise.all([
-        upload(breeder.session, auctionId, await photos(3)),
-        upload(breeder.session, auctionId, await photos(3)),
-      ]);
-      expect([first.status, second.status].sort()).toEqual([201, 409]);
-      const loser = first.status === 409 ? first : second;
-      expect(errorOf(loser).code).toBe('PHOTO_LIMIT');
+      void storage.holdUploadsUntil(2);
+      const user: AuthUser = { id: breeder.id, role: 'BREEDER', sessionId: UNKNOWN_ID, mfa: false };
+      const files = await photos(3);
+      const results = await Promise.allSettled([0, 1].map(() => app.get(PhotosService).add(user, auctionId, files)));
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.find((result) => result.status === 'rejected')?.reason).toMatchObject({ code: 'PHOTO_LIMIT' });
       expect(await rowsOf(auctionId)).toBe(5);
       const keys = await prisma.auctionPhoto.findMany({ where: { auctionId }, select: { storageKey: true } });
       expect([...storage.uploaded.keys()].sort()).toEqual(keys.map((photo) => photo.storageKey).sort());
       expect(storage.removed.at(-1)).toHaveLength(3);
+    });
+
+    it('VE24 refuses a second parallel upload of the same breeder with 503 and still serves another breeder', async () => {
+      const [slow, other] = [await signedInAs(app, 'BREEDER'), await signedInAs(app, 'BREEDER')];
+      const [slowAuction, otherAuction] = [await activeOf(slow.session), await activeOf(other.session)];
+      const held = storage.holdUploadsUntil(2);
+      const first = upload(slow.session, slowAuction, await photos(1)).then((response) => response);
+      await held;
+      const second = await upload(slow.session, slowAuction, await photos(1));
+      expect(second.status).toBe(503);
+      expect(errorOf(second).code).toBe('SERVICE_BUSY');
+      expect((await upload(other.session, otherAuction, await photos(1))).status).toBe(201);
+      expect((await first).status).toBe(201);
+      expect((await upload(slow.session, slowAuction, await photos(1))).status).toBe(201);
     });
 
     it('VE24 rejects the whole request when file 3 of 5 is not an image: 415, no objects and no rows', async () => {
@@ -281,6 +303,15 @@ describe('Auction photos', () => {
       expect(response.status).toBe(415);
       expect(errorOf(response).code).toBe('UNSUPPORTED_IMAGE');
       expect(storage.uploaded.size).toBe(0);
+    });
+
+    it('V29 ignores the client file name and stores the photo under a server generated key', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const auctionId = await draftOf(breeder.session);
+      const response = await upload(breeder.session, auctionId, [{ buffer: await jpeg(), name: '../../x.webp' }]);
+      expect(response.status).toBe(201);
+      const [photo] = await prisma.auctionPhoto.findMany({ where: { auctionId } });
+      expect(photo?.storageKey).toMatch(new RegExp(`^${auctionId}/[0-9a-f-]{36}\\.webp$`));
     });
 
     it('V29 keeps multipart refused outside the photo route and refuses other content types on it', async () => {

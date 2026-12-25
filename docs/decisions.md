@@ -244,7 +244,7 @@ Druga oferta czeka na zwolnienie blokady i waliduje się względem nowej ceny. O
 wyjątku z wnętrza transakcji: callback zwraca obiekt wyniku, a zdarzenie `BID_REJECTED` jest zapisywane osobno po
 wycofaniu (ENG-4). Przekroczenie `lock_timeout` albo `transaction timeout` → 503 `SERVICE_BUSY` z `Retry-After`;
 deadlock (40P01) → jedno ponowienie, potem 503 (ENG-15). Stała kolejność blokad w transakcjach wielu wierszy:
-aukcja → płatność → sesje płatności.
+użytkownik → aukcja → płatność → sesje płatności (użytkownik dodany w E4: blokada konta i publikacja szkicu, D31).
 
 **Odrzucone.** Blokada w pamięci procesu (nie działa przy więcej niż jednej instancji); optymistyczna wersja z
 ponawianiem (więcej kodu, ten sam efekt przy tej skali); `SERIALIZABLE` (wymaga obsługi ponowień).
@@ -287,7 +287,9 @@ Drugi kanał zapisu przez WebSocket podwoiłby powierzchnię ataku i ominąłby 
 3. Każde zdjęcie **przekodowane biblioteką `sharp`** do WebP, maks. 2048 px, bez metadanych (EXIF/GPS znika,
    plik-poliglota przestaje istnieć, bo zapisujemy nowe piksele, nie oryginalne bajty). Limit pikseli wejścia
    (`limitInputPixels: 25 000 000`) chroni przed bombą dekompresyjną; pliki przetwarzane sekwencyjnie,
-   `sharp.concurrency(1)`, najwyżej 2 równoległe żądania uploadu w procesie (nadmiar → 503 `SERVICE_BUSY`) (ENG-17).
+   `sharp.concurrency(1)`, najwyżej 2 równoległe żądania uploadu w procesie, w tym **najwyżej 1 na użytkownika** (nadmiar → 503
+   `SERVICE_BUSY`) (ENG-17). Miejsce jest zajęte już podczas odbierania ciała, więc bez limitu na użytkownika jeden
+   hodowca, wysyłając dane bardzo wolno, zajmowałby oba miejsca i blokował zdjęcia innym (/cso E4; reszta ryzyka: SD39).
    Żądanie jest „wszystko albo nic”: najpierw walidacja i przekodowanie wszystkich plików, potem upload, potem jedna
    transakcja; każdy błąd usuwa obiekty wgrane w tym żądaniu (DX-10).
 4. Nazwa obiektu generowana przez serwer (`<auctionId>/<uuid>.webp`); nazwa pliku od klienta nigdzie nie trafia.
@@ -733,6 +735,11 @@ staje się nieważna, gdy szkic leży kilka dni, i oznacza czas wybrany przez kl
 6. Widoczność rozstrzyga jedna czysta funkcja `canViewAuction(auction, viewer)` (DRAFT tylko właściciel; BLOCKED
    i CANCELLED właściciel i admin; reszta publicznie), używana przez szczegóły, historię ofert, podpisywanie zdjęć,
    WS `join`, checkout i katalog (ENG-19).
+7. Publikacja najpierw blokuje wiersz sprzedawcy (`SELECT status FROM users … FOR SHARE`) i odmawia 401, gdy konto
+   nie jest `ACTIVE` (/review E4). Guard sprawdza konto przed transakcją, a blokada konta (D29, D34) przełącza tylko
+   aukcje `ACTIVE`. Bez wspólnej blokady szkic opublikowany w trakcie blokady konta zostawał aktywną aukcją
+   zablokowanego hodowcy. `FOR SHARE` koliduje z `UPDATE users` w `block`: albo publikacja czeka i widzi `BLOCKED`,
+   albo blokada czeka i widzi aukcję `ACTIVE`. Kolejność blokad: D9.
 
 **Odrzucone.** Tworzenie aukcji razem ze zdjęciami w jednym żądaniu multipart (poluzowałoby D4 dla zwykłej
 operacji); dodawanie zdjęć po pierwszej ofercie (bait and switch, T37); bezwzględny `endsAt` sprawdzany przy

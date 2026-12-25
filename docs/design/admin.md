@@ -37,7 +37,7 @@ Zagrożenia: T19, T32, T33; MUC10.
 | Reports | lista `OPEN`; oddalenie / blokada aukcji z notatką | zgłoszenie `DISMISSED` / `ACTION_TAKEN` |
 | Security events | filtry: typ, poziom, użytkownik, zakres czasu; tylko odczyt; `details` jako escapowany JSON w `<pre>`; `SUSPICIOUS_BID` i `PAID_AFTER_EXPIRY` linkują do aukcji | - |
 
-Kolejność blokad w transakcjach blokady: aukcja → płatność → sesje płatności (ENG-15). UI modali i nakładek: `ui.md`
+Kolejność blokad w transakcjach blokady: użytkownik → aukcja → płatność → sesje płatności (ENG-15, D31). UI modali i nakładek: `ui.md`
 §9 (DES-13).
 
 ## 3. CLI (`backend/src/cli`)

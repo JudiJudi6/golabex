@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { Response } from 'supertest';
+import { blockSellerAuctions } from '../src/auctions/seller-block.js';
 import { StorageService } from '../src/auctions/storage.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { accessCookie, adminWithMfa, Client, type SessionCookies, signedInAs } from './auth-helpers.js';
@@ -226,6 +227,37 @@ describe('Auction lists for owners and admins', () => {
       expect((await client().post(`/admin/users/${breeder.id}/unblock`, undefined, accessCookie(admin.session))).status).toBe(200);
       expect((await statusOf(active)).status).toBe('BLOCKED');
       expect(await prisma.auctionRevision.count({ where: { auctionId: active, actorId: admin.id } })).toBe(1);
+    });
+
+    it('VE32 refuses to publish a draft when the account is blocked while the request is in flight', async () => {
+      const admin = await adminWithMfa(app);
+      const breeder = await signedInAs(app, 'BREEDER');
+      const draft = await draftOf(breeder.session);
+      const waitingForLock = async () => {
+        const rows = await prisma.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        return (rows[0]?.waiting ?? 0) > 0;
+      };
+      let published: Promise<Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: breeder.id }, data: { status: 'BLOCKED' } });
+        expect(await blockSellerAuctions(tx, breeder.id, admin.id)).toBe(0);
+        let settled = false;
+        published = client()
+          .post(`/auctions/${draft}/publish`, undefined, accessCookie(breeder.session))
+          .then((response) => {
+            settled = true;
+            return response;
+          });
+        while (!settled && !(await waitingForLock())) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      });
+      const response = await published;
+      expect((await statusOf(draft)).status).toBe('DRAFT');
+      expect(response?.status).toBe(401);
+      expect(await prisma.auctionRevision.count({ where: { auctionId: draft } })).toBe(1);
     });
   });
 });

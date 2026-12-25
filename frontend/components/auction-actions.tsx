@@ -37,23 +37,25 @@ function useAction(run: () => Promise<AuctionDetail>, onDone: (auction: AuctionD
     }
   }
 
-  return { open, setOpen, pending, failure, confirm, close: () => setFailure(null) };
+  function close() {
+    setOpen(false);
+    setFailure(null);
+  }
+
+  return { open, show: () => setOpen(true), pending, failure, confirm, close };
 }
 
 export function PublishAction({ auction, onDone, onConflict, disabled = false }: ActionProps) {
   const action = useAction(() => api.post<AuctionDetail>(`/auctions/${encodeURIComponent(auction.id)}/publish`), onDone, onConflict);
   return (
     <>
-      <Button type="button" disabled={disabled} onClick={() => action.setOpen(true)}>
+      <Button type="button" disabled={disabled} onClick={action.show}>
         Publish auction
       </Button>
       <Dialog
         open={action.open}
         title="Publish this auction?"
-        onClose={() => {
-          action.setOpen(false);
-          action.close();
-        }}
+        onClose={action.close}
       >
         <p>
           It goes live now and ends {auction.durationHours} hours later. You can edit the title, description and photos until the
@@ -61,7 +63,7 @@ export function PublishAction({ auction, onDone, onConflict, disabled = false }:
         </p>
         <FailureNotice failure={action.failure} />
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={() => action.setOpen(false)}>
+          <Button type="button" variant="secondary" onClick={action.close}>
             Not yet
           </Button>
           <Button type="button" disabled={action.pending} onClick={() => void action.confirm()}>
@@ -78,21 +80,18 @@ export function CancelAction({ auction, onDone, onConflict }: Omit<ActionProps, 
   const draft = auction.status === 'DRAFT';
   return (
     <>
-      <Button type="button" variant="secondary-danger" onClick={() => action.setOpen(true)}>
+      <Button type="button" variant="secondary-danger" onClick={action.show}>
         {draft ? 'Cancel draft' : 'Cancel auction'}
       </Button>
       <Dialog
         open={action.open}
         title={draft ? 'Cancel this draft?' : 'Cancel this auction?'}
-        onClose={() => {
-          action.setOpen(false);
-          action.close();
-        }}
+        onClose={action.close}
       >
         <p>{draft ? "It won't be published. This can't be undone." : "It's removed from the catalog. This can't be undone."}</p>
         <FailureNotice failure={action.failure} />
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={() => action.setOpen(false)}>
+          <Button type="button" variant="secondary" onClick={action.close}>
             {draft ? 'Keep draft' : 'Keep auction'}
           </Button>
           <Button type="button" variant="danger" disabled={action.pending} onClick={() => void action.confirm()}>

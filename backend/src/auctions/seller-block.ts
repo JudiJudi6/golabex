@@ -1,5 +1,14 @@
-import type { Prisma } from '../generated/prisma/client.js';
+import { ApiError } from '../common/errors/api-error.js';
+import type { Prisma, UserStatus } from '../generated/prisma/client.js';
 import { SELLER_BLOCKED_REASON } from './auctions.constants.js';
+
+export async function lockActiveSeller(tx: Prisma.TransactionClient, sellerId: string): Promise<void> {
+  const rows = await tx.$queryRaw<{ status: UserStatus }[]>`
+    SELECT status FROM users WHERE id = ${sellerId}::uuid FOR SHARE`;
+  if (rows[0]?.status !== 'ACTIVE') {
+    throw new ApiError('UNAUTHENTICATED');
+  }
+}
 
 export async function blockSellerAuctions(tx: Prisma.TransactionClient, sellerId: string, actorId: string): Promise<number> {
   const blocked = await tx.auction.updateManyAndReturn({

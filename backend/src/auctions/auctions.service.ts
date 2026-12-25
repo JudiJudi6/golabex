@@ -29,6 +29,7 @@ import {
 } from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
 import { lockEditableAuction } from './editable-auction.js';
+import { lockActiveSeller } from './seller-block.js';
 import { StorageService } from './storage.service.js';
 
 const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
@@ -188,6 +189,7 @@ export class AuctionsService {
 
   async publish(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
     await this.prisma.$transaction(async (tx) => {
+      await lockActiveSeller(tx, user.id);
       const published = await tx.$queryRaw<{ ends_at: Date }[]>`
         UPDATE auctions
         SET status = 'ACTIVE', ends_at = clock_timestamp() + make_interval(hours => duration_hours)
