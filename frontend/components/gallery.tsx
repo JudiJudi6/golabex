@@ -44,7 +44,7 @@ export function Gallery({ title, photos, onBroken }: GalleryProps) {
           <button type="button" aria-label="Previous photo" className={STEP_BUTTON} onClick={() => show(index - 1)}>
             <span aria-hidden="true">‹</span>
           </button>
-          <ul className="flex flex-1 gap-2 overflow-x-auto">
+          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
             {photos.map((photo, position) => (
               <li key={photo.id} className="w-20 shrink-0">
                 <button

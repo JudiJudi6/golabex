@@ -14,7 +14,7 @@ export function AuctionUnavailable() {
 }
 
 export function AuctionFailure({ failure, onRetry }: { failure: ApiFailure; onRetry: () => void }) {
-  if (failure.status === 404) {
+  if (failure.status === 404 || failure.status === 400) {
     return <AuctionUnavailable />;
   }
   return (

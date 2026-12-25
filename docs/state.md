@@ -52,20 +52,17 @@ i `/document-release`. W bazie dev konta `/qa` E3: `qa-admin-1`, `qa-buyer-1..3`
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 i §12 | backend T1-T9 kompletny; `/plan-design-review` ekranów zrobiony (DE1-DE16, §12); frontend T10a-T10f zrobione (logika, CSP, katalog, strona aukcji, nowa aukcja, edycja ze zdjęciami, moje aukcje, admin aukcji z historią); gałąź **nie wypchnięta** od T9 | T10g, T11 |
+| E4 Aukcje i zdjęcia | gałąź `feat/e4-auctions` (od `feat/e3-rbac`), `docs/design/auctions.md` §8 i §12 | backend T1-T9 kompletny; `/plan-design-review` ekranów zrobiony (DE1-DE16, §12); frontend T10a-T10g zrobiony, `/qa` 2026-12-25 (3 defekty naprawione); gałąź **nie wypchnięta** od T9 | T11 |
 | README po angielsku, bez imion i nazwisk | `README.md`, `CLAUDE.md:9`, `docs/state.md` (Znane problemy) | decyzja użytkownika 2026-12-24; zrobić **przy najbliższym pushu**; `docs/raport.md:7` (skład zespołu, PDF §8) zmieniać dopiero po pytaniu | przed `git push` |
 
 ## Następny krok
 
-**E4: T10g, potem T11.** **T10g** (`/qa` na przebudowanym stosie: `docker compose up -d --build`, `pnpm cli:seed-dev` daje
-aukcje demo `breeder1`; 375 i 1280 px; V32, Caddy 27 MB → 413 (VE24), każdy stan §12.9; sprawdzić, że nagłówek CSP
-ma origin Supabase, czyli że `process.env['SUPABASE_URL']` w `frontend/proxy.ts` jest czytane w czasie działania Next 16;
-zdjęcia gołębi CC do katalogu tymczasowego, nie do repo), **T11** (`/review` + `/cso`, `08`, `09`, `12`,
-`fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`, `/design-review`).
+**E4: T11**: `/review` + `/cso` na `feat/e3-rbac..feat/e4-auctions`, `08`, `09`, `12` (w tym test grep `Unsafe(` dla V33),
+`fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`, `state.md`, `/document-release`, `/design-review`.
 Jeden commit na zadanie, opisy commitów i PR po angielsku. Przy najbliższym `git push` (zapytać użytkownika) README po
 angielsku bez imion i nazwisk (wiersz w „W toku”), potem PR #6 dla `feat/e4-auctions` na `feat/e3-rbac`.
 Testy e2e podmieniają `StorageService` atrapą, klucze Supabase niepotrzebne do testów. Sprawdzenie:
-`pnpm --filter frontend test` (94/94 przy T10f), `pnpm --filter frontend lint`, `pnpm --filter frontend typecheck`;
+`pnpm --filter frontend test` (97/97 przy T10g), `pnpm --filter frontend lint`, `pnpm --filter frontend typecheck`;
 backend bez zmian od T9 (unit 137, e2e 253).
 Pytania do użytkownika tylko krytyczne (preferencja z 2026-12-24).
 
@@ -89,7 +86,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Port 5432 na maszynie Łukasza zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
 | `/account/security`: komunikat sukcesu z włączenia MFA zostaje nad późniejszym błędem wyłączania; wylogowanie z tej strony kończy na `/login?next=/account/security` zamiast `/` (/qa 2026-12-24, ISSUE-004, ISSUE-005, niskie) | kosmetyka, bez wpływu na bezpieczeństwo | 2026-12-24 |
-| E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); ręczne `?page=7` na `/admin/users` ląduje na stronie 1 zamiast ostatniej; przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
+| E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
+| E4 UI (/qa 2026-12-25, niskie): dialog filtrów na telefonie nie ma widocznego przycisku zamknięcia (działa Escape, Apply i Clear filters) | wygoda; do `/design-review` w T11 | 2026-12-25 |
 | E3 UI (/design-review 2026-12-24, kosmetyka): nazwa użytkownika w nagłówku w `muted` wygląda jak nieaktywny link; znak marki 28 px wysokości; komórki tabel wyrównane do góry przy przycisku 44 px; e-mail w dialogu przeglądu łamany w środku | wygląd, bez wpływu na bezpieczeństwo; `12` §3.4 | 2026-12-24 |
 | Pełne e2e na Windows padało natywnym błędem Node `0xC0000409` (w Git Bash exit 127) w losowym miejscu; od E4 T7 prawie zawsze: natywny dodatek (`sharp`, wcześniej rzadziej `argon2`) załadowany w kontekście vm jednego pliku Jest psuje proces po zniszczeniu tego kontekstu (bez `sharp` 7/7 zielonych, z `sharp` 1/3) | od E4 T8 każdy plik e2e w świeżym procesie (`maxWorkers: 1`, `workerIdleMemoryLimit: '1MB'` w `backend/test/jest-e2e.config.cjs`; dalej jeden plik naraz na wspólnej bazie): 6/6 pełnych przebiegów zielonych; SD36 | 2026-12-24 |
 | `/cso` E2 i E3 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |

@@ -27,6 +27,14 @@ export function pageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
+export function correctedPage<T>(data: Page<T> | null, page: number): number | null {
+  if (data === null || data.items.length > 0) {
+    return null;
+  }
+  const last = pageCount(data.total, data.pageSize);
+  return page > last ? last : null;
+}
+
 export function listQuery(params: Readonly<Record<string, string | number | null | undefined>>): string {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {

@@ -21,6 +21,7 @@ import { useAuth } from '@/lib/auth-context';
 import { activeFilterCount, type CatalogFilters, catalogParams, parseCatalogFilters, withoutFilters } from '@/lib/catalog-query';
 import { listQuery, type Page, PAGE_SIZE, pageCount, pickAllowed, SEARCH_MAX_LENGTH, searchTerm } from '@/lib/list-query';
 import { formatPln, parsePln } from '@/lib/money';
+import { useExistingPage } from '@/lib/use-existing-page';
 import { useNow } from '@/lib/use-now';
 import { formValues } from '@/lib/use-submit';
 
@@ -281,6 +282,8 @@ function Catalog() {
       refresh();
     }
   }, [data, live, now, refresh]);
+
+  useExistingPage(data, filters.page, (page) => `/${listQuery(catalogParams({ ...filters, page }))}`);
 
   const activeCount = activeFilterCount(filters);
 

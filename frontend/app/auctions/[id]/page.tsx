@@ -136,13 +136,13 @@ function AuctionPage() {
     <div className="flex flex-col gap-4">
       <NoticeText notice={notice} auction={detail} />
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <Gallery title={detail.title} photos={detail.photos} onBroken={refreshPhotosOnce} />
           <h1 className="break-words text-2xl font-semibold">{detail.title}</h1>
         </div>
         <aside
           aria-label="Price and status"
-          className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 lg:sticky lg:top-4 lg:row-span-2"
+          className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 lg:sticky lg:top-4 lg:row-span-2"
         >
           <div>
             <AuctionStatusBadge auction={detail} nowMs={now} />
@@ -182,8 +182,8 @@ function AuctionPage() {
             </Link>
           ) : null}
         </aside>
-        <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-col gap-4">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
             <dt className="text-muted">Ring</dt>
             <dd className="break-all font-mono">{detail.ringNumber}</dd>
             <dt className="text-muted">Breed</dt>

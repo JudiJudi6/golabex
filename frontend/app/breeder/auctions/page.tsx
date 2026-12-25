@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
 import { AuctionCell } from '@/components/auction-cell';
 import { AuctionStatusBadge } from '@/components/auction-photo';
@@ -12,6 +12,7 @@ import { listQuery, PAGE_SIZE, pageCount, parsePage, pickAllowed } from '@/lib/l
 import { formatPln } from '@/lib/money';
 import { useDoneNotice } from '@/lib/use-done-notice';
 import { useNow } from '@/lib/use-now';
+import { useExistingPage } from '@/lib/use-existing-page';
 import { usePagedList } from '@/lib/use-paged-list';
 import { formValues } from '@/lib/use-submit';
 
@@ -68,11 +69,7 @@ function MyAuctions() {
     router.replace(`${BASE}${listQuery(next)}`);
   }
 
-  useEffect(() => {
-    if (data !== null && data.items.length === 0 && page > 1) {
-      router.replace(`${BASE}${listQuery({ status, page: Math.min(page - 1, pageCount(data.total, PAGE_SIZE)) })}`);
-    }
-  }, [data, page, status, router]);
+  useExistingPage(data, page, (next) => `${BASE}${listQuery({ status, page: next })}`);
 
   return (
     <section className="flex flex-col gap-4">

@@ -138,8 +138,10 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   - [x] **T10d** strona aukcji `/auctions/[id]` (§12.4): galeria, licznik, blok właściciela, dialogi publikacji i anulowania.
   - [x] **T10e** `/breeder/auctions/new` i `/breeder/auctions/[id]/edit` (§12.5, §12.6) z `PhotoManager`.
   - [x] **T10f** `/breeder/auctions` (§12.7), `/admin/auctions` i `/admin/auctions/[id]` (§12.8), tekst modala blokady.
-  - [ ] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta z `seed-dev`, zdjęcia gołębi CC z katalogu
-    tymczasowego): V32 (`<script>` w tytule i opisie), Caddy 27 MB → 413 (VE24), każdy stan z §12.9.
+  - [x] **T10g** `/qa` na przebudowanym stosie (375 i 1280 px, konta syntetyczne, zdjęcia wygenerowane zamiast CC): V32 i
+    27 MB → 413 (VE24) potwierdzone. Naprawione: strona aukcji szersza niż ekran 375 px; strona listy za końcem
+    (`useExistingPage`, wspólne dla wszystkich list) i zły identyfikator w adresie (400 pokazywane jak 404). Nieodtworzone
+    w przeglądarce stany z §12.9: 429, `STORAGE_UNAVAILABLE`, `SERVICE_BUSY`, brak sieci, szkielety, `url: null`.
 - [ ] **T11 (P1)** zamknięcie: `/review` + `/cso`, `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`,
   `state.md`, `/document-release`.
 

@@ -11,6 +11,7 @@ import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage } from '@/lib/list-query';
 import { ROLE_LABELS } from '@/lib/models';
 import { describeRevision, titleFromHistory } from '@/lib/revisions';
+import { useExistingPage } from '@/lib/use-existing-page';
 import { usePagedList } from '@/lib/use-paged-list';
 
 const COLUMNS = 3;
@@ -102,11 +103,7 @@ function HistoryContent() {
   const data = list.data;
   const title = auctionTitle ?? (page === 1 && data !== null ? titleFromHistory(data.items) : null);
 
-  useEffect(() => {
-    if (data !== null && data.items.length === 0 && page > 1) {
-      router.replace(`${base}${listQuery({ page: Math.min(page - 1, pageCount(data.total, PAGE_SIZE)) })}`);
-    }
-  }, [base, data, page, router]);
+  useExistingPage(data, page, (next) => `${base}${listQuery({ page: next })}`);
 
   return (
     <section className="flex flex-col gap-4">
@@ -114,7 +111,7 @@ function HistoryContent() {
         ← Auctions
       </Link>
       <h1 className="break-words text-2xl font-semibold">{title === null ? 'Auction history' : `History: ${title}`}</h1>
-      {list.failure?.status === 404 ? (
+      {list.failure?.status === 404 || list.failure?.status === 400 ? (
         <p>This auction doesn&apos;t exist.</p>
       ) : list.failure !== null ? (
         <ListFailure failure={list.failure} onRetry={list.refresh} />
