@@ -9,6 +9,7 @@ export type WonAuctionView = {
   auctionId: string;
   title: string;
   finalPrice: number;
+  auctionBlocked: boolean;
   payment: { id: string; status: PaymentStatus; dueAt: Date; paidAt: Date | null };
 };
 
@@ -23,7 +24,7 @@ export class WonAuctionsService {
       this.prisma.payment.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: { id: true, amount: true, status: true, dueAt: true, paidAt: true, auction: { select: { id: true, title: true } } },
+        select: { id: true, amount: true, status: true, dueAt: true, paidAt: true, auction: { select: { id: true, title: true, status: true } } },
         ...pageWindow(page),
       }),
     ]);
@@ -32,6 +33,7 @@ export class WonAuctionsService {
         auctionId: payment.auction.id,
         title: payment.auction.title,
         finalPrice: payment.amount,
+        auctionBlocked: payment.auction.status === 'BLOCKED',
         payment: { id: payment.id, status: payment.status, dueAt: payment.dueAt, paidAt: payment.paidAt },
       })),
       page,

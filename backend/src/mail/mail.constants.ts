@@ -23,4 +23,5 @@ export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = 
   'auction-sold': 10,
   'auction-ended-no-bids': 10,
   'payment-confirmed': 10,
+  'auction-blocked': 10,
 };

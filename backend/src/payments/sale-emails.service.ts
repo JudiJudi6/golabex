@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { BlockedAuction } from '../auctions/block-auctions.js';
 import type { UserStatus } from '../generated/prisma/client.js';
 import { type MailMessage, MailService } from '../mail/mail.service.js';
 import type { MailTemplateName } from '../mail/mail.templates.js';
@@ -44,6 +45,16 @@ export class SaleEmailsService {
       this.send(buyer, 'payment-confirmed', { auctionTitle: title, amount, recipient: 'buyer' }),
       this.send(seller, 'payment-confirmed', { auctionTitle: title, amount, recipient: 'seller' }),
     ]);
+  }
+
+  async auctionBlocked({ id, previousStatus }: BlockedAuction, reasonForSeller: string | null): Promise<void> {
+    const { title, seller, payment } = await this.prisma.auction.findUniqueOrThrow({ where: { id }, select: SALE_SELECT });
+    if (reasonForSeller !== null) {
+      await this.send(seller, 'auction-blocked', { auctionTitle: title, recipient: 'seller', reason: reasonForSeller });
+    }
+    if (payment !== null && previousStatus === 'AWAITING_PAYMENT') {
+      await this.send(payment.buyer, 'auction-blocked', { auctionTitle: title, recipient: 'winner' });
+    }
   }
 
   private async send<K extends MailTemplateName>(recipient: Recipient, template: K, data: MailMessage<K>['data']): Promise<void> {

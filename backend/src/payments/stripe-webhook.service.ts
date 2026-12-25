@@ -23,6 +23,8 @@ type LockedPayment = {
 
 type Refusal = Pick<SecurityEventInput, 'type' | 'severity'> & { reason: string };
 
+const AUCTION_BLOCKED = 'auction_blocked';
+
 function assess(session: PaidSession, payment: LockedPayment | null): { payable: LockedPayment } | { refusal: Refusal } {
   if (session.payment_status !== 'paid') {
     return { refusal: { type: 'PAYMENT_NOT_PAID', severity: 'WARN', reason: session.payment_status } };
@@ -38,6 +40,9 @@ function assess(session: PaidSession, payment: LockedPayment | null): { payable:
   }
   if (payment.status === 'PAID') {
     return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'already_paid' } };
+  }
+  if (payment.status === 'PENDING' && payment.auctionStatus === 'BLOCKED') {
+    return { refusal: { type: 'PAID_AFTER_EXPIRY', severity: 'HIGH', reason: AUCTION_BLOCKED } };
   }
   if (payment.status !== 'PENDING' || payment.auctionStatus !== 'AWAITING_PAYMENT') {
     return { refusal: { type: 'PAID_AFTER_EXPIRY', severity: 'HIGH', reason: 'payment_closed' } };
@@ -86,6 +91,10 @@ export class StripeWebhookService {
       const { type, severity, reason } = assessment.refusal;
       const details = { reason, stripeSessionId: session.id, ...(payment !== null && { paymentId: payment.id, auctionId: payment.auctionId }) };
       await this.events.record({ type, severity, context, userId: payment?.buyerId, details }, tx);
+      if (payment !== null && reason === AUCTION_BLOCKED) {
+        await tx.payment.update({ where: { id: payment.id }, data: { status: 'EXPIRED' } });
+        await tx.paymentCheckoutSession.update({ where: { stripeSessionId: session.id }, data: { status: 'COMPLETE' } });
+      }
       return null;
     }
     const { id, auctionId, now } = assessment.payable;

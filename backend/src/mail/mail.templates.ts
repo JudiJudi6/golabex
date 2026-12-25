@@ -14,6 +14,7 @@ export type MailTemplates = {
   'auction-sold': { auctionTitle: string; amount: number; dueAt: Date };
   'auction-ended-no-bids': { auctionTitle: string };
   'payment-confirmed': { auctionTitle: string; amount: number; recipient: 'buyer' | 'seller' };
+  'auction-blocked': { auctionTitle: string } & ({ recipient: 'winner' } | { recipient: 'seller'; reason: string });
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -116,6 +117,18 @@ const renderers: Renderers = {
           'A GolabEx buyer paid for your pigeon',
           `The buyer paid ${formatPln(amount)} for "${auctionTitle}".`,
           `${appOrigin}/breeder/auctions`,
+        ),
+  'auction-blocked': (data, appOrigin) =>
+    data.recipient === 'seller'
+      ? withLink(
+          'A moderator blocked your GolabEx auction',
+          `A moderator blocked "${data.auctionTitle}". It is no longer visible to buyers. Reason from the moderator: ${data.reason}`,
+          `${appOrigin}/breeder/auctions`,
+        )
+      : withLink(
+          'An auction you won on GolabEx was removed',
+          `A moderator removed "${data.auctionTitle}", so the sale is cancelled. Do not pay for it. If you already paid, we will refund you.`,
+          `${appOrigin}/account/won`,
         ),
 };
 
