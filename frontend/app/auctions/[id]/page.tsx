@@ -5,10 +5,12 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { type RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CancelAction, PublishAction } from '@/components/auction-actions';
 import { bidCountText } from '@/components/auction-card';
+import { AuctionModeration } from '@/components/auction-moderation';
 import { AuctionStatusBadge } from '@/components/auction-photo';
 import { BidHistory } from '@/components/bid-history';
 import { BidPanel } from '@/components/bid-panel';
 import { Gallery } from '@/components/gallery';
+import { ReportAuction } from '@/components/report-auction';
 import { Button, ButtonLink, Notice, StatusBadge } from '@/components/ui';
 import { AuctionFailure } from '@/components/unavailable';
 import { WinnerBlock } from '@/components/winner-block';
@@ -86,7 +88,13 @@ function OwnerBlock({ auction, nowMs, onDone, onConflict }: OwnerProps) {
     );
   }
   if (auction.status === 'BLOCKED') {
-    return <Notice tone="error">This auction was blocked by a moderator.</Notice>;
+    return (
+      <Notice tone="error">
+        <span className="whitespace-pre-wrap break-words">
+          Blocked by a moderator{auction.blockedReason === null ? '.' : `: ${auction.blockedReason}`}
+        </span>
+      </Notice>
+    );
   }
   if (auction.status === 'CANCELLED') {
     return <p className="text-sm text-muted">You cancelled this auction.</p>;
@@ -343,12 +351,15 @@ function AuctionPage({ id }: { id: string }) {
             />
           ) : null}
           {me?.role === 'ADMIN' ? (
-            <Link
-              href={`/admin/auctions/${encodeURIComponent(detail.id)}`}
-              className="flex min-h-11 items-center text-primary underline underline-offset-4 hover:text-primary-hover"
-            >
-              View history
-            </Link>
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <AuctionModeration auction={detail} nowMs={now} onChanged={reload} />
+              <Link
+                href={`/admin/auctions/${encodeURIComponent(detail.id)}`}
+                className="flex min-h-11 items-center self-start text-primary underline underline-offset-4 hover:text-primary-hover"
+              >
+                View history
+              </Link>
+            </div>
           ) : null}
         </aside>
         <div className="flex min-w-0 flex-col gap-4">
@@ -370,6 +381,7 @@ function AuctionPage({ id }: { id: string }) {
               <p className="whitespace-pre-wrap break-words">{detail.description}</p>
             </section>
           )}
+          <ReportAuction auctionId={detail.id} isOwner={owner} />
         </div>
       </div>
       {access === 'open' && !bidFormVisible ? (

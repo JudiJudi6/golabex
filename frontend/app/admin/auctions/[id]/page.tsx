@@ -2,16 +2,19 @@
 
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
+import { AuctionModeration } from '@/components/auction-moderation';
+import { AuctionStatusBadge } from '@/components/auction-photo';
 import { Pagination, TableScroll, TableSkeleton } from '@/components/ui';
-import { api } from '@/lib/api-client';
-import type { AuctionDetail, Revision } from '@/lib/auctions';
+import type { Revision } from '@/lib/auctions';
 import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage } from '@/lib/list-query';
 import { ROLE_LABELS } from '@/lib/models';
 import { describeRevision, titleFromHistory } from '@/lib/revisions';
+import { useAuctionDetail } from '@/lib/use-auction';
 import { useExistingPage } from '@/lib/use-existing-page';
+import { useNow } from '@/lib/use-now';
 import { usePagedList } from '@/lib/use-paged-list';
 
 const COLUMNS = 3;
@@ -72,36 +75,16 @@ function RevisionChanges({ changes }: { changes: unknown }) {
   );
 }
 
-function useAuctionTitle(id: string): string | null {
-  const [title, setTitle] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .get<AuctionDetail>(`/auctions/${encodeURIComponent(id)}`)
-      .then((detail) => {
-        if (active) {
-          setTitle(detail.title);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  return title;
-}
-
 function HistoryContent() {
   const { id } = useParams<{ id: string }>();
   const base = `/admin/auctions/${encodeURIComponent(id)}`;
   const page = parsePage(useSearchParams().get('page'));
   const router = useRouter();
   const list = usePagedList<Revision>(`${base}/revisions${listQuery({ page })}`);
-  const auctionTitle = useAuctionTitle(id);
+  const { detail, offset, reload } = useAuctionDetail(id);
+  const now = useNow() + offset;
   const data = list.data;
-  const title = auctionTitle ?? (page === 1 && data !== null ? titleFromHistory(data.items) : null);
+  const title = detail?.title ?? (page === 1 && data !== null ? titleFromHistory(data.items) : null);
 
   useExistingPage(data, page, (next) => `${base}${listQuery({ page: next })}`);
 
@@ -111,6 +94,19 @@ function HistoryContent() {
         ← Auctions
       </Link>
       <h1 className="break-words text-2xl font-semibold">{title === null ? 'Auction history' : `History: ${title}`}</h1>
+      {detail === null ? null : (
+        <div className="flex flex-col items-start gap-3">
+          <AuctionStatusBadge auction={detail} nowMs={now} />
+          <AuctionModeration
+            auction={detail}
+            nowMs={now}
+            onChanged={() => {
+              list.refresh();
+              return reload();
+            }}
+          />
+        </div>
+      )}
       {list.failure?.status === 404 || list.failure?.status === 400 ? (
         <p>This auction doesn&apos;t exist.</p>
       ) : list.failure !== null ? (

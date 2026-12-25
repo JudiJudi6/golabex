@@ -17,7 +17,7 @@ export function RequireRole({ roles, children }: Props) {
 
   useEffect(() => {
     if (status === 'guest') {
-      router.replace(loginPathFor(pathname));
+      router.replace(loginPathFor(`${pathname}${window.location.search}`));
     } else if (status === 'user' && wrongRole) {
       router.replace('/');
     }

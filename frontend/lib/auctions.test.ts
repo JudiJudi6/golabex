@@ -115,6 +115,7 @@ describe('describeRevision', () => {
     expect(describeRevision({ photosAdded: ['a'] })[0]?.summary).toBe('Added 1 photo');
     expect(describeRevision({ photoRemoved: 'a' })[0]?.summary).toBe('Removed a photo');
     expect(describeRevision({ cancelled: { previousStatus: 'DRAFT' } })[0]?.summary).toBe('Cancelled (was Draft)');
+    expect(describeRevision({ unblocked: { status: 'ACTIVE' } })[0]?.summary).toBe('Unblocked');
     expect(describeRevision({ blocked: { previousStatus: 'ACTIVE', reason: 'Seller account blocked' } })[0]).toEqual({
       summary: 'Blocked (was Live)',
       facts: ['Reason: Seller account blocked'],

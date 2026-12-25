@@ -14,9 +14,11 @@ const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname
 const MY_BIDS: NavLink = { href: '/account/bids', label: 'My bids', active: (pathname) => pathname === '/account/bids' };
 const WON: NavLink = { href: WON_PATH, label: 'Won', active: (pathname) => pathname === WON_PATH };
 const ADMIN_LINKS: NavLink[] = [
-  { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
+  { href: '/admin/reports', label: 'Reports', active: (pathname) => pathname.startsWith('/admin/reports') },
   { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
+  { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
   { href: '/admin/auctions', label: 'Auctions', active: (pathname) => pathname.startsWith('/admin/auctions') },
+  { href: '/admin/events', label: 'Events', active: (pathname) => pathname.startsWith('/admin/events') },
   ACCOUNT,
 ];
 const BREEDER_LINKS: NavLink[] = [
