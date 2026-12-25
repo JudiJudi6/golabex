@@ -244,7 +244,7 @@ Druga oferta czeka na zwolnienie blokady i waliduje się względem nowej ceny. O
 wyjątku z wnętrza transakcji: callback zwraca obiekt wyniku, a zdarzenie `BID_REJECTED` jest zapisywane osobno po
 wycofaniu (ENG-4). Przekroczenie `lock_timeout` albo `transaction timeout` → 503 `SERVICE_BUSY` z `Retry-After`;
 deadlock (40P01) → jedno ponowienie, potem 503 (ENG-15). Stała kolejność blokad w transakcjach wielu wierszy:
-aukcja → płatność → sesje płatności.
+użytkownik → aukcja → płatność → sesje płatności (użytkownik dodany w E4: blokada konta i publikacja szkicu, D31).
 
 **Odrzucone.** Blokada w pamięci procesu (nie działa przy więcej niż jednej instancji); optymistyczna wersja z
 ponawianiem (więcej kodu, ten sam efekt przy tej skali); `SERIALIZABLE` (wymaga obsługi ponowień).
@@ -287,12 +287,15 @@ Drugi kanał zapisu przez WebSocket podwoiłby powierzchnię ataku i ominąłby 
 3. Każde zdjęcie **przekodowane biblioteką `sharp`** do WebP, maks. 2048 px, bez metadanych (EXIF/GPS znika,
    plik-poliglota przestaje istnieć, bo zapisujemy nowe piksele, nie oryginalne bajty). Limit pikseli wejścia
    (`limitInputPixels: 25 000 000`) chroni przed bombą dekompresyjną; pliki przetwarzane sekwencyjnie,
-   `sharp.concurrency(1)`, najwyżej 2 równoległe żądania uploadu w procesie (nadmiar → 503 `SERVICE_BUSY`) (ENG-17).
+   `sharp.concurrency(1)`, najwyżej 2 równoległe żądania uploadu w procesie, w tym **najwyżej 1 na użytkownika** (nadmiar → 503
+   `SERVICE_BUSY`) (ENG-17). Miejsce jest zajęte już podczas odbierania ciała, więc bez limitu na użytkownika jeden
+   hodowca, wysyłając dane bardzo wolno, zajmowałby oba miejsca i blokował zdjęcia innym (/cso E4; reszta ryzyka: SD39).
    Żądanie jest „wszystko albo nic”: najpierw walidacja i przekodowanie wszystkich plików, potem upload, potem jedna
    transakcja; każdy błąd usuwa obiekty wgrane w tym żądaniu (DX-10).
 4. Nazwa obiektu generowana przez serwer (`<auctionId>/<uuid>.webp`); nazwa pliku od klienta nigdzie nie trafia.
 5. Bucket prywatny; backend zwraca signed URL ważne 5 min, tylko gdy `canViewAuction` przepuszcza żądającego.
-   Zdjęcia aukcji zablokowanej przestają być dostępne. URL-e są cache'owane w pamięci po `storage_key`, dopóki zostało
+   Zdjęcia aukcji zablokowanej przestają być dostępne najpóźniej po 5 min (URL wydany wcześniej działa do końca
+   ważności; SD38, przegląd /plan-eng-review E4). URL-e są cache'owane w pamięci po `storage_key`, dopóki zostało
    ponad 60 s ważności; błąd podpisu albo awaria Supabase daje `url: null` (placeholder w UI), nigdy 500 (ENG-18).
    Frontend używa zwykłego `<img>`, nie `next/image` (serwer Next nie proxy'uje ani nie cache'uje podpisanych URL).
 6. Klucz `service_role` Supabase tylko w backendzie.
@@ -594,6 +597,9 @@ Mailpit nie mają uwierzytelnienia i pokazują tokeny, więc Mailpit istnieje ty
 Cały kod po angielsku. Zero komentarzy w kodzie (także nagłówków plików). Uzasadnienia w `docs/`. Diagramy UML
 i dokumentacja po polsku. Kod ma być prosty, bez nadmiarowych warstw i martwych fragmentów.
 
+**Zmiana (2026-12-24, decyzja użytkownika).** `README.md`, opisy commitów i PR po angielsku; w README żadnych danych
+osobowych (repozytorium jest publiczne).
+
 ---
 
 ## D24 - Diagramy: Mermaid, a diagram przypadków użycia w PlantUML -> PRZYJĘTE (2026-12-23)
@@ -732,6 +738,11 @@ staje się nieważna, gdy szkic leży kilka dni, i oznacza czas wybrany przez kl
 6. Widoczność rozstrzyga jedna czysta funkcja `canViewAuction(auction, viewer)` (DRAFT tylko właściciel; BLOCKED
    i CANCELLED właściciel i admin; reszta publicznie), używana przez szczegóły, historię ofert, podpisywanie zdjęć,
    WS `join`, checkout i katalog (ENG-19).
+7. Publikacja najpierw blokuje wiersz sprzedawcy (`SELECT status FROM users … FOR SHARE`) i odmawia 401, gdy konto
+   nie jest `ACTIVE` (/review E4). Guard sprawdza konto przed transakcją, a blokada konta (D29, D34) przełącza tylko
+   aukcje `ACTIVE`. Bez wspólnej blokady szkic opublikowany w trakcie blokady konta zostawał aktywną aukcją
+   zablokowanego hodowcy. `FOR SHARE` koliduje z `UPDATE users` w `block`: albo publikacja czeka i widzi `BLOCKED`,
+   albo blokada czeka i widzi aukcję `ACTIVE`. Kolejność blokad: D9.
 
 **Odrzucone.** Tworzenie aukcji razem ze zdjęciami w jednym żądaniu multipart (poluzowałoby D4 dla zwykłej
 operacji); dodawanie zdjęć po pierwszej ofercie (bait and switch, T37); bezwzględny `endsAt` sprawdzany przy
@@ -871,3 +882,62 @@ widocznego dla wnioskodawcy, użytkownik bez widocznej nazwy (podszywanie się p
 - Globalne przycinanie wszystkich stringów w `ValidationPipe`: zmieniłoby hasła.
 
 **OWASP.** A06 (walidacja wejścia po stronie serwera), A09 (pusty powód w dzienniku akcji admina), ASVS V2.2.1.
+
+---
+
+## D36 - Opcjonalna sesja na publicznych odczytach aukcji: brak ciasteczka = gość, złe ciasteczko = 401 -> PRZYJĘTE (2026-12-24, przegląd /plan-eng-review E4)
+
+**Problem.** `GET /auctions` i `GET /auctions/:id` są publiczne (gość przegląda katalog), ale odpowiedź zależy od
+widza: właściciel widzi własny szkic, `isOwner` i `isLeading` istnieją tylko przy sesji, admin widzi aukcje
+`BLOCKED`/`CANCELLED` (`canViewAuction`, D31 p.6). `JwtAuthGuard` dla `@Public()` w ogóle nie czyta ciasteczka. Gdyby
+nieważne albo wygasłe ciasteczko traktować jak brak sesji, właściciel z access tokenem po 15 minutach dostałby 404 na
+własnym szkicu, a klient frontu nie odświeżyłby sesji, bo odświeża tylko po 401.
+
+**Decyzja.**
+1. Dekorator `@OptionalSession()` (`backend/src/common/auth`) oznacza trasę jako dostępną bez sesji, ale z odczytem
+   sesji. `JwtAuthGuard`: brak ciasteczka access → `request.user` puste (gość); ciasteczko obecne, ale z błędnym
+   podpisem, wygasłe, z unieważnionej sesji albo konta nie `ACTIVE` → 401 `UNAUTHENTICATED`, dokładnie jak na trasie
+   chronionej (te same zdarzenia `ACCESS_DENIED`). `RolesGuard` traktuje trasę jak publiczną.
+2. Klient frontu po 401 odświeża sesję; gdy odświeżenie się nie uda, serwer czyści ciasteczka, a klient wysyła
+   oryginalne żądanie jeszcze raz (raz), już jako gość.
+3. `canViewAuction` dostaje widza z rolą i flagą MFA sesji: admin bez sesji po MFA jest zwykłym widzem (spójnie z
+   D34: bez MFA admin nie ma uprawnień admina).
+4. Używają go tylko odczyty aukcji (`GET /auctions`, `GET /auctions/:id`, w E5 `GET /auctions/:id/bids` i WS `join`).
+   Zapisy zawsze wymagają sesji.
+
+**Odrzucone.**
+- Złe ciasteczko = gość: właściciel dostaje 404 na swoim szkicu i nie wie dlaczego; błąd uwierzytelnienia jest
+  maskowany.
+- Osobny chroniony `GET /account/auctions/:id` dla właściciela: drugi endpoint z tym samym mapowaniem, a `isLeading`
+  kupującego nadal wymaga sesji na trasie publicznej.
+- Czytanie sesji na każdej trasie `@Public()`: logowanie, rejestracja i reset hasła nie powinny zależeć od starego
+  ciasteczka.
+
+**OWASP.** A01 (CWE-639: szkic i aukcje zablokowane tylko dla właściwego widza), A07 (brak maskowania błędu sesji),
+ASVS V8.2.
+
+---
+
+## D37 - Supabase Storage przez `fetch`, bez `@supabase/supabase-js`; limity czasu wywołań -> PRZYJĘTE (2026-12-24, przegląd /plan-eng-review E4)
+
+**Problem.** Backend potrzebuje trzech operacji Storage API: upload obiektu, usunięcie obiektów i podpisanie listy
+ścieżek (D11). `@supabase/supabase-js` (`10` §2) dociąga klientów auth, realtime, postgrest i functions, których nie
+używamy: każda z tych paczek to kod w ścieżce uruchomieniowej i potencjalny CVE (CLAUDE.md §4). Biblioteka nie
+ustawia też limitu czasu, a wolny storage zawiesiłby katalog, który ma odpowiadać zawsze (D11 p.5).
+
+**Decyzja.**
+1. `StorageService` (`backend/src/auctions`) woła Storage API wbudowanym `fetch` (Node 24): `POST
+   /storage/v1/object/<bucket>/<key>` (`x-upsert: false`), `DELETE /storage/v1/object/<bucket>` z `{ prefixes }`,
+   `POST /storage/v1/object/sign/<bucket>` z `{ expiresIn, paths }`; nagłówki `Authorization: Bearer` i `apikey` z
+   kluczem `service_role`.
+2. `StorageService` jest jedyną granicą z Supabase: testy podmieniają go w module testowym (CLAUDE.md §6 p.4).
+3. Limity czasu `AbortSignal.timeout`: upload 15 s, usunięcie 10 s, podpis 3 s. Przekroczenie albo odpowiedź spoza 2xx
+   → 503 `STORAGE_UNAVAILABLE` przy zapisie, `null` przy odczycie.
+4. Logowane są wyłącznie `storageKey`, status HTTP i czas; nigdy nagłówki żądania ani klucz.
+5. `SUPABASE_URL` musi być adresem `https://`; razem z kluczem i nazwą bucketu sprawdzany przy starcie (D19).
+
+**Odrzucone.** `@supabase/supabase-js` (nadmiarowa powierzchnia, brak limitu czasu); `@supabase/storage-js` (mniejsza,
+ale nadal zależność na trzy wywołania HTTP); upload z przeglądarki (odrzucony w D11).
+
+**OWASP.** A03 (mniej zależności w łańcuchu dostaw), A10 (limity czasu i obsługa awarii zewnętrznej usługi), A09
+(brak sekretów w logach).

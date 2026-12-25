@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { passwordPolicyViolations } from '../auth/password-policy.js';
+import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma } from '../generated/prisma/client.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
@@ -18,7 +19,34 @@ const SEED_APPLICATION = {
   motivation: 'Demo breeder account created by seed-dev for local testing.',
 } as const;
 
-export type SeedReport = { part: 'accounts'; created: string[] };
+const HOUR_MS = 3_600_000;
+
+type SeedAuction = {
+  ringNumber: string;
+  breed: PigeonBreed;
+  sex: PigeonSex;
+  hatchYear: number;
+  title: string;
+  status: AuctionStatus;
+  startingPrice: number;
+  durationHours: number;
+  endsInHours: number | null;
+};
+
+export const SEED_AUCTIONS: readonly SeedAuction[] = [
+  { ringNumber: 'PL-0420-24-9001', breed: 'RACING_HOMER', sex: 'MALE', hatchYear: 2024, title: 'Young racing homer, unpublished', status: 'DRAFT', startingPrice: 15_000, durationHours: 72, endsInHours: null },
+  { ringNumber: 'PL-0420-23-9002', breed: 'RACING_HOMER', sex: 'MALE', hatchYear: 2023, title: 'Racing homer cock from a proven line', status: 'ACTIVE', startingPrice: 25_000, durationHours: 72, endsInHours: 2 },
+  { ringNumber: 'PL-0420-24-9003', breed: 'TUMBLER', sex: 'FEMALE', hatchYear: 2024, title: 'Krakow tumbler hen', status: 'ACTIVE', startingPrice: 8_000, durationHours: 168, endsInHours: 70 },
+  { ringNumber: 'PL-0420-22-9004', breed: 'KING', sex: 'MALE', hatchYear: 2022, title: 'Breeding pair founder cock', status: 'ACTIVE', startingPrice: 120_000, durationHours: 336, endsInHours: 300 },
+  { ringNumber: 'PL-0420-23-9005', breed: 'FANTAIL', sex: 'MALE', hatchYear: 2023, title: 'Fantail cock, no bids last week', status: 'ENDED_NO_BIDS', startingPrice: 6_000, durationHours: 48, endsInHours: -24 },
+  { ringNumber: 'PL-0420-24-9006', breed: 'RACING_HOMER', sex: 'FEMALE', hatchYear: 2024, title: 'Racing homer hen, withdrawn', status: 'CANCELLED', startingPrice: 9_000, durationHours: 72, endsInHours: -5 },
+  { ringNumber: 'PL-0420-24-9007', breed: 'RACING_HOMER', sex: 'MALE', hatchYear: 2024, title: 'Racing homer cock, blocked by moderation', status: 'BLOCKED', startingPrice: 11_000, durationHours: 72, endsInHours: 30 },
+];
+
+const SEED_DESCRIPTION = 'Demo auction created by seed-dev for local testing. Healthy, vaccinated, ringed.';
+export const SEED_BLOCK_REASON = 'Misleading description (seed-dev)';
+
+export type SeedReport = { part: 'accounts' | 'auctions'; created: string[] };
 
 export function assertSeedAllowed(nodeEnv: string | undefined): void {
   if (nodeEnv === undefined || !SEED_ALLOWED_ENVS.has(nodeEnv)) {
@@ -65,5 +93,72 @@ export class DevSeedService {
       await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'accounts', created } }, tx);
     });
     return { part: 'accounts', created };
+  }
+
+  async seedAuctions(): Promise<SeedReport> {
+    const [breeder, admin] = await Promise.all([
+      this.prisma.user.findUnique({ where: { email: SEED_BREEDER }, select: { id: true, role: true } }),
+      this.prisma.user.findFirst({ where: { role: 'ADMIN' }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
+    ]);
+    if (breeder === null || breeder.role !== 'BREEDER' || admin === null) {
+      throw new SeedError('Seed the demo accounts first');
+    }
+    if ((await this.prisma.auction.count({ where: { sellerId: breeder.id } })) > 0) {
+      return { part: 'auctions', created: [] };
+    }
+    const created = SEED_AUCTIONS.map((auction) => auction.ringNumber);
+    await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+      const now = rows[0]?.now ?? new Date();
+      for (const auction of SEED_AUCTIONS) {
+        await this.createAuction(tx, auction, { sellerId: breeder.id, adminId: admin.id, now });
+      }
+      await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'auctions', created } }, tx);
+    });
+    return { part: 'auctions', created };
+  }
+
+  private async createAuction(
+    tx: Prisma.TransactionClient,
+    auction: SeedAuction,
+    context: { sellerId: string; adminId: string; now: Date },
+  ): Promise<void> {
+    const { sellerId, adminId, now } = context;
+    const endsAt = auction.endsInHours === null ? null : new Date(now.getTime() + auction.endsInHours * HOUR_MS);
+    const createdAt = new Date((endsAt ?? now).getTime() - (auction.durationHours + 1) * HOUR_MS);
+    const pigeon = await tx.pigeon.create({
+      data: { ownerId: sellerId, ringNumber: auction.ringNumber, breed: auction.breed, sex: auction.sex, hatchYear: auction.hatchYear },
+      select: { id: true },
+    });
+    const record = await tx.auction.create({
+      data: {
+        pigeonId: pigeon.id,
+        sellerId,
+        title: auction.title,
+        description: SEED_DESCRIPTION,
+        startingPrice: auction.startingPrice,
+        currentPrice: auction.startingPrice,
+        durationHours: auction.durationHours,
+        status: auction.status,
+        endsAt,
+        createdAt,
+        blockedReason: auction.status === 'BLOCKED' ? SEED_BLOCK_REASON : null,
+      },
+      select: { id: true },
+    });
+    const revisions: Prisma.AuctionRevisionCreateManyInput[] = [
+      { auctionId: record.id, actorId: sellerId, createdAt, changes: { created: { title: auction.title } } },
+    ];
+    if (endsAt !== null) {
+      const publishedAt = new Date(endsAt.getTime() - auction.durationHours * HOUR_MS);
+      revisions.push({ auctionId: record.id, actorId: sellerId, createdAt: publishedAt, changes: { published: { endsAt: endsAt.toISOString() } } });
+    }
+    if (auction.status === 'CANCELLED' && endsAt !== null) {
+      revisions.push({ auctionId: record.id, actorId: sellerId, createdAt: endsAt, changes: { cancelled: { previousStatus: 'ACTIVE' } } });
+    }
+    if (auction.status === 'BLOCKED') {
+      revisions.push({ auctionId: record.id, actorId: adminId, createdAt: now, changes: { blocked: { previousStatus: 'ACTIVE', reason: SEED_BLOCK_REASON } } });
+    }
+    await tx.auctionRevision.createMany({ data: revisions });
   }
 }

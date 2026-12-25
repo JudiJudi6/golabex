@@ -8,7 +8,10 @@ export abstract class AppConfig {
   abstract readonly jwtAccessSecret: string;
   abstract readonly mfaEncryptionKey: Buffer;
   abstract readonly mail: MailConfig;
+  abstract readonly storage: StorageConfig;
 }
+
+export type StorageConfig = { readonly url: string; readonly serviceRoleKey: string; readonly bucket: string };
 
 export type MailConfig =
   | { readonly transport: 'mailpit'; readonly dailyBudget: number }
@@ -25,6 +28,9 @@ export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; errors
 const NODE_ENVS: readonly NodeEnv[] = ['development', 'test', 'production'];
 const MIN_JWT_SECRET_BYTES = 32;
 const MFA_KEY_BYTES = 32;
+const MIN_STORAGE_KEY_LENGTH = 32;
+const BUCKET_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+const STORAGE_FIX = 'copy it from Supabase Project Settings into .env (README)';
 
 export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
   const errors: string[] = [];
@@ -69,12 +75,26 @@ export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
 
   const mail = parseMail(env, nodeEnv, required, fail);
 
+  const storageUrl = required('SUPABASE_URL', STORAGE_FIX);
+  if (storageUrl !== '' && !(isOrigin(storageUrl) && storageUrl.startsWith('https://'))) {
+    fail('SUPABASE_URL', 'must be an https origin without path', 'use https://<project>.supabase.co');
+  }
+  const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY', STORAGE_FIX);
+  if (serviceRoleKey !== '' && (serviceRoleKey.length < MIN_STORAGE_KEY_LENGTH || /\s/.test(serviceRoleKey))) {
+    fail('SUPABASE_SERVICE_ROLE_KEY', `must be at least ${MIN_STORAGE_KEY_LENGTH} characters without spaces`, STORAGE_FIX);
+  }
+  const bucket = required('SUPABASE_BUCKET', 'set SUPABASE_BUCKET=pigeon-photos');
+  if (bucket !== '' && !BUCKET_PATTERN.test(bucket)) {
+    fail('SUPABASE_BUCKET', 'must be a bucket name of lowercase letters, digits and hyphens', 'set SUPABASE_BUCKET=pigeon-photos');
+  }
+  const storage = Object.freeze({ url: storageUrl, serviceRoleKey, bucket });
+
   if (errors.length > 0 || nodeEnv === undefined || mail === undefined) {
     return { ok: false, errors };
   }
   return {
     ok: true,
-    config: Object.freeze({ nodeEnv, appOrigin, databaseUrl, jwtAccessSecret, mfaEncryptionKey, mail }),
+    config: Object.freeze({ nodeEnv, appOrigin, databaseUrl, jwtAccessSecret, mfaEncryptionKey, mail, storage }),
   };
 }
 

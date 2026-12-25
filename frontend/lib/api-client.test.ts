@@ -41,13 +41,28 @@ describe('api client', () => {
   });
 
   it('gives up with UNAUTHENTICATED when the refresh fails', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockImplementation(() => Promise.resolve(unauthenticated()));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.get('/auth/me')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/me', '/api/v1/auth/refresh']);
+  });
+
+  it('VX18 repeats an optional-session read once as a guest after the refresh fails', async () => {
     const fetchMock = jest
       .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
       .mockResolvedValueOnce(unauthenticated())
-      .mockResolvedValueOnce(unauthenticated());
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(json(200, { id: 'a1', isOwner: false }));
     const client = createApiClient({ fetch: fetchMock });
-    await expect(client.get('/auth/me')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(client.getWithOptionalSession('/auctions/a1')).resolves.toEqual({ id: 'a1', isOwner: false });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auctions/a1', '/api/v1/auth/refresh', '/api/v1/auctions/a1']);
+  });
+
+  it('VX18 gives up on an optional-session read when the repeated request is still rejected', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockImplementation(() => Promise.resolve(unauthenticated()));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.getWithOptionalSession('/auctions/a1')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('VX15 does not refresh and repeat a step-up request rejected for a wrong password', async () => {
@@ -125,5 +140,29 @@ describe('api client', () => {
     const client = createApiClient({ fetch: fetchMock });
     await expect(client.patch('/account/profile', { displayName: 'Anna' })).resolves.toEqual({ displayName: 'Anna' });
     expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({ method: 'PATCH', body: '{"displayName":"Anna"}' });
+  });
+
+  it('sends a photo form without a JSON content type and repeats it after a refresh', async () => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json(201, { photos: [{ id: 'p1', url: null }] }));
+    const form = new FormData();
+    form.append('photos', new Blob(['x'], { type: 'image/png' }), 'a.png');
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.postForm('/auctions/a1/photos', form)).resolves.toEqual({ photos: [{ id: 'p1', url: null }] });
+    const repeated = fetchMock.mock.calls[2]?.[1];
+    expect(repeated?.body).toBe(form);
+    expect(repeated?.headers).toEqual({ Accept: 'application/json' });
+  });
+
+  it('sends DELETE and resolves a 204 without a body', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>().mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: fetchMock }).delete('/auctions/a1/photos/p1')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0]).toEqual([
+      '/api/v1/auctions/a1/photos/p1',
+      { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: undefined },
+    ]);
   });
 });

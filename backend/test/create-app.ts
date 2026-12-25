@@ -1,6 +1,6 @@
 import { Body, Controller, Get, type INestApplication, Post, type Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { IsString, MaxLength } from 'class-validator';
 import type { Response } from 'supertest';
 import type { App } from 'supertest/types';
@@ -21,6 +21,9 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
     MFA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
     MAIL_TRANSPORT: 'mailpit',
     MAIL_DAILY_BUDGET: '500',
+    SUPABASE_URL: 'https://storage.example.test',
+    SUPABASE_SERVICE_ROLE_KEY: 'e2e-storage-key-'.repeat(3),
+    SUPABASE_BUCKET: 'pigeon-photos',
     ...overrides,
   });
   if (!result.ok) {
@@ -64,11 +67,14 @@ export class ProbeController {
 export async function createApp(
   config: AppConfig = testConfig(),
   controllers: Type[] = [ProbeController],
+  customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder,
 ): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({
-    imports: [AppModule.register(config)],
-    controllers,
-  }).compile();
+  const moduleRef = await customize(
+    Test.createTestingModule({
+      imports: [AppModule.register(config)],
+      controllers,
+    }),
+  ).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
   configureApp(app, config);
   await app.init();

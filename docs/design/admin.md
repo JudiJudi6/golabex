@@ -31,13 +31,13 @@ Zagrożenia: T19, T32, T33; MUC10.
 
 | Ekran | Operacje | Efekty uboczne |
 |---|---|---|
-| Users | lista z wyszukiwaniem (e-mail, nazwa), filtry roli/statusu; `POST /users/:id/block`, `/unblock` (DX-12) | blokada: wszystkie sesje unieważnione, zdarzenie `ADMIN_ACTION`, e-mail `account-blocked` bez treści uzasadnienia (E3); aktywne aukcje użytkownika `BLOCKED` (dochodzi w E4 do tej samej transakcji), jego płatności `PENDING` → `sessions.expire` → `EXPIRED` (E6); aukcje, w których prowadzi, kończą się normalnie i po terminie przechodzą w `UNPAID` (ENG-31) |
+| Users | lista z wyszukiwaniem (e-mail, nazwa), filtry roli/statusu; `POST /users/:id/block`, `/unblock` (DX-12) | blokada: wszystkie sesje unieważnione, zdarzenie `ADMIN_ACTION`, e-mail `account-blocked` bez treści uzasadnienia (E3); aktywne aukcje użytkownika (`ACTIVE`) `BLOCKED` z `blocked_reason = 'Seller account blocked'` i rewizją (E4, ta sama transakcja; `DRAFT` bez zmian; odblokowanie konta nie odblokowuje aukcji, R9 w `auctions.md`), jego płatności `PENDING` → `sessions.expire` → `EXPIRED` (E6); aukcje, w których prowadzi, kończą się normalnie i po terminie przechodzą w `UNPAID` (ENG-31) |
 | Breeder applications | lista `PENDING`; zatwierdzenie / odrzucenie | zatwierdzenie: rola `BREEDER` (działa od następnego żądania), e-mail |
 | Auctions | lista wszystkich statusów (także `DRAFT`); historia zmian pole po polu; blokada / odblokowanie | blokada: status `BLOCKED`, broadcast `auction.blocked`, płatność `PENDING` → `sessions.expire` → `EXPIRED` (sesja `complete` zostawia `PENDING`, D12 p.8); odblokowanie tylko przed `ends_at` (inaczej 409 `UNBLOCK_AFTER_END`), po `ends_at` `BLOCKED` jest stanem końcowym |
 | Reports | lista `OPEN`; oddalenie / blokada aukcji z notatką | zgłoszenie `DISMISSED` / `ACTION_TAKEN` |
 | Security events | filtry: typ, poziom, użytkownik, zakres czasu; tylko odczyt; `details` jako escapowany JSON w `<pre>`; `SUSPICIOUS_BID` i `PAID_AFTER_EXPIRY` linkują do aukcji | - |
 
-Kolejność blokad w transakcjach blokady: aukcja → płatność → sesje płatności (ENG-15). UI modali i nakładek: `ui.md`
+Kolejność blokad w transakcjach blokady: użytkownik → aukcja → płatność → sesje płatności (ENG-15, D31). UI modali i nakładek: `ui.md`
 §9 (DES-13).
 
 ## 3. CLI (`backend/src/cli`)

@@ -18,6 +18,7 @@ export const ErrorCode = {
   AUCTION_HAS_BIDS: { status: 409, message: 'The auction already has bids' },
   AUCTION_NOT_DRAFT: { status: 409, message: 'The auction is not a draft' },
   PHOTO_LIMIT: { status: 409, message: 'Photo limit reached' },
+  PIGEON_DATA_MISMATCH: { status: 409, message: 'Pigeon data does not match the registered pigeon' },
   RING_NUMBER_TAKEN: { status: 409, message: 'This ring number is already in use' },
   APPLICATION_OPEN: { status: 409, message: 'You already have an open breeder application' },
   APPLICATION_NOT_PENDING: { status: 409, message: 'This breeder application has already been decided' },

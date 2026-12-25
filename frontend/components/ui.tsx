@@ -1,6 +1,7 @@
 'use client';
 
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import Link from 'next/link';
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
@@ -24,9 +25,20 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   );
 }
 
+type ButtonLinkProps = Omit<ComponentProps<typeof Link>, 'className'> & { variant?: 'primary' | 'secondary' };
+
+export function ButtonLink({ variant = 'primary', ...props }: ButtonLinkProps) {
+  return (
+    <Link
+      className={`inline-flex min-h-11 items-center justify-center rounded-[var(--radius-field)] px-4 font-medium ${BUTTON_LOOKS[variant]}`}
+      {...props}
+    />
+  );
+}
+
 type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string };
 
-export function TextField({ label, error, hint, ...props }: TextFieldProps) {
+export function TextField({ label, error, hint, className = '', ...props }: TextFieldProps) {
   const id = useId();
   const describedBy = [hint === undefined ? null : `${id}-hint`, error === undefined ? null : `${id}-error`]
     .filter((value) => value !== null)
@@ -40,7 +52,7 @@ export function TextField({ label, error, hint, ...props }: TextFieldProps) {
         id={id}
         aria-invalid={error !== undefined}
         aria-describedby={describedBy === '' ? undefined : describedBy}
-        className="min-h-11 rounded-[var(--radius-field)] border border-border bg-surface px-3 aria-invalid:border-danger"
+        className={`min-h-11 rounded-[var(--radius-field)] border border-border bg-surface px-3 aria-invalid:border-danger ${className}`}
         {...props}
       />
       {hint === undefined ? null : (
@@ -120,9 +132,10 @@ type SelectFieldProps = {
   name: string;
   options: readonly { value: string; label: string }[];
   defaultValue?: string;
+  error?: string;
 };
 
-export function SelectField({ label, name, options, defaultValue }: SelectFieldProps) {
+export function SelectField({ label, name, options, defaultValue, error }: SelectFieldProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -133,7 +146,9 @@ export function SelectField({ label, name, options, defaultValue }: SelectFieldP
         id={id}
         name={name}
         defaultValue={defaultValue}
-        className="min-h-11 rounded-[var(--radius-field)] border border-border bg-surface px-3"
+        aria-invalid={error !== undefined}
+        aria-describedby={describedBy(id, { error: error !== undefined })}
+        className="min-h-11 rounded-[var(--radius-field)] border border-border bg-surface px-3 aria-invalid:border-danger"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -141,13 +156,63 @@ export function SelectField({ label, name, options, defaultValue }: SelectFieldP
           </option>
         ))}
       </select>
+      {error === undefined ? null : (
+        <p id={`${id}-error`} className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
-export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral';
+type RadioGroupProps = {
+  legend: string;
+  name: string;
+  options: readonly { value: string; label: string }[];
+  defaultValue?: string;
+  hint?: string;
+  error?: string;
+  onSelect?: (value: string) => void;
+};
+
+export function RadioGroup({ legend, name, options, defaultValue, hint, error, onSelect }: RadioGroupProps) {
+  const id = useId();
+  return (
+    <fieldset aria-describedby={describedBy(id, { hint: hint !== undefined, error: error !== undefined })}>
+      <legend className="text-sm font-medium">{legend}</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {options.map((option) => (
+          <label key={option.value} className="flex min-h-11 items-center gap-2">
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              defaultChecked={option.value === defaultValue}
+              onChange={() => onSelect?.(option.value)}
+              className="size-4 accent-primary"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      {hint === undefined ? null : (
+        <p id={`${id}-hint`} className="text-sm text-muted">
+          {hint}
+        </p>
+      )}
+      {error === undefined ? null : (
+        <p id={`${id}-error`} className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral' | 'accent';
 
 const BADGE_LOOKS: Readonly<Record<BadgeTone, string>> = {
+  accent: 'border-accent text-accent',
   success: 'border-success text-success',
   warning: 'border-warning text-warning',
   danger: 'border-danger text-danger',

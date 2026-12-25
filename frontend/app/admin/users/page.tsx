@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
 import {
   type BadgeTone,
@@ -22,6 +22,7 @@ import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage, pickAllowed, SEARCH_MAX_LENGTH, searchTerm } from '@/lib/list-query';
 import { type AdminUser, ROLE_LABELS, type Role, USER_STATUS_LABELS, type UserStatus } from '@/lib/models';
 import { checkedReason, REASON_LENGTH, REASON_MESSAGES } from '@/lib/reason';
+import { useExistingPage } from '@/lib/use-existing-page';
 import { usePagedList } from '@/lib/use-paged-list';
 import { formValues, useSubmit } from '@/lib/use-submit';
 
@@ -91,7 +92,10 @@ function BlockForm({ user, onClose, onBlocked }: { user: AdminUser; onClose: () 
 
   return (
     <>
-      <p>This signs the user out of every device and stops them from signing in. They get an email without your reason.</p>
+      <p>
+        This signs the user out of every device, stops them from signing in and blocks their live auctions. They get an email without
+        your reason.
+      </p>
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
         <TextArea
           label="Reason (visible to administrators only)"
@@ -132,11 +136,7 @@ function UsersContent() {
     router.replace(`${BASE}${listQuery(next)}`);
   }
 
-  useEffect(() => {
-    if (data !== null && data.items.length === 0 && filters.page > 1) {
-      router.replace(`${BASE}${listQuery({ ...filters, page: filters.page - 1 })}`);
-    }
-  }, [data, filters, router]);
+  useExistingPage(data, filters.page, (page) => `${BASE}${listQuery({ ...filters, page })}`);
 
   async function unblock(user: AdminUser) {
     setUnblockingId(user.id);
@@ -261,7 +261,7 @@ function UsersContent() {
             onBlocked={(updated) => {
               list.replaceItem((item) => item.id === updated.id, updated);
               setBlocking(null);
-              setNotice(`Blocked ${updated.email}. Their sessions were signed out.`);
+              setNotice(`Blocked ${updated.email}. Their sessions were signed out and live auctions blocked.`);
             }}
           />
         )}

@@ -12,6 +12,12 @@ const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
   { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
+  { href: '/admin/auctions', label: 'Auctions', active: (pathname) => pathname.startsWith('/admin/auctions') },
+  ACCOUNT,
+];
+const BREEDER_LINKS: NavLink[] = [
+  BROWSE,
+  { href: '/breeder/auctions', label: 'My auctions', active: (pathname) => pathname.startsWith('/breeder/auctions') },
   ACCOUNT,
 ];
 const GUEST_LINKS: NavLink[] = [
@@ -37,9 +43,11 @@ export function SiteHeader() {
       ? status === 'guest'
         ? GUEST_LINKS
         : [BROWSE]
-      : me.role !== 'ADMIN'
-        ? MEMBER_LINKS
-        : me.mfaEnabled
+      : me.role === 'BREEDER'
+        ? BREEDER_LINKS
+        : me.role === 'BUYER'
+          ? MEMBER_LINKS
+          : me.mfaEnabled
           ? ADMIN_LINKS
           : MFA_PENDING_LINKS;
 

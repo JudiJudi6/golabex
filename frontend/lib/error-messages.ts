@@ -18,6 +18,7 @@ export const codeToMessage = {
   AUCTION_HAS_BIDS: 'Locked: the auction has bids.',
   AUCTION_NOT_DRAFT: 'The auction is no longer a draft.',
   PHOTO_LIMIT: 'You can add up to 5 photos.',
+  PIGEON_DATA_MISMATCH: 'This ring number is registered with a different breed, sex or hatch year.',
   RING_NUMBER_TAKEN: 'This ring number is already in use.',
   APPLICATION_OPEN: 'Your breeder application is pending.',
   APPLICATION_NOT_PENDING: 'This application has already been decided. Refresh the list.',

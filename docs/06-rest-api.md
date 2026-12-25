@@ -51,6 +51,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="AUCTION_NOT_DRAFT"></a>`AUCTION_NOT_DRAFT` | 409 | publikacja aukcji, która nie jest szkicem | odświeżenie stanu |
 | <a id="PHOTO_LIMIT"></a>`PHOTO_LIMIT` | 409 | po dodaniu byłoby więcej niż 5 zdjęć | komunikat z limitem |
 | <a id="RING_NUMBER_TAKEN"></a>`RING_NUMBER_TAKEN` | 409 | numer obrączki należy do innego właściciela albo gołąb jest już wystawiony | błąd pod polem |
+| <a id="PIGEON_DATA_MISMATCH"></a>`PIGEON_DATA_MISMATCH` | 409 | ponowne wystawienie gołębia z innymi `breed`/`sex`/`hatchYear` niż zapisane (E4 R6) | błąd przy formularzu |
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
 | <a id="APPLICATION_NOT_PENDING"></a>`APPLICATION_NOT_PENDING` | 409 | decyzja o wniosku, który nie jest już `PENDING` (np. drugi admin zdecydował wcześniej, od E3) | odświeżenie listy wniosków |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
@@ -104,14 +105,14 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
 | GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
-| GET | `/auctions` | H | `?status&page` (także `DRAFT`) | `200 { items: [auctionSummary + payment?], page, pageSize, total }` (tylko własne; sprzedawca widzi stan płatności, DES-8) |
+| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: null` do E6, potem stan płatności, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
-w E4, `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
+od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` w E5, `/won` w E6 (`14-plan-implementacji.md`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
 `backend/src/breeder-applications/` (E3).
@@ -125,15 +126,21 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | GET | `/` | P | `?q&breed&sex&minHatchYear&maxHatchYear&minPrice&maxPrice&status=ACTIVE\|ENDED&sort=ENDING_SOON\|NEWEST\|PRICE_ASC\|PRICE_DESC&page&pageSize`; domyślnie `status=ACTIVE`, `sort=ENDING_SOON` | `200 { items: [auctionSummary], page, pageSize, total }` |
 | GET | `/:id` | P | - | `200 auctionDetail` / `404` (wg `canViewAuction`: `DRAFT` tylko właściciel; `BLOCKED`/`CANCELLED` właściciel i admin) |
 | GET | `/:id/bids` | P | `?page` | `200 { items: [{ bidderAlias, amount, createdAt }], page, pageSize, total }` / `404` jak wyżej |
-| POST | `/` | H | `{ ringNumber, breed, sex, hatchYear, title, description, startingPrice, durationHours }` | `201 auctionDetail` (status `DRAFT`) / `409 RING_NUMBER_TAKEN` |
+| POST | `/` | H | `{ ringNumber, breed, sex, hatchYear, title, description, startingPrice, durationHours }` | `201 auctionDetail` (status `DRAFT`) / `409 RING_NUMBER_TAKEN`, `PIGEON_DATA_MISMATCH` |
 | POST | `/:id/publish` | H +właściciel | - | `200 auctionDetail` (`ACTIVE`, `endsAt` = czas bazy + `durationHours`) / `409 AUCTION_NOT_DRAFT` |
 | PATCH | `/:id` | H +właściciel | `{ title?, description? }` | `200 auctionDetail` / `409 AUCTION_HAS_BIDS` (dozwolone w `DRAFT` i w `ACTIVE` przy 0 ofert) |
-| POST | `/:id/cancel` | H +właściciel | - | `200` / `409 AUCTION_HAS_BIDS` (z `DRAFT` albo z `ACTIVE` przy 0 ofert) |
-| POST | `/:id/photos` | H +właściciel | multipart `photos[]` (1-5 plików, ≤5 MB, JPEG/PNG/WebP) | `201 { photos }` / `409 PHOTO_LIMIT`, `AUCTION_HAS_BIDS` / `413` / `415 UNSUPPORTED_IMAGE` / `503 STORAGE_UNAVAILABLE` (wszystko albo nic, DX-10) |
-| DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` |
+| POST | `/:id/cancel` | H +właściciel | - | `200 auctionDetail` (`CANCELLED`, `endsAt` = czas anulowania) / `409 AUCTION_HAS_BIDS` (z `DRAFT` albo z `ACTIVE` przy 0 ofert) |
+| POST | `/:id/photos` | H +właściciel | multipart `photos[]` (1-5 plików, ≤5 MB, JPEG/PNG/WebP) | `201 { photos: [{ id, url }] }` (wszystkie zdjęcia aukcji) / `400` (brak plików, 6 plików, inne pole) / `404` / `409 PHOTO_LIMIT`, `AUCTION_HAS_BIDS`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE` / `413` / `415 UNSUPPORTED_IMAGE` / `429` (20/h/użytkownik) / `503 STORAGE_UNAVAILABLE`, `SERVICE_BUSY` (wszystko albo nic, DX-10) |
+| DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` / `404` (cudza aukcja albo zdjęcie innej aukcji) / `409` jak wyżej |
 | POST | `/:id/bids` | B | `{ amount }` | `201 { bid, auction: { currentPrice, bidCount, endsAt, minNextBid }, myAlias, serverNow }` / `409 BID_TOO_LOW`, `BID_TOO_HIGH`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, `ALREADY_LEADING` / `404` (`DRAFT`, niewidoczna) / `503 SERVICE_BUSY` |
 | POST | `/:id/reports` | B | `{ reason, details }` | `201` / `409 REPORT_OPEN`, `OWN_AUCTION` |
 | POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
+
+`GET /` i `GET /:id` (w E5 także `GET /:id/bids`) to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
+ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
+`409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
+poza `/:id/bids` (E5), `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
+`null`).
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
@@ -167,8 +174,8 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 | GET | `/breeder-applications` | `?status&page` (`status`: `PENDING`, `APPROVED`, `REJECTED`) | `200 { items: [application + applicant: { id, email, displayName }], page, pageSize, total }` (od najnowszych) |
 | POST | `/breeder-applications/:id/approve` | - | `200 application + applicant` (wnioskodawca `BUYER` → `BREEDER` w tej samej transakcji) / `409 APPLICATION_NOT_PENDING` / `404` |
 | POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200 application + applicant` / `409 APPLICATION_NOT_PENDING` / `404` |
-| GET | `/auctions` | `?status&q&page` | `200 { items, page, pageSize, total }` (wszystkie statusy, także `DRAFT`) |
-| GET | `/auctions/:id/revisions` | - | `200 { items: [{ actor, changes, createdAt }], page, pageSize, total }` |
+| GET | `/auctions` | `?status&q&page` (`q`: tytuł albo numer obrączki, `%` i `_` dosłownie) | `200 { items: [auctionSummary + { ringNumber, createdAt, blockedReason, seller: { id, displayName } }], page, pageSize, total }` (wszystkie statusy, także `DRAFT`, od najnowszych; `coverPhotoUrl` tylko dla aukcji widocznych dla admina według `canViewAuction`, dla `DRAFT` `null`) |
+| GET | `/auctions/:id/revisions` | `?page` | `200 { items: [{ id, actor: { id, displayName, role }, changes, createdAt }], page, pageSize, total }` (od najnowszych) / `404` |
 | POST | `/auctions/:id/block` | `{ reason }` | `200` |
 | POST | `/auctions/:id/unblock` | - | `200` / `409 UNBLOCK_AFTER_END` |
 | GET | `/reports` | `?status&page` | `200 { items, page, pageSize, total }` |
@@ -177,7 +184,7 @@ Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
 `:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` (`backend/src/auth/admin-users.controller.ts`) i `/breeder-applications*`
-(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, `/auctions*` w E4, `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`; blokada i odblokowanie aukcji w E7), `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
 sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe

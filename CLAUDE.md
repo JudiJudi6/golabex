@@ -6,7 +6,7 @@ Instrukcje dla agenta pracującego w tym repo. Czytaj to przed każdą zmianą.
 krokiem. Potem ten plik, potem odpowiedni dokument z `docs/` (mapa w sekcji 9).
 
 Projekt: **GołąbEx**, bezpieczna platforma aukcji gołębi. Projekt zaliczeniowy z przedmiotu *Bezpieczeństwo
-aplikacji webowych* (BAW). Zespół: Paweł Ochał, Łukasz Ligęzka, Łukasz Michnik. Treść zadania: `BAW_zadanie_projektowe.pdf`,
+aplikacji webowych* (BAW). Treść zadania: `BAW_zadanie_projektowe.pdf`,
 opis tematu: `GołąbEx_opis_projektu.docx`.
 
 **Ta aplikacja będzie oceniana pod kątem bezpieczeństwa.** Każdy mechanizm musi dać się uzasadnić, wskazać
@@ -118,7 +118,8 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
 ## 5. Konwencje kodu
 
 - **Cały kod po angielsku**: nazwy, komunikaty błędów, logi, teksty UI, e-maile, testy, commity.
-  Po polsku wyłącznie `docs/`, `CLAUDE.md`, `README.md` i rozmowa (decyzja użytkownika 2026-12-23, D7, D23).
+  Po polsku wyłącznie `docs/`, `CLAUDE.md` i rozmowa (decyzja użytkownika 2026-12-23, D7, D23). `README.md` po angielsku,
+  bez imion i nazwisk (decyzja użytkownika 2026-12-24).
 - **Zero komentarzy w kodzie.** Żadnych komentarzy ani docstringów, także nagłówków plików, w TS, TSX, SQL, CSS,
   YAML, Dockerfile, Caddyfile. Uzasadnienia idą do `docs/decisions.md` albo `docs/design/`. Nazwy mają mówić same.
 - **Kod czysty i minimalny.** Bez martwego kodu, zakomentowanych fragmentów, „na przyszłość”, nieużywanych
@@ -148,7 +149,8 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
 5. Każdy test bezpieczeństwa ma wiersz w `docs/12-weryfikacja.md`, a jego nazwa zaczyna się od identyfikatora
    wiersza (np. `VE01 rejects bid that acquired lock after ends_at`).
 6. Uruchamianie: `pnpm --filter backend test` (unit), `pnpm --filter backend test:e2e` (e2e na bazie
-   `golabex_test` z compose, `--runInBand`), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
+   `golabex_test` z compose; jeden plik naraz, każdy w świeżym procesie: `maxWorkers: 1` + `workerIdleMemoryLimit` w
+   `test/jest-e2e.config.cjs`, SD36), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
 7. Testy nie wyłączają throttlera ani limitów: magazyn limitów resetowany między testami, osobne testy sprawdzają 429.
 
 ---

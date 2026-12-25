@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
 import {
   type BadgeTone,
@@ -21,6 +21,7 @@ import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage, pickAllowed } from '@/lib/list-query';
 import { type AdminApplication, APPLICATION_STATUS_LABELS, type ApplicationStatus } from '@/lib/models';
 import { checkedReason, REASON_LENGTH, REASON_MESSAGES } from '@/lib/reason';
+import { useExistingPage } from '@/lib/use-existing-page';
 import { usePagedList } from '@/lib/use-paged-list';
 import { useSubmit } from '@/lib/use-submit';
 
@@ -155,11 +156,7 @@ function ApplicationsContent() {
   const [notice, setNotice] = useState<string | null>(null);
   const data = list.data;
 
-  useEffect(() => {
-    if (data !== null && data.items.length === 0 && page > 1) {
-      router.replace(viewPath(status, page - 1));
-    }
-  }, [data, page, status, router]);
+  useExistingPage(data, page, (next) => viewPath(status, next));
 
   return (
     <section className="flex flex-col gap-4">

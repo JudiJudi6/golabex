@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { blockSellerAuctions } from '../auctions/seller-block.js';
 import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
@@ -142,8 +143,15 @@ export class AdminAccountsService {
         return null;
       }
       await this.sessions.revokeAll(id, 'admin_block', tx);
+      const blockedAuctions = await blockSellerAuctions(tx, id, admin.id);
       await this.events.record(
-        { type: 'ADMIN_ACTION', severity: 'WARN', userId: admin.id, context, details: { action: 'block_user', targetUserId: id, reason } },
+        {
+          type: 'ADMIN_ACTION',
+          severity: 'WARN',
+          userId: admin.id,
+          context,
+          details: { action: 'block_user', targetUserId: id, reason, blockedAuctions },
+        },
         tx,
       );
       return tx.user.findUniqueOrThrow({ where: { id }, select: ADMIN_USER_SELECT });

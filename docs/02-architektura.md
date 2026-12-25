@@ -188,7 +188,7 @@ sequenceDiagram
     API->>S: upload wszystkich <auctionId>/<uuid>.webp (service key)
     API->>DB: jedna transakcja: INSERT auction_photo ×N, INSERT auction_revision
     Note over API,S: błąd na dowolnym kroku → usunięcie obiektów wgranych w tym żądaniu (wszystko albo nic)
-    API-->>B: 201 {photo}
+    API-->>B: 201 {photos}
 ```
 
 ## 5. Struktura repozytorium (docelowa)
@@ -203,14 +203,13 @@ GolabEx/
       common/               guardy, dekoratory, filtr wyjątków, logowanie, prisma
       auth/                 rejestracja, logowanie, sesje, reset, MFA, profil i hasło (/account), blokowanie użytkowników przez admina (D34)
       breeder-applications/ wniosek hodowcy: strona użytkownika i decyzje admina
-      auctions/             katalog, CRUD, zdjęcia, historia zmian
+      auctions/             katalog, CRUD, historia zmian, zdjęcia (Supabase, przetwarzanie obrazów), widoczność
       bids/                 składanie ofert, reguły
       realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, admin, scheduler)
       payments/             Stripe Checkout, webhook
       reports/              zgłoszenia
       security-events/      dziennik, alerty
       mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
-      storage/              Supabase, przetwarzanie zdjęć
       scheduler/            zamykanie aukcji, wygasanie płatności
       cli/                  create-admin, seed-dev
     test/                   e2e (baza golabex_test)

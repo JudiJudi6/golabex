@@ -7,7 +7,7 @@ import { SecurityEventsService } from '../../security-events/security-events.ser
 import { ApiError } from '../errors/api-error.js';
 import { requestContext } from '../http/request-context.js';
 import type { AuthenticatedRequest } from './auth-user.js';
-import { IS_PUBLIC } from './public.decorator.js';
+import { IS_PUBLIC, OPTIONAL_SESSION } from './public.decorator.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,13 +23,17 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [context.getHandler(), context.getClass()]);
-    if (isPublic === true) {
+    const targets = [context.getHandler(), context.getClass()];
+    const optionalSession = this.reflector.getAllAndOverride<boolean>(OPTIONAL_SESSION, targets) === true;
+    if (!optionalSession && this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets) === true) {
       return true;
     }
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = (request.cookies as Record<string, unknown> | undefined)?.[ACCESS_COOKIE];
     if (typeof token !== 'string') {
+      if (optionalSession) {
+        return true;
+      }
       throw new ApiError('UNAUTHENTICATED');
     }
     const claims = await this.verify(token, request);

@@ -13,7 +13,7 @@ Zagrożenia: T05, T16, T29, T36; MUC5.
 - Flaga reentrancji w procesie: przebieg dłuższy niż interwał nie nakłada się na następny (pominięcie z logiem, ENG-2).
 - Oferta przedłużająca zatwierdzona między wyborem kandydatów a zamknięciem → aukcja zostaje `ACTIVE`.
 - Błąd jednej aukcji nie zatrzymuje pozostałych; log i zdarzenie zawierają `auctionId` i `paymentId` (DX-10).
-- Kolejność blokad w każdej transakcji: aukcja → płatność → sesje płatności (ENG-15).
+- Kolejność blokad w każdej transakcji: użytkownik (tylko gdy potrzebny) → aukcja → płatność → sesje płatności (ENG-15).
 - Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED`. Aukcja, w której prowadzi zablokowany użytkownik, kończy się
   normalnie i bez płatności przechodzi w `UNPAID` po terminie (ENG-31).
 

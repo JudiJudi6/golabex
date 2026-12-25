@@ -41,8 +41,8 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F13 | tokeny e-mail (generowanie, hash, jednorazowość) | `backend/src/auth/tokens.ts`, `backend/src/auth/auth.service.ts` | E1 |
 | F14 | szyfrowanie sekretu TOTP AES-256-GCM | `backend/src/auth/mfa.crypto.ts` | E2 |
 | F15 | weryfikacja TOTP z ochroną przed powtórzeniem | `backend/src/auth/mfa.service.ts` | E2 |
-| F16 | warunek właściciela w zapytaniu | `backend/src/auctions/auctions.service.ts` | E4 |
-| F17 | upload: sygnatura bajtów i przekodowanie sharp | `backend/src/storage/image-processor.ts` | E4 |
+| F16 | warunek właściciela w zapytaniu z blokadą wiersza | `backend/src/auctions/editable-auction.ts` | E4 |
+| F17 | upload: sygnatura bajtów i przekodowanie sharp | `backend/src/auctions/image.ts` | E4 |
 | F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/bids.service.ts` | E5 |
 | F19 | reguły licytacji i anti-sniping | `backend/src/bids/bid-rules.ts` | E5 |
 | F20 | gateway WS tylko do odczytu | `backend/src/bids/auctions.gateway.ts` | E5 |
@@ -68,6 +68,10 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F40 | blokada użytkownika: warunkowy `UPDATE`, idempotencja, bez adminów | `backend/src/auth/admin-accounts.service.ts` | E3 |
 | F41 | decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER` | `backend/src/breeder-applications/breeder-applications.service.ts` | E3 |
 | F42 | `@Trim()`: tekst wolny przycinany przed walidacją | `backend/src/common/http/trim.ts`, `admin.dto.ts` | E3 |
+| F43 | miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika | `backend/src/auctions/upload-slot.interceptor.ts` | E4 |
+| F44 | publikacja kontra blokada konta: `FOR SHARE` na sprzedawcy | `backend/src/auctions/seller-block.ts`, `auctions.service.ts` | E4 |
+| F45 | `canViewAuction`: jedna reguła widoczności | `backend/src/auctions/can-view-auction.ts` | E4 |
+| F46 | zdjęcia: wszystko albo nic, storage poza transakcją | `backend/src/auctions/photos.service.ts` | E4 |
 
 ## Wpisy
 
@@ -1014,3 +1018,202 @@ białych znaków: powód z 10 spacji ma długość 0 i dostaje 400. Do bazy traf
 niewidoczna. Znalezione w /review E3. D35, P63.
 
 **Test:** VX17 w `backend/test/account.e2e-spec.ts`, `admin-users.e2e-spec.ts`, `breeder-applications.e2e-spec.ts`.
+
+## Wpisy E4
+
+Zakresy wierszy według gałęzi `feat/e4-auctions` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar
+osoby B w `14-plan-implementacji.md`).
+
+### F16 - Warunek właściciela w zapytaniu z blokadą wiersza
+
+**Plik i wiersze:** `backend/src/auctions/editable-auction.ts:L6-L32`
+
+```ts
+  const rows = await tx.$queryRaw<(EditableAuction & { bid_count: number; ended: boolean })[]>`
+    SELECT status, title, description, bid_count, (ends_at IS NOT NULL AND ends_at <= clock_timestamp()) AS ended
+    FROM auctions
+    WHERE id = ${auctionId}::uuid AND seller_id = ${sellerId}::uuid
+    FOR UPDATE`;
+  const auction = rows[0];
+  if (auction === undefined) {
+    throw new ApiError('NOT_FOUND');
+  }
+  if (auction.status !== 'DRAFT') {
+    if (auction.status !== 'ACTIVE') {
+      throw new ApiError('AUCTION_NOT_ACTIVE');
+    }
+    if (auction.bid_count > 0) {
+      throw new ApiError('AUCTION_HAS_BIDS');
+    }
+    if (auction.ended) {
+      throw new ApiError('AUCTION_ENDED');
+    }
+  }
+```
+
+**Co robi:** jedno zapytanie szuka aukcji po `id` **i** `seller_id` z sesji i blokuje jej wiersz do końca transakcji. Cudza
+i nieistniejąca aukcja dają ten sam wynik: brak wiersza i 404. Dopiero właściciel dostaje dokładny powód odmowy (409).
+Funkcji używają edycja, anulowanie, dodanie i usunięcie zdjęcia.
+
+**Dlaczego ważne:** IDOR (T20, A01): zmiana UUID w adresie nie daje dostępu ani informacji, że aukcja istnieje. Blokada
+wiersza zamyka okno między sprawdzeniem „brak ofert” a zapisem, a koniec aukcji liczy zegar bazy po uzyskaniu blokady.
+D9, D14, D27, P04.
+
+**Mechanizm biblioteki:** `$queryRaw` jako tagged template wysyła `${…}` jako parametry, nie tekst SQL; Prisma nie ma
+`FOR UPDATE` w API, stąd surowe zapytanie.
+
+**Test:** V03 w `backend/test/auctions.e2e-spec.ts` i `photos.e2e-spec.ts` (inny hodowca → 404, stan bez zmian).
+
+### F17 - Upload: sygnatura bajtów i przekodowanie
+
+**Plik i wiersze:** `backend/src/auctions/image.ts:L16-L33`
+
+```ts
+export function hasImageSignature(buffer: Buffer): boolean {
+  return startsWith(buffer, JPEG) || startsWith(buffer, PNG) || (startsWith(buffer, RIFF) && startsWith(buffer, WEBP, 8));
+}
+
+export async function toWebp(buffer: Buffer): Promise<Buffer | null> {
+  if (!hasImageSignature(buffer)) {
+    return null;
+  }
+  try {
+    return await sharp(buffer, { limitInputPixels: PHOTO_MAX_INPUT_PIXELS, failOn: 'error' })
+      .rotate()
+      .resize({ width: PHOTO_MAX_DIMENSION, height: PHOTO_MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: PHOTO_WEBP_QUALITY })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+```
+
+**Co robi:** sprawdza pierwsze bajty pliku (JPEG, PNG, WebP), potem dekoduje obraz i zapisuje go od nowa jako WebP
+o boku do 2048 px. Do storage trafia wyłącznie wynik `sharp`, nigdy bajty od klienta. Każdy błąd dekodowania to odmowa.
+
+**Dlaczego ważne:** `Content-Type` i rozszerzenie ustawia klient (P19, CWE-434). Przekodowanie usuwa dane doklejone do
+obrazu i metadane, w tym GPS miejsca gołębnika (T24). Limit 25 Mpx zatrzymuje bombę dekompresyjną (P36, T28). D11.
+
+**Mechanizm biblioteki:** `sharp` domyślnie nie przepisuje EXIF; `.rotate()` bez argumentu stosuje orientację z EXIF, zanim
+ta zniknie. `failOn: 'error'` odrzuca uszkodzone pliki zamiast zgadywać brakujące piksele.
+
+**Test:** V29, V30, V31 w `backend/src/auctions/image.spec.ts` i `backend/test/photos.e2e-spec.ts`.
+
+### F43 - Miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika
+
+**Plik i wiersze:** `backend/src/auctions/upload-slot.interceptor.ts:L8-L22`
+
+```ts
+export class UploadSlotInterceptor implements NestInterceptor {
+  private readonly uploading = new Set<string>();
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const userId = context.switchToHttp().getRequest<AuthenticatedRequest>().user?.id;
+    if (userId === undefined) {
+      throw new ApiError('UNAUTHENTICATED');
+    }
+    if (this.uploading.size >= UPLOAD_CONCURRENCY || this.uploading.has(userId)) {
+      throw new ApiError('SERVICE_BUSY');
+    }
+    this.uploading.add(userId);
+    return next.handle().pipe(finalize(() => this.uploading.delete(userId)));
+  }
+}
+```
+
+**Co robi:** działa po guardach, a przed odczytem plików. Trzeci równoległy upload albo drugi tego samego użytkownika
+dostaje 503 `SERVICE_BUSY`, zanim serwer zacznie buforować dane.
+
+**Dlaczego ważne:** jeden upload to do 25 MB w pamięci i praca procesora. Pierwsza wersja miała tylko limit globalny,
+więc jeden hodowca z dwoma powolnymi żądaniami blokował zdjęcia wszystkim (/cso E4, P67). D11 p.3; reszta ryzyka: SD39.
+
+**Mechanizm biblioteki:** interceptory Nest działają w kolejności z `@UseInterceptors`, więc miejsce jest zajęte przed
+Multerem; `finalize` z RxJS zwalnia je po sukcesie, błędzie i zerwaniu.
+
+**Test:** VE24 w `backend/src/auctions/upload-slot.interceptor.spec.ts` i `backend/test/photos.e2e-spec.ts`.
+
+### F44 - Publikacja kontra blokada konta
+
+**Plik i wiersze:** `backend/src/auctions/seller-block.ts:L5-L11`, `auctions.service.ts:L190-L208`
+
+```ts
+export async function lockActiveSeller(tx: Prisma.TransactionClient, sellerId: string): Promise<void> {
+  const rows = await tx.$queryRaw<{ status: UserStatus }[]>`
+    SELECT status FROM users WHERE id = ${sellerId}::uuid FOR SHARE`;
+  if (rows[0]?.status !== 'ACTIVE') {
+    throw new ApiError('UNAUTHENTICATED');
+  }
+}
+```
+
+**Co robi:** publikacja najpierw odczytuje status sprzedawcy z `FOR SHARE`, dopiero potem zmienia szkic na `ACTIVE`.
+Blokada konta robi `UPDATE users`, który z `FOR SHARE` koliduje, więc jedna operacja czeka na drugą i widzi jej wynik.
+
+**Dlaczego ważne:** guard sprawdza status na początku żądania. Gdy admin blokował konto chwilę później, blokada pomijała
+szkic, a publikacja tworzyła aktywną aukcję zablokowanego hodowcy (CWE-367). Błąd znaleziony w `/review` E4. D9 (kolejność
+blokad użytkownik → aukcja, więc bez zakleszczenia), D31 p.7, P65.
+
+**Test:** VE32 w `backend/test/auction-lists.e2e-spec.ts` (publikacja w trakcie otwartej transakcji blokady → 401).
+
+### F45 - `canViewAuction`: jedna reguła widoczności
+
+**Plik i wiersze:** `backend/src/auctions/can-view-auction.ts:L6-L17`
+
+```ts
+export function canViewAuction(auction: { status: AuctionStatus; sellerId: string }, viewer: AuctionViewer): boolean {
+  const isOwner = viewer !== undefined && viewer.id === auction.sellerId;
+  switch (auction.status) {
+    case 'DRAFT':
+      return isOwner;
+    case 'BLOCKED':
+    case 'CANCELLED':
+      return isOwner || (viewer?.role === 'ADMIN' && viewer.mfa);
+    default:
+      return true;
+  }
+}
+```
+
+**Co robi:** czysta funkcja decyduje, kto widzi aukcję w danym statusie. Szkic widzi tylko właściciel, także admin go nie
+otworzy; zablokowaną i anulowaną właściciel oraz admin z sesją po MFA.
+
+**Dlaczego ważne:** szczegóły aukcji i podpisywanie URL-i zdjęć pytają tę samą funkcję, więc ukryta aukcja nie wycieka
+bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6.
+
+**Test:** VE13 w `can-view-auction.spec.ts` (8 statusów × 5 widzów), VX18 i VX19 w `backend/test/auctions.e2e-spec.ts`.
+
+### F46 - Zdjęcia: wszystko albo nic, storage poza transakcją
+
+**Plik i wiersze:** `backend/src/auctions/photos.service.ts:L27-L51`
+
+```ts
+    await this.prisma.$transaction((tx) => this.assertRoom(tx, auctionId, user.id, files.length));
+    const images = await this.transcode(files);
+    const storageKeys = await this.uploadAll(auctionId, images);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const position = await this.assertRoom(tx, auctionId, user.id, storageKeys.length);
+        const created = await Promise.all(
+          storageKeys.map((storageKey, index) =>
+            tx.auctionPhoto.create({ data: { auctionId, storageKey, position: position + index }, select: { id: true } }),
+          ),
+        );
+        await tx.auctionRevision.create({
+          data: { auctionId, actorId: user.id, changes: { photosAdded: created.map((photo) => photo.id) } },
+        });
+      });
+    } catch (error) {
+      await this.discard(storageKeys);
+      throw error;
+    }
+    return this.list(auctionId);
+```
+
+**Co robi:** krótka transakcja sprawdza właściciela i wolne miejsca, potem bez blokady bazy trwa przekodowanie i wysyłka,
+a druga transakcja liczy zdjęcia jeszcze raz i zapisuje rekordy. Każdy błąd usuwa to, co już wysłano.
+
+**Dlaczego ważne:** wolny Supabase nie trzyma blokady aukcji (P39), a dwa równoległe uploady nie przekroczą limitu pięciu
+zdjęć, bo drugi sprawdzian działa pod blokadą wiersza. Klucz obiektu tworzy serwer (P20). D11, SD37.
+
+**Test:** VE24 w `backend/test/photos.e2e-spec.ts` (zły plik 3 z 5, awaria storage, dwa równoległe uploady).

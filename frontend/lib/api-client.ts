@@ -31,11 +31,12 @@ export function createApiClient(deps: ApiClientDeps) {
   let refreshing: Promise<boolean> | null = null;
 
   async function send(path: string, method: string, body: unknown): Promise<Response> {
+    const json = body !== undefined && !(body instanceof FormData);
     return deps.fetch(`${API_PREFIX}${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: json ? { Accept: 'application/json', 'Content-Type': 'application/json' } : { Accept: 'application/json' },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   }
 
@@ -47,11 +48,11 @@ export function createApiClient(deps: ApiClientDeps) {
     return refreshing;
   }
 
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown, optionalSession = false): Promise<T> {
     let response = await send(path, method, body);
     if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
       const failure = await failureOf(response);
-      if (failure.code !== 'UNAUTHENTICATED' || !(await refreshOnce())) {
+      if (failure.code !== 'UNAUTHENTICATED' || (!(await refreshOnce()) && !optionalSession)) {
         throw failure;
       }
       response = await send(path, method, body);
@@ -64,8 +65,11 @@ export function createApiClient(deps: ApiClientDeps) {
 
   return {
     get: <T>(path: string) => request<T>('GET', path),
+    getWithOptionalSession: <T>(path: string) => request<T>('GET', path, undefined, true),
     post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
     patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+    postForm: <T>(path: string, form: FormData) => request<T>('POST', path, form),
+    delete: (path: string) => request<void>('DELETE', path),
   };
 }
 

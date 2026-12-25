@@ -1,7 +1,8 @@
 # Design: wygląd interfejsu
 
 Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a); ekrany auth z §6 ZROBIONE w E1/E2; ekrany E3 (§9.1)
-po /plan-design-review 2026-12-24. Decyzje: D7 (UI po angielsku), D18 (CSP, brak
+po /plan-design-review 2026-12-24; ekrany E4 (katalog, strona aukcji bez ofert, szkic i zdjęcia, moje aukcje, admin
+aukcji) po /plan-design-review 2026-12-24 w `auctions.md` §12 (DE1-DE16). Decyzje: D7 (UI po angielsku), D18 (CSP, brak
 zewnętrznych zasobów), D31 (szkic aukcji).
 
 Wygląd nie jest przedmiotem oceny, ale aplikacja ma wyglądać spójnie i czytelnie na obronie. Zasada: prosto,
@@ -75,15 +76,15 @@ przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
 | `/account/won` | wygrane i płatności | B | `GET /account/won` |
 | `/account/breeder-application` | wniosek hodowcy (§9) | BUYER | `/account/breeder-application` |
 | `/breeder/auctions` | moje aukcje ze stanem płatności | H | `GET /account/auctions` |
-| `/breeder/auctions/new` | kreator: Details → Photos (0-5) → Review & publish | H | `POST /auctions`, `/photos`, `/publish` |
-| `/breeder/auctions/[id]/edit` | edycja szkicu albo aukcji bez ofert | H + właściciel | `PATCH /auctions/:id`, `/photos` |
+| `/breeder/auctions/new` | krok 1: szczegóły, „Save draft” zapisuje szkic (`auctions.md` §12, DE2) | H | `POST /auctions` |
+| `/breeder/auctions/[id]/edit` | szkic albo aukcja bez ofert: 1 Details, 2 Photos (0-5), 3 Publish | H + właściciel | `PATCH /auctions/:id`, `/photos`, `/publish`, `/cancel` |
 | `/admin` | przekierowanie do `/admin/reports` (do E7: `/admin/users`) | A | - |
 | `/admin/users`, `/admin/applications`, `/admin/auctions`, `/admin/reports`, `/admin/events` | panel admina | A | `/admin/*` |
 | `/admin/auctions/[id]` | rewizje pole po polu (przed/po) | A | `GET /admin/auctions/:id/revisions` |
 | `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |
 
 Nawigacja wg roli: gość (Browse, Log in, Register); BUYER (Browse, My bids, Won, Account); BREEDER (to samo + My
-auctions, New auction); ADMIN (Reports, Applications, Users, Auctions, Events, Account, bez linków handlowych, D13);
+auctions; „New auction” jako przycisk na `/breeder/auctions`, DE3); ADMIN (Reports, Applications, Users, Auctions, Events, Account, bez linków handlowych, D13);
 ADMIN bez MFA (tylko „Set up MFA” i „Log out”). Linki pojawiają się razem z ekranem, do którego prowadzą (stan E3:
 §9.1). Jeden kliencki `AuthProvider` (jedno współdzielone pobranie `/me`, ponawiane
 przy powrocie focusu okna i po 403 z powodu roli) i jeden wrapper `RequireRole` (role, opcjonalnie MFA) ze
@@ -192,7 +193,7 @@ aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” i focus
   payments.”) i jednym przyciskiem `danger`; bez powodu żądanie nie jest wysyłane. Tekst skutków opisuje tylko to,
   co serwer naprawdę robi w danym etapie (DR6): w E3 blokada użytkownika to „This signs the user out of every device
   and stops them from signing in. They get an email without your reason.”; zdania o aukcjach i płatnościach dochodzą
-  w E4 i E6 razem z kodem.
+  w E4 i E6 razem z kodem. Tekst E4: `auctions.md` §12.8.
 
 ## 9.1. Konto i panel admina w E3 (po /plan-design-review 2026-12-24)
 

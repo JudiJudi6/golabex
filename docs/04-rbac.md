@@ -23,7 +23,7 @@ Uprawnienia są nazwane, żeby tabela dała się porównać z kodem (`@Roles(...
 
 | Uprawnienie | Gość | BUYER | BREEDER | ADMIN | Dodatkowy warunek (ABAC) |
 |---|:-:|:-:|:-:|:-:|---|
-| `auction:browse` przeglądanie katalogu i aukcji | ✔ | ✔ | ✔ | ✔ | `canViewAuction`: `DRAFT` widzi tylko właściciel (admin w `/admin/auctions`); `BLOCKED`/`CANCELLED` właściciel i admin; reszta publicznie |
+| `auction:browse` przeglądanie katalogu i aukcji | ✔ | ✔ | ✔ | ✔ | `canViewAuction`: `DRAFT` widzi tylko właściciel (admin w `/admin/auctions`); `BLOCKED`/`CANCELLED` właściciel i admin (z sesją po MFA, D36); reszta publicznie |
 | `auth:register`, `auth:login`, `auth:reset` | ✔ | - | - | - | - |
 | `account:manage` profil, hasło, MFA | - | ✔ | ✔ | ✔ | tylko własne konto; zmiany MFA wymagają `currentPassword`; admin nie wyłącza MFA |
 | `bid:create` złożenie oferty | - | ✔ | ✔ | ✘ | aukcja `ACTIVE`, `clock_timestamp() < ends_at` po blokadzie, `seller != user`, użytkownik nie jest liderem |

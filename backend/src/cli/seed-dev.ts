@@ -49,8 +49,10 @@ async function run(): Promise<number> {
     }
     const app = await NestFactory.createApplicationContext(SeedModule.register(parsed.config), { logger: ['error'] });
     try {
-      const report = await app.get(DevSeedService).seedAccounts(password);
-      console.log(report.created.length === 0 ? `already seeded: ${report.part}` : `seeded ${report.part}: ${report.created.join(', ')}`);
+      const seed = app.get(DevSeedService);
+      for (const report of [await seed.seedAccounts(password), await seed.seedAuctions()]) {
+        console.log(report.created.length === 0 ? `already seeded: ${report.part}` : `seeded ${report.part}: ${report.created.join(', ')}`);
+      }
       return EXIT_OK;
     } finally {
       await app.close();

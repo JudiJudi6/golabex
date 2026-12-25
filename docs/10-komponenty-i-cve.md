@@ -53,9 +53,10 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `helmet` | 9.x | nagłówki bezpieczeństwa API |
 | `cookie-parser` | 1.4.x | odczyt ciasteczek |
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
-| `sharp` | 0.35.x | dekodowanie i przekodowanie zdjęć |
+| `sharp` | 0.35.6 (`~0.35.6`; libvips 8.18.8, libwebp 1.6.0) | dekodowanie i przekodowanie zdjęć (T7 E4); binaria `@img/sharp-*` instalowane skryptem z listy `allowBuilds` (D33) |
 | `stripe` | 23.x | Stripe API (Checkout, webhook) |
-| `@supabase/supabase-js` | 2.x | Supabase Storage |
+| ~~`@supabase/supabase-js`~~ | - | nie dodajemy: Storage API wołane wbudowanym `fetch` (D37, przegląd E4) |
+| `@types/multer` | 2.3.x (dev) | typy plików z `FilesInterceptor`; sam multer 2.5.0 (z busboy 1.6.0) przychodzi z `@nestjs/platform-express`, backend go nie importuje (domyślny `memoryStorage`) |
 | `jest`, `supertest`, `ts-jest` | 30.x | testy |
 
 ### 2.3. Frontend
@@ -101,14 +102,14 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE-2025-29927 | Next.js | ominięcie middleware nagłówkiem `x-middleware-subrequest` | 12.3.5, 13.5.9, 14.2.25, 15.2.3 | nie dotyczy wersji 16.x; i tak nie opieramy autoryzacji na middleware (P37) |
 | CVE-2025-55182 (+ CVE-2025-66478 dla Next.js) | React Server Components | „React2Shell”: zdalne wykonanie kodu przez deserializację żądań do Server Functions | React 19.0.1 / 19.1.2 / 19.2.1 i odpowiadające wersje Next | **mitigated by version**: potwierdzić przy scaffoldzie, że 19.3.x/16.5.x zawierają poprawkę; dodatkowo frontend nie ma Server Actions ani Route Handlers (D2, CEO-3), ale podatność dotyczyła samej obsługi protokołu RSC, więc zakaz nie zastępuje wersji |
 | CVE-2025-55183, CVE-2025-55184, CVE-2025-67779 | React Server Components | ujawnienie kodu Server Functions, DoS | j.w. | j.w. (**mitigated by version**) |
-| CVE-2025-47935, CVE-2025-47944 | multer (przez `@nestjs/platform-express`) | DoS: wyciek pamięci / błąd przy zniekształconym multipart | multer 2.0.x | sprawdzić wersję multera w drzewie zależności; upload jest naszym punktem wejścia plików |
+| CVE-2025-47935, CVE-2025-47944, CVE-2025-48997, CVE-2025-7338 | multer (przez `@nestjs/platform-express`) | DoS: wyciek pamięci, awaria procesu przy zniekształconym multipart albo pustej nazwie pola | multer 2.0.0-2.0.2 | **NIE DOTYCZY WERSJI** (2026-12-24): lockfile ma multer 2.5.0; dodatkowo limity `fileSize`, `files`, `fields: 0`, `parts: 6`, multipart parsowany dopiero po guardach (`uploads.md` §1); `pnpm audit --prod` bez wyników |
 | CVE-2024-45296 | path-to-regexp (Express) | ReDoS w dopasowaniu tras | 0.1.10, 8.0.0 | sprawdzić wersję przechodnią |
 | CVE-2024-45590 | body-parser (Express) | DoS przy kodowaniu URL | 1.20.3 | API przyjmuje JSON; sprawdzić wersję |
 | CVE-2024-47764 | cookie | wstrzyknięcie znaków w nazwę/ścieżkę/domenę ciasteczka | 0.7.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `cookie` 0.7.2 (przez `cookie-parser` 1.4.7 i Express); nazwy i ścieżki ciasteczek są stałymi w `auth.constants.ts` |
 | CVE-2024-37890 | ws (Socket.IO) | DoS przez żądanie z wieloma nagłówkami | ws 8.17.1 | WebSocket publiczny: dotyczy, jeśli wersja podatna |
 | CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `jsonwebtoken` 9.0.3; dodatkowo `algorithms: ['HS256']`, `issuer` i `audience` przypięte w `JwtModule` (P02, test V07) |
 | CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
-| CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | sharp 0.32.6 | dekodujemy WebP od użytkownika, więc klasa podatności nas dotyczy; wersja 0.35.x do potwierdzenia; ograniczenie skutków: 25 Mpx, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
+| CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | libwebp 1.3.2 (sharp 0.32.6) | **NIE DOTYCZY WERSJI** (2026-12-24): `sharp.versions` zgłasza libwebp 1.6.0 w sharp 0.35.6; klasa podatności (parsery obrazów) zostaje, więc ograniczenie skutków: sygnatura przed dekodowaniem, 25 Mpx, `failOn: 'error'`, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
 | - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
 | (do wyszukania) | PostgreSQL 18.x, Caddy 2.11.x, Node.js 24.x | biuletyny producentów | - | przypięcie najnowszej wersji poprawkowej |
 
@@ -120,5 +121,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 |---|---|---|---|
 | 2026-12-23 (E1) | `pnpm audit --audit-level=low` | 9 ostrzeżeń (4 high, 5 moderate), wszystkie przechodnie przez narzędzia: `prisma` CLI → `mysql2` (GHSA-3f6p-5ww8-9rcr, GHSA-rgwj-5xj2-c3m3, GHSA-f763-mv98-7rv9), `@prisma/config` → `deepmerge-ts` (GHSA-ggr8-5vv4-36mx) i `effect` (GHSA-7589-6fvf-x4pw); `jest` → `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) i `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) | **NIE DOTYCZY UŻYCIA**: `mysql2` to sterownik MySQL dołączony do CLI Prismy, a używamy wyłącznie PostgreSQL przez `@prisma/adapter-pg`; `deepmerge-ts` i `effect` przetwarzają tylko nasz `prisma.config.ts` w czasie migracji, bez danych od użytkownika; `glob`/`minimatch` działają tylko w runnerze testów na naszych wzorcach. Aktualizacja wymaga nowszej Prismy, przypiętej na 7.9.1 z powodu provenance (§2): **ZAAKCEPTOWANE** do E8, sprawdzić ponownie przy aktualizacji Prismy |
 | 2026-12-24 (E2) | `pnpm audit --prod` po dodaniu `otplib` 13.6.0 i `qrcode` 1.5.4 | „No known vulnerabilities found” (zależności produkcyjne) | brak działań; ostrzeżenia narzędziowe z E1 bez zmian |
+| 2026-12-25 (E4) | `pnpm audit` po dodaniu `sharp` 0.35.6 | te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1, żadne w `sharp` | brak działań; ocena z E1 bez zmian (SD31) |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |
