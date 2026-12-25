@@ -8,7 +8,8 @@ import { MFA_SETUP_PATH } from '@/lib/auth-routing';
 type NavLink = { href: string; label: string; active: (pathname: string) => boolean };
 
 const BROWSE: NavLink = { href: '/', label: 'Browse', active: (pathname) => pathname === '/' };
-const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') };
+const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') && pathname !== '/account/bids' };
+const MY_BIDS: NavLink = { href: '/account/bids', label: 'My bids', active: (pathname) => pathname === '/account/bids' };
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
   { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
@@ -17,6 +18,7 @@ const ADMIN_LINKS: NavLink[] = [
 ];
 const BREEDER_LINKS: NavLink[] = [
   BROWSE,
+  MY_BIDS,
   { href: '/breeder/auctions', label: 'My auctions', active: (pathname) => pathname.startsWith('/breeder/auctions') },
   ACCOUNT,
 ];
@@ -25,7 +27,7 @@ const GUEST_LINKS: NavLink[] = [
   { href: '/login', label: 'Log in', active: (pathname) => pathname === '/login' },
   { href: '/register', label: 'Register', active: (pathname) => pathname === '/register' },
 ];
-const MEMBER_LINKS: NavLink[] = [BROWSE, ACCOUNT];
+const MEMBER_LINKS: NavLink[] = [BROWSE, MY_BIDS, ACCOUNT];
 const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA', active: () => true }];
 
 export function SiteHeader() {
@@ -55,32 +57,34 @@ export function SiteHeader() {
     <header className="border-b border-border bg-surface">
       <nav
         aria-label="Main"
-        className="mx-auto flex max-w-6xl items-center gap-3 overflow-x-auto whitespace-nowrap px-4 py-3 text-sm sm:gap-4 sm:text-base"
+        className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 whitespace-nowrap px-4 py-3 text-sm sm:gap-x-4 sm:text-base"
       >
-        <Link href="/" className="mr-auto text-xl font-semibold text-primary">
+        <Link href="/" className="mr-auto flex min-h-11 items-center text-xl font-semibold text-primary">
           GołąbEx
         </Link>
-        {links.map((link) => {
-          const current = link.active(pathname);
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={current ? 'page' : undefined}
-              className={`flex min-h-11 items-center hover:text-primary ${current ? 'text-primary underline underline-offset-4' : 'text-text'}`}
-            >
-              {link.label}
-            </Link>
-          );
-        })}
-        {status === 'user' && me !== null ? (
-          <>
-            <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
-            <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
-              Log out
-            </button>
-          </>
-        ) : null}
+        <div className="flex max-w-full items-center gap-3 overflow-x-auto sm:gap-4">
+          {links.map((link) => {
+            const current = link.active(pathname);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={current ? 'page' : undefined}
+                className={`flex min-h-11 items-center hover:text-primary ${current ? 'text-primary underline underline-offset-4' : 'text-text'}`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+          {status === 'user' && me !== null ? (
+            <>
+              <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
+              <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
+                Log out
+              </button>
+            </>
+          ) : null}
+        </div>
       </nav>
     </header>
   );

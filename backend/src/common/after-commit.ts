@@ -8,7 +8,7 @@ export class AfterCommit implements BeforeApplicationShutdown {
 
   constructor(private readonly events: SecurityEventsService) {}
 
-  run(task: string, work: () => Promise<void>): void {
+  run(task: string, work: () => void | Promise<void>): void {
     const execution = Promise.resolve()
       .then(work)
       .catch((error: unknown) => this.report(task, error));

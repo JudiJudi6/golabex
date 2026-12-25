@@ -25,6 +25,8 @@ export type SecurityEventType =
   | 'MFA_RECOVERY_CODE_USED'
   | 'ADMIN_CREATED'
   | 'SEED_EXECUTED'
+  | 'BID_REJECTED'
+  | 'SUSPICIOUS_BID'
   | 'ORIGIN_REJECTED'
   | 'ACCESS_DENIED'
   | 'EMAIL_FAILED'

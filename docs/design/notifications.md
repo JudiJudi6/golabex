@@ -1,6 +1,7 @@
 # Design: powiadomienia e-mail
 
-Status: moduł `mail` i szablony 1-5 z tabeli §2 ZROBIONE w E1 (2026-12-23); pozostałe szablony PROJEKT (E5-E7).
+Status: moduł `mail` i szablony 1-5 z tabeli §2 ZROBIONE w E1 (2026-12-23); `account-blocked` i
+`breeder-application-decided` ZROBIONE w E3, `outbid` w E5; pozostałe szablony PROJEKT (E6-E7).
 Decyzje: D7, D15, D19, D22.
 
 ## 1. Moduł `mail`

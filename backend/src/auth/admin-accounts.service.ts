@@ -9,6 +9,7 @@ import type { RequestContext } from '../common/http/request-context.js';
 import { Prisma, type UserRole, type UserStatus } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { ADMIN_DISPLAY_NAME, EMAIL_MAX_LENGTH } from './auth.constants.js';
 import type { UsersQueryDto } from './auth.dto.js';
@@ -51,6 +52,7 @@ export class AdminAccountsService {
     private readonly events: SecurityEventsService,
     private readonly mail: MailService,
     private readonly afterCommit: AfterCommit,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async createAdmin(email: string, password: string): Promise<void> {
@@ -150,17 +152,19 @@ export class AdminAccountsService {
           severity: 'WARN',
           userId: admin.id,
           context,
-          details: { action: 'block_user', targetUserId: id, reason, blockedAuctions },
+          details: { action: 'block_user', targetUserId: id, reason, blockedAuctions: blockedAuctions.length },
         },
         tx,
       );
-      return tx.user.findUniqueOrThrow({ where: { id }, select: ADMIN_USER_SELECT });
+      return { user: await tx.user.findUniqueOrThrow({ where: { id }, select: ADMIN_USER_SELECT }), blockedAuctions };
     });
     if (blocked === null) {
       return this.unchangedTarget(id);
     }
-    this.afterCommit.run('account-blocked-email', () => this.mail.send({ to: blocked.email, template: 'account-blocked', data: {} }));
-    return blocked;
+    const { user, blockedAuctions } = blocked;
+    this.afterCommit.run('account-blocked-email', () => this.mail.send({ to: user.email, template: 'account-blocked', data: {} }));
+    this.afterCommit.run('auction-blocked-broadcast', () => blockedAuctions.forEach((auctionId) => this.realtime.auctionBlocked(auctionId)));
+    return user;
   }
 
   async unblock(admin: AuthUser, id: string, context: RequestContext): Promise<AdminUserView> {

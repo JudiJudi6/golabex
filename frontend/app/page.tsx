@@ -20,7 +20,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { activeFilterCount, type CatalogFilters, catalogParams, parseCatalogFilters, withoutFilters } from '@/lib/catalog-query';
 import { listQuery, type Page, PAGE_SIZE, pageCount, pickAllowed, SEARCH_MAX_LENGTH, searchTerm } from '@/lib/list-query';
-import { formatPln, parsePln } from '@/lib/money';
+import { parsePln, plnInput } from '@/lib/money';
 import { useExistingPage } from '@/lib/use-existing-page';
 import { useNow } from '@/lib/use-now';
 import { formValues } from '@/lib/use-submit';
@@ -79,7 +79,7 @@ function useCatalog(path: string) {
 }
 
 function zloty(grosze: number | null): string {
-  return grosze === null ? '' : formatPln(grosze).replace(' PLN', '').replaceAll(',', '');
+  return grosze === null ? '' : plnInput(grosze);
 }
 
 type FilterErrors = Partial<Record<'minHatchYear' | 'maxHatchYear' | 'minPrice' | 'maxPrice', string>>;

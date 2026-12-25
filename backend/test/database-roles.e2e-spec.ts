@@ -54,7 +54,7 @@ describe('database roles', () => {
   });
 
   it('VX11 denies golabex_app a connection to the postgres database', async () => {
-    await expect(connect(urls.appUrl.replace(/\/golabex_test$/, '/postgres'))).rejects.toThrow(/permission denied/);
+    await expect(connect(urls.appUrl.replace(/\/golabex_test(_2)?$/, '/postgres'))).rejects.toThrow(/permission denied/);
   });
 
   it('V36 trigger rejects UPDATE of security events even for the table owner', async () => {

@@ -242,7 +242,7 @@ describe('Auction lists for owners and admins', () => {
       let published: Promise<Response> | undefined;
       await prisma.$transaction(async (tx) => {
         await tx.user.update({ where: { id: breeder.id }, data: { status: 'BLOCKED' } });
-        expect(await blockSellerAuctions(tx, breeder.id, admin.id)).toBe(0);
+        expect(await blockSellerAuctions(tx, breeder.id, admin.id)).toEqual([]);
         let settled = false;
         published = client()
           .post(`/auctions/${draft}/publish`, undefined, accessCookie(breeder.session))

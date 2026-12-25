@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { bidderAliasOf } from '../bids/bidder-aliases.js';
+import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
+import { lockActiveAccount } from '../common/auth/lock-active-account.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import type {
   AdminAuctionsQueryDto,
   CatalogQueryDto,
@@ -29,7 +33,6 @@ import {
 } from './auctions.view.js';
 import { type AuctionViewer, canViewAuction } from './can-view-auction.js';
 import { lockEditableAuction } from './editable-auction.js';
-import { lockActiveSeller } from './seller-block.js';
 import { StorageService } from './storage.service.js';
 
 const RELISTABLE_STATUSES: readonly AuctionStatus[] = ['ENDED_NO_BIDS', 'UNPAID', 'CANCELLED'];
@@ -67,6 +70,8 @@ export class AuctionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly afterCommit: AfterCommit,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async catalog(query: CatalogQueryDto): Promise<Page<AuctionSummaryView>> {
@@ -189,7 +194,7 @@ export class AuctionsService {
 
   async publish(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
     await this.prisma.$transaction(async (tx) => {
-      await lockActiveSeller(tx, user.id);
+      await lockActiveAccount(tx, user.id);
       const published = await tx.$queryRaw<{ ends_at: Date }[]>`
         UPDATE auctions
         SET status = 'ACTIVE', ends_at = clock_timestamp() + make_interval(hours => duration_hours)
@@ -233,6 +238,9 @@ export class AuctionsService {
         data: { auctionId, actorId: user.id, changes: { cancelled: { previousStatus: current.status } } },
       });
     });
+    this.afterCommit.run('auction-cancelled-broadcast', () =>
+      this.realtime.auctionEnded({ auctionId, status: 'CANCELLED', finalPrice: null }),
+    );
     return this.detail(auctionId, user);
   }
 
@@ -241,8 +249,11 @@ export class AuctionsService {
     if (record === null || !canViewAuction(record, viewer)) {
       throw new ApiError('NOT_FOUND');
     }
-    const urls = await this.storage.signedUrls(record.photos.map((photo) => photo.storageKey));
-    return toAuctionDetail(record, { viewer, urls, serverNow: await this.databaseNow() });
+    const [urls, myAlias] = await Promise.all([
+      this.storage.signedUrls(record.photos.map((photo) => photo.storageKey)),
+      viewer === undefined || record.bidCount === 0 ? null : bidderAliasOf(this.prisma, auctionId, viewer.id),
+    ]);
+    return toAuctionDetail(record, { viewer, urls, myAlias, serverNow: await this.databaseNow() });
   }
 
   private async pigeonForListing(tx: Prisma.TransactionClient, user: AuthUser, dto: CreateAuctionDto): Promise<string> {

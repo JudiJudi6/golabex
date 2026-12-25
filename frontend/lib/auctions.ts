@@ -27,6 +27,7 @@ export const AUCTION_STATUSES = [
   'BLOCKED',
 ] as const;
 export type AuctionStatus = (typeof AUCTION_STATUSES)[number];
+export type VisibleStatus = AuctionStatus | 'ENDED';
 
 export const CATALOG_STATUSES = ['ACTIVE', 'ENDED'] as const;
 export type CatalogStatus = (typeof CATALOG_STATUSES)[number];
@@ -94,7 +95,7 @@ export type AuctionSummary = {
   currentPrice: number;
   bidCount: number;
   endsAt: string | null;
-  status: AuctionStatus;
+  status: VisibleStatus;
   coverPhotoUrl: string | null;
 };
 
@@ -109,11 +110,13 @@ export type AuctionDetail = AuctionSummary & {
   photos: Photo[];
   isOwner: boolean | null;
   isLeading: boolean | null;
+  myAlias: string | null;
 };
 
-export type OwnAuction = AuctionSummary & { payment: null };
+export type OwnAuction = AuctionSummary & { status: AuctionStatus; payment: null };
 
 export type AdminAuction = AuctionSummary & {
+  status: AuctionStatus;
   ringNumber: string;
   createdAt: string;
   blockedReason: string | null;
@@ -166,7 +169,7 @@ export function editLock(auction: Pick<AuctionSummary, 'status' | 'endsAt' | 'bi
   return hasEnded(auction.endsAt, nowMs) ? 'ENDED' : null;
 }
 
-export function lockReason(lock: EditLock, status: AuctionStatus): string {
+export function lockReason(lock: EditLock, status: VisibleStatus): string {
   if (lock === 'HAS_BIDS') {
     return 'It has bids.';
   }

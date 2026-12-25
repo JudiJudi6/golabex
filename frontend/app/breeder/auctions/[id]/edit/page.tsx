@@ -140,7 +140,7 @@ function EditAuction() {
   const [dirty, setDirty] = useState(false);
 
   if (failure !== null && detail === null) {
-    return <AuctionFailure failure={failure} onRetry={reload} />;
+    return <AuctionFailure failure={failure} onRetry={() => void reload()} />;
   }
   if (detail === null) {
     return <EditSkeleton />;
@@ -157,7 +157,7 @@ function EditAuction() {
   const onConflict = (conflict: ApiFailure) => {
     setConflictLock(CONFLICT_LOCKS[conflict.code] ?? null);
     setNotice(conflict.code === 'AUCTION_NOT_DRAFT' ? 'conflict' : null);
-    reload();
+    void reload();
   };
 
   return (
@@ -186,7 +186,7 @@ function EditAuction() {
         <h2 id="photos-heading" className="text-xl font-semibold">
           2. Photos
         </h2>
-        <PhotoManager auction={detail} onPhotos={setPhotos} onConflict={onConflict} onStale={reload} onBroken={refreshPhotosOnce} />
+        <PhotoManager auction={detail} onPhotos={setPhotos} onConflict={onConflict} onStale={() => void reload()} onBroken={refreshPhotosOnce} />
       </section>
       <section aria-labelledby="publish-heading" className="flex flex-col gap-4">
         <h2 id="publish-heading" className="text-xl font-semibold">

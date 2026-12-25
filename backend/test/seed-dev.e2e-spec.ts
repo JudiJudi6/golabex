@@ -81,4 +81,19 @@ describe('seed-dev', () => {
     const draftRing = SEED_AUCTIONS.find((auction) => auction.status === 'DRAFT')?.ringNumber ?? '';
     expect((await guest.get(`/auctions?q=${draftRing}`)).body).toMatchObject({ total: 0 });
   });
+
+  it('VX22 adds a fresh live auction ending in the given time on every run', async () => {
+    await signedInAs(app, 'ADMIN');
+    await seed.seedAccounts(DEMO_PASSWORD);
+    const rings = [...(await seed.seedEndingSoon(5)).created, ...(await seed.seedEndingSoon(5)).created];
+    expect(new Set(rings).size).toBe(2);
+    const auctions = await prisma.auction.findMany({ where: { pigeon: { ringNumber: { in: rings } } }, select: { status: true, endsAt: true } });
+    expect(auctions).toHaveLength(2);
+    for (const auction of auctions) {
+      const minutesLeft = ((auction.endsAt?.getTime() ?? 0) - Date.now()) / 60_000;
+      expect(auction.status).toBe('ACTIVE');
+      expect(minutesLeft).toBeGreaterThan(4);
+      expect(minutesLeft).toBeLessThan(6);
+    }
+  });
 });

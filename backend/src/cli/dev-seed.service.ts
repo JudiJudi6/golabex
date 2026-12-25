@@ -46,7 +46,10 @@ export const SEED_AUCTIONS: readonly SeedAuction[] = [
 const SEED_DESCRIPTION = 'Demo auction created by seed-dev for local testing. Healthy, vaccinated, ringed.';
 export const SEED_BLOCK_REASON = 'Misleading description (seed-dev)';
 
-export type SeedReport = { part: 'accounts' | 'auctions'; created: string[] };
+export type SeedReport = { part: 'accounts' | 'auctions' | 'ending-soon auction'; created: string[] };
+
+const ENDING_IN_MINUTES = { min: 2, max: 60 } as const;
+const ENDING_SOON_RING_PREFIX = 'PL-0421-24-';
 
 export function assertSeedAllowed(nodeEnv: string | undefined): void {
   if (nodeEnv === undefined || !SEED_ALLOWED_ENVS.has(nodeEnv)) {
@@ -60,6 +63,14 @@ export function assertSeedPassword(password: string | undefined): string {
     throw new SeedError('SEED_DEMO_PASSWORD is missing or too weak; run node scripts/init-env.mjs');
   }
   return password;
+}
+
+export function parseEndingIn(value: string | undefined): number | null | undefined {
+  if (value === undefined) {
+    return null;
+  }
+  const minutes = /^\d{1,2}$/.test(value) ? Number(value) : Number.NaN;
+  return minutes >= ENDING_IN_MINUTES.min && minutes <= ENDING_IN_MINUTES.max ? minutes : undefined;
 }
 
 @Injectable()
@@ -96,6 +107,44 @@ export class DevSeedService {
   }
 
   async seedAuctions(): Promise<SeedReport> {
+    const owners = await this.demoOwners();
+    if ((await this.prisma.auction.count({ where: { sellerId: owners.sellerId } })) > 0) {
+      return { part: 'auctions', created: [] };
+    }
+    const created = SEED_AUCTIONS.map((auction) => auction.ringNumber);
+    await this.prisma.$transaction(async (tx) => {
+      const now = await this.databaseNow(tx);
+      for (const auction of SEED_AUCTIONS) {
+        await this.createAuction(tx, auction, { ...owners, now });
+      }
+      await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'auctions', created } }, tx);
+    });
+    return { part: 'auctions', created };
+  }
+
+  async seedEndingSoon(minutes: number): Promise<SeedReport> {
+    const owners = await this.demoOwners();
+    const ringNumber = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.pigeon.count({ where: { ringNumber: { startsWith: ENDING_SOON_RING_PREFIX } } });
+      const auction: SeedAuction = {
+        ringNumber: `${ENDING_SOON_RING_PREFIX}${existing + 1}`,
+        breed: 'RACING_HOMER',
+        sex: 'FEMALE',
+        hatchYear: 2024,
+        title: 'Racing homer hen, ending soon',
+        status: 'ACTIVE',
+        startingPrice: 10_000,
+        durationHours: 1,
+        endsInHours: minutes / 60,
+      };
+      await this.createAuction(tx, auction, { ...owners, now: await this.databaseNow(tx) });
+      await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'ending-soon', created: [auction.ringNumber] } }, tx);
+      return auction.ringNumber;
+    });
+    return { part: 'ending-soon auction', created: [ringNumber] };
+  }
+
+  private async demoOwners(): Promise<{ sellerId: string; adminId: string }> {
     const [breeder, admin] = await Promise.all([
       this.prisma.user.findUnique({ where: { email: SEED_BREEDER }, select: { id: true, role: true } }),
       this.prisma.user.findFirst({ where: { role: 'ADMIN' }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
@@ -103,19 +152,12 @@ export class DevSeedService {
     if (breeder === null || breeder.role !== 'BREEDER' || admin === null) {
       throw new SeedError('Seed the demo accounts first');
     }
-    if ((await this.prisma.auction.count({ where: { sellerId: breeder.id } })) > 0) {
-      return { part: 'auctions', created: [] };
-    }
-    const created = SEED_AUCTIONS.map((auction) => auction.ringNumber);
-    await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
-      const now = rows[0]?.now ?? new Date();
-      for (const auction of SEED_AUCTIONS) {
-        await this.createAuction(tx, auction, { sellerId: breeder.id, adminId: admin.id, now });
-      }
-      await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'auctions', created } }, tx);
-    });
-    return { part: 'auctions', created };
+    return { sellerId: breeder.id, adminId: admin.id };
+  }
+
+  private async databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
+    const rows = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+    return rows[0]?.now ?? new Date();
   }
 
   private async createAuction(

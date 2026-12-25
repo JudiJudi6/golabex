@@ -2,22 +2,30 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { CancelAction, PublishAction } from '@/components/auction-actions';
 import { bidCountText } from '@/components/auction-card';
 import { AuctionStatusBadge } from '@/components/auction-photo';
+import { BidHistory } from '@/components/bid-history';
+import { BidPanel } from '@/components/bid-panel';
 import { Gallery } from '@/components/gallery';
-import { ButtonLink, Notice } from '@/components/ui';
+import { Button, ButtonLink, Notice, StatusBadge } from '@/components/ui';
 import { AuctionFailure } from '@/components/unavailable';
 import type { ApiFailure } from '@/lib/api-client';
 import { formatTimeLeft } from '@/lib/auction-time';
-import { type AuctionDetail, BREED_LABELS, displayStatus, editLock, SEX_LABELS } from '@/lib/auctions';
+import { type AuctionDetail, BREED_LABELS, editLock, SEX_LABELS } from '@/lib/auctions';
 import { useAuth } from '@/lib/auth-context';
-import { formatDateTime } from '@/lib/format';
+import { auctionPhase, type AuctionPhase, bidAccess, type PlacedBid, withBidEvent, withPlacedBid } from '@/lib/bidding';
+import { formatClock, formatDateTime } from '@/lib/format';
 import { formatPln } from '@/lib/money';
 import { useAuctionDetail } from '@/lib/use-auction';
+import { useBidHistory } from '@/lib/use-bid-history';
 import { type DoneNotice, useDoneNotice } from '@/lib/use-done-notice';
+import { type Connection, useLiveAuction } from '@/lib/use-live-auction';
 import { useNow } from '@/lib/use-now';
+import { useOnScreen } from '@/lib/use-on-screen';
+
+const EXTENSION_NOTE_MS = 5000;
 
 type PageNotice = DoneNotice<'conflict'>;
 
@@ -106,34 +114,148 @@ function DetailSkeleton() {
   );
 }
 
-function AuctionPage() {
-  const params = useParams<{ id: string }>();
-  const id = params.id;
-  const { me } = useAuth();
-  const { detail, failure, offset, reload, replace, refreshPhotosOnce } = useAuctionDetail(id);
+type BidBarProps = { price: string; timeLeft: string | null; urgent: boolean; input: RefObject<HTMLInputElement | null> };
+
+function BidBar({ price, timeLeft, urgent, input }: BidBarProps) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 flex items-center justify-between gap-4 border-t border-border bg-surface px-4 py-3 lg:hidden">
+      <div className="min-w-0">
+        <p className="text-xl font-semibold tabular-nums">{price}</p>
+        <p className={`truncate text-sm tabular-nums ${urgent ? 'font-medium text-danger' : 'text-muted'}`}>{timeLeft}</p>
+      </div>
+      <Button
+        type="button"
+        onClick={() => {
+          input.current?.scrollIntoView({ block: 'center' });
+          input.current?.focus({ preventScroll: true });
+        }}
+      >
+        Bid
+      </Button>
+    </div>
+  );
+}
+
+type LiveNoteProps = { phase: AuctionPhase; connection: Connection; extendedTo: string | null };
+
+function LiveNote({ phase, connection, extendedTo }: LiveNoteProps) {
+  if (phase === 'over') {
+    return null;
+  }
+  return (
+    <>
+      {connection === 'lost' ? <p className="text-sm font-medium text-warning">Reconnecting… Price may be outdated.</p> : null}
+      {connection === 'off' ? (
+        <p className="text-sm font-medium text-warning">Live updates are off. Refresh the page to see new bids.</p>
+      ) : null}
+      {extendedTo === null ? null : <p className="text-sm font-medium">Extended to {formatClock(extendedTo)} after a late bid.</p>}
+    </>
+  );
+}
+
+function useAuctionRoom(id: string) {
+  const auction = useAuctionDetail(id);
+  const { detail, offset, reload, update } = auction;
+  const history = useBidHistory(id);
+  const { reload: reloadHistory, add: addBid } = history;
   const now = useNow() + offset;
+  const phase = detail === null ? 'over' : auctionPhase(detail, now);
+  const active = detail?.status === 'ACTIVE';
+  const published = detail !== null && detail.status !== 'DRAFT';
+  const [extendedTo, setExtendedTo] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const lastPhase = useRef(phase);
+
+  const connection = useLiveAuction(id, active, {
+    onJoined: () => {
+      void reload();
+      void reloadHistory();
+    },
+    onBid: (event) => {
+      addBid(event);
+      const newer = detail !== null && event.bidCount > detail.bidCount;
+      const extended = newer && detail.endsAt !== null && Date.parse(event.endsAt) > Date.parse(detail.endsAt);
+      if (extended) {
+        setExtendedTo(event.endsAt);
+      }
+      if (newer) {
+        const who = event.bidderAlias === detail.myAlias ? 'you' : event.bidderAlias;
+        const extension = extended ? ` Extended to ${formatClock(event.endsAt)}.` : '';
+        setAnnouncement(`New bid ${formatPln(event.amount)} by ${who}.${extension}`);
+      }
+      update(event.serverNow, (current) => withBidEvent(current, event));
+    },
+    onChanged: () => void reload(),
+  });
+
+  useEffect(() => {
+    if (published) {
+      void reloadHistory();
+    }
+  }, [published, reloadHistory]);
+
+  useEffect(() => {
+    if (extendedTo === null) {
+      return;
+    }
+    const timer = setTimeout(() => setExtendedTo(null), EXTENSION_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [extendedTo]);
+
+  useEffect(() => {
+    const previous = lastPhase.current;
+    lastPhase.current = phase;
+    if (previous === 'live' && phase === 'ending' && extendedTo === null) {
+      setAnnouncement('Less than 2 minutes left.');
+    } else if (previous === 'ending' && phase === 'closing') {
+      setAnnouncement('Auction is closing.');
+    } else if (previous === 'closing' && phase === 'over' && active) {
+      void reload();
+    }
+  }, [phase, active, extendedTo, reload]);
+
+  return { ...auction, history, now, phase, connection, extendedTo, announcement, announce: setAnnouncement, published };
+}
+
+function AuctionPage({ id }: { id: string }) {
+  const { status: session, me } = useAuth();
+  const { detail, failure, reload, replace, update, refreshPhotosOnce, ...room } = useAuctionRoom(id);
+  const { history, now, phase, connection, extendedTo, announcement, announce, published } = room;
   const [notice, setNotice] = useDoneNotice<'conflict'>(`/auctions/${encodeURIComponent(id)}`);
+  const amountInput = useRef<HTMLInputElement>(null);
+  const [bidForm, setBidForm] = useState<HTMLElement | null>(null);
+  const bidFormVisible = useOnScreen(bidForm);
 
   if (failure !== null && detail === null) {
-    return <AuctionFailure failure={failure} onRetry={reload} />;
+    return <AuctionFailure failure={failure} onRetry={() => void reload()} />;
   }
   if (detail === null) {
     return <DetailSkeleton />;
   }
 
-  const status = displayStatus(detail, now);
-  const live = status.label === 'Live';
+  const live = phase !== 'over';
   const timeLeft = live && detail.endsAt !== null ? formatTimeLeft(detail.endsAt, now) : null;
+  const access = bidAccess(detail, phase, session, me?.role === 'ADMIN');
+  const stale = live && connection === 'lost';
 
   const onConflict = (conflict: ApiFailure) => {
     setNotice(conflict.code === 'AUCTION_NOT_DRAFT' ? 'conflict' : null);
-    reload();
+    void reload();
+  };
+
+  const onPlaced = (placed: PlacedBid) => {
+    history.add({ ...placed.bid, bidderAlias: placed.myAlias });
+    announce(`Your bid ${formatPln(placed.bid.amount)} was placed.`);
+    update(placed.serverNow, (current) => withPlacedBid(current, placed));
   };
 
   const owner = detail.isOwner === true;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${access === 'open' ? 'pb-20 lg:pb-0' : ''}`}>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <NoticeText notice={notice} auction={detail} />
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
@@ -141,25 +263,31 @@ function AuctionPage() {
           <h1 className="break-words text-2xl font-semibold">{detail.title}</h1>
         </div>
         <aside
-          aria-label="Price and status"
-          className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 lg:sticky lg:top-4 lg:row-span-2"
+          aria-label="Price and bids"
+          className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 lg:sticky lg:top-4 lg:row-span-2 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
         >
-          <div>
-            <AuctionStatusBadge auction={detail} nowMs={now} />
+          <div className="flex flex-wrap items-center gap-2">
+            {phase === 'closing' ? <StatusBadge tone="warning">Closing</StatusBadge> : <AuctionStatusBadge auction={detail} nowMs={now} />}
           </div>
           <div>
             <p className="text-sm text-muted">{priceLabel(detail, live)}</p>
-            <p className="text-[32px] font-semibold leading-tight tabular-nums">{formatPln(detail.currentPrice)}</p>
+            <p className={`text-[32px] font-semibold leading-tight tabular-nums ${stale ? 'text-muted' : ''}`}>
+              {formatPln(detail.currentPrice)}
+            </p>
           </div>
           {detail.endsAt === null || detail.status === 'BLOCKED' ? null : (
             <div className="text-sm">
-              {timeLeft === null ? null : <p className="font-medium tabular-nums">{timeLeft}</p>}
+              {timeLeft === null ? null : (
+                <p className={`text-base font-medium tabular-nums ${phase === 'ending' ? 'text-danger' : ''}`}>{timeLeft}</p>
+              )}
               <p className="text-muted">
                 {live ? 'Ends' : 'Ended'} <time dateTime={detail.endsAt}>{formatDateTime(detail.endsAt)}</time>
               </p>
             </div>
           )}
+          <LiveNote phase={phase} connection={connection} extendedTo={extendedTo} />
           <p className="text-sm text-muted tabular-nums">{bidCountText(detail.bidCount, live ? 'No bids yet' : 'No bids')}</p>
+          <BidPanel auction={detail} access={access} phase={phase} formRef={setBidForm} inputRef={amountInput} onPlaced={onPlaced} reload={reload} />
           {owner ? (
             <div className="border-t border-border pt-3">
               <OwnerBlock
@@ -172,6 +300,19 @@ function AuctionPage() {
                 onConflict={onConflict}
               />
             </div>
+          ) : null}
+          {published ? (
+            <BidHistory
+              auctionId={detail.id}
+              bids={history.bids}
+              failed={history.failed}
+              bidCount={detail.bidCount}
+              myAlias={detail.myAlias}
+              nowMs={now}
+              flashAmount={history.newestLive}
+              emptyText={access === 'open' ? 'No bids yet. Be the first.' : live ? 'No bids yet.' : 'No bids.'}
+              onRetry={() => void history.reload()}
+            />
           ) : null}
           {me?.role === 'ADMIN' ? (
             <Link
@@ -203,14 +344,18 @@ function AuctionPage() {
           )}
         </div>
       </div>
+      {access === 'open' && !bidFormVisible ? (
+        <BidBar price={formatPln(detail.currentPrice)} timeLeft={timeLeft} urgent={phase === 'ending'} input={amountInput} />
+      ) : null}
     </div>
   );
 }
 
 export default function AuctionRoute() {
+  const { id } = useParams<{ id: string }>();
   return (
     <Suspense fallback={<DetailSkeleton />}>
-      <AuctionPage />
+      <AuctionPage key={id} id={id} />
     </Suspense>
   );
 }

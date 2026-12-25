@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AppConfig } from '../config/app-config.js';
 import { MailModule } from '../mail/mail.module.js';
+import { RealtimeModule } from '../realtime/realtime.module.js';
 import { AccountController } from './account.controller.js';
 import { AccountService } from './account.service.js';
 import { ACCESS_TOKEN_TTL_SECONDS, JWT_AUDIENCE, JWT_ISSUER } from './auth.constants.js';
@@ -19,6 +20,7 @@ import { StepUpService } from './step-up.service.js';
 @Module({
   imports: [
     MailModule,
+    RealtimeModule,
     JwtModule.registerAsync({
       global: true,
       inject: [AppConfig],

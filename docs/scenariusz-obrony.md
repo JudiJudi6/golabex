@@ -53,6 +53,14 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | wszystko albo nic | `pnpm --filter backend test:e2e -t "VE24"` | zły plik 3 z 5 → 0 obiektów i 0 wierszy | VE24 |
 | zdjęcia tylko przez podpisany URL | `pnpm --filter backend test:e2e -t "VX19"`; na żywo: adres zdjęcia otwarty po 5 minutach | adres wygasa; dla aukcji niewidocznej nie powstaje | VX19 |
 | blokada konta blokuje aukcje, także publikowaną w tej chwili (z /review) | `pnpm --filter backend test:e2e -t "VE32"` | aktywne aukcje → `BLOCKED` w tej samej transakcji; publikacja w trakcie blokady → 401, szkic bez zmian | VE32 |
+| równoległe oferty (wyścig) | `pnpm --filter backend test:e2e -t "V24\|VE22"` | 20 ofert naraz: tylko 201 i 409, cena i licznik zgodne z zapisanymi ofertami | V24, VE22 |
+| czas oferty liczony po blokadzie | `pnpm --filter backend test:e2e -t "VE01"` | oferta, która czekała na blokadę do końca aukcji → 409 `AUCTION_ENDED` | VE01 |
+| reguły licytacji na serwerze | `pnpm --filter backend test:e2e -t "V22"`; na żywo: kwota niższa od minimum | za niska, własna aukcja, już prowadzi, ponad 10× cena → 409; admin → 403; w UI „Minimum is now …” i przycisk „Use …” | V22 |
+| anti-sniping | `pnpm --filter backend test:e2e -t "V23"`; na żywo: `pnpm cli:seed-dev --ending-in 3` i oferta w ostatnich 2 minutach | koniec przesunięty na 2 minuty od oferty | V23 |
+| WebSocket tylko do odczytu, z kontrolą `Origin` | `pnpm --filter backend test:e2e -t "V42"`; na żywo: dwie przeglądarki, oferta w jednej | obcy `Origin` odrzucony; zdarzenia od klienta ignorowane; cena w drugiej zmienia się bez odświeżenia i bez danych licytującego | V42 |
+| limity WebSocket per IP (z /cso) | `pnpm --filter backend test:e2e -t "VX10"` | 21. połączenie odrzucone, 11. pokój i 101. `join` → `ROOM_LIMIT`, ponowne połączenie nie zeruje licznika | VX10 |
+| stan płatności tylko dla stron transakcji (z /review) | `pnpm --filter backend test:e2e -t "VX08"` | gość i przebity licytujący dostają `ENDED`, sprzedawca, zwycięzca i admin po MFA prawdziwy status | VX08 |
+| podejrzane oferty | `pnpm --filter backend test:e2e -t "VX21"` | `SUSPICIOUS_BID` raz na regułę dla pary licytujący i aukcja | VX21 |
 
 ### Osoba C: RBAC, admin, płatności, dziennik, infrastruktura (A01, A02, A03, A08, A09)
 

@@ -18,4 +18,5 @@ export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = 
   'mfa-recovery-code-used': 3,
   'account-blocked': 1,
   'breeder-application-decided': 3,
+  outbid: 10,
 };

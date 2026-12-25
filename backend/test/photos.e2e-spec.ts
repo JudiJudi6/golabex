@@ -408,6 +408,19 @@ describe('Auction photos', () => {
       expect(errorOf(limited).code).toBe('TOO_MANY_REQUESTS');
       expect((await upload(other.session, auctionId, await photos(1))).status).toBe(404);
     });
+
+    it('VE10 gives two breeders behind one address separate upload limits', async () => {
+      const [first, second] = [await signedInAs(app, 'BREEDER'), await signedInAs(app, 'BREEDER')];
+      const auctionId = await draftOf(first.session);
+      const shared = uniqueIp();
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        expect((await upload(first.session, auctionId, [], shared)).status).toBe(400);
+      }
+      expect((await upload(second.session, auctionId, await photos(1), shared)).status).toBe(404);
+      const limited = await upload(first.session, auctionId, [], shared);
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers['retry-after'])).toBeGreaterThan(3_000);
+    });
   });
 
   describe('removing', () => {

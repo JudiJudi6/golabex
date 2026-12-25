@@ -4,46 +4,58 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure } from './api-client';
 import { clockOffset } from './auction-time';
 import type { AuctionDetail, Photo } from './auctions';
+import { newestAuction } from './bidding';
 
 type AuctionState = { detail: AuctionDetail | null; failure: ApiFailure | null; offset: number };
 
 export function useAuctionDetail(id: string) {
   const [state, setState] = useState<AuctionState>({ detail: null, failure: null, offset: 0 });
-  const [version, setVersion] = useState(0);
+  const currentId = useRef(id);
   const photosRefreshed = useRef(false);
 
   const replace = useCallback((detail: AuctionDetail) => {
-    setState({ detail, failure: null, offset: clockOffset(detail.serverNow, Date.now()) });
+    setState((previous) => ({
+      detail: newestAuction(previous.detail, detail),
+      failure: null,
+      offset: clockOffset(detail.serverNow, Date.now()),
+    }));
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    api
-      .getWithOptionalSession<AuctionDetail>(`/auctions/${encodeURIComponent(id)}`)
-      .then((detail) => {
-        if (active) {
-          replace(detail);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          const failure = error instanceof ApiFailure ? error : new ApiFailure(0, 'INTERNAL_ERROR', null);
-          setState((previous) =>
-            previous.detail !== null && failure.status !== 404 ? previous : { ...previous, detail: null, failure },
-          );
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [id, version, replace]);
+  const update = useCallback((serverNow: string, change: (detail: AuctionDetail) => AuctionDetail) => {
+    setState((previous) =>
+      previous.detail === null
+        ? previous
+        : { ...previous, detail: change(previous.detail), offset: clockOffset(serverNow, Date.now()) },
+    );
+  }, []);
 
-  const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const reload = useCallback(async (): Promise<AuctionDetail | null> => {
+    try {
+      const detail = await api.getWithOptionalSession<AuctionDetail>(`/auctions/${encodeURIComponent(id)}`);
+      if (currentId.current === id) {
+        replace(detail);
+      }
+      return detail;
+    } catch (error) {
+      if (currentId.current === id) {
+        const failure = error instanceof ApiFailure ? error : new ApiFailure(0, 'INTERNAL_ERROR', null);
+        setState((previous) =>
+          previous.detail !== null && failure.status !== 404 ? previous : { ...previous, detail: null, failure },
+        );
+      }
+      return null;
+    }
+  }, [id, replace]);
+
+  useEffect(() => {
+    currentId.current = id;
+    void reload();
+  }, [id, reload]);
 
   const refreshPhotosOnce = useCallback(() => {
     if (!photosRefreshed.current) {
       photosRefreshed.current = true;
-      reload();
+      void reload();
     }
   }, [reload]);
 
@@ -51,5 +63,5 @@ export function useAuctionDetail(id: string) {
     setState((previous) => (previous.detail === null ? previous : { ...previous, detail: { ...previous.detail, photos } }));
   }, []);
 
-  return { ...state, reload, replace, refreshPhotosOnce, setPhotos };
+  return { ...state, reload, replace, update, refreshPhotosOnce, setPhotos };
 }

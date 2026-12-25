@@ -1,7 +1,7 @@
 import type { PasswordsService } from '../auth/passwords.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
-import { assertSeedAllowed, assertSeedPassword, DevSeedService, SeedError } from './dev-seed.service.js';
+import { assertSeedAllowed, assertSeedPassword, DevSeedService, parseEndingIn, SeedError } from './dev-seed.service.js';
 
 describe('seed-dev guards', () => {
   it.each([undefined, '', 'production', 'staging'])('VX03 refuses NODE_ENV=%s', (nodeEnv) => {
@@ -14,6 +14,19 @@ describe('seed-dev guards', () => {
 
   it.each([undefined, '', 'short', 'unbelievable', 'buyer1-pigeon-loft-demo'])('VX03 refuses the demo password %s', (password) => {
     expect(() => assertSeedPassword(password)).toThrow(SeedError);
+  });
+
+  it.each([
+    [undefined, null],
+    ['2', 2],
+    ['60', 60],
+    ['1', undefined],
+    ['61', undefined],
+    ['5m', undefined],
+    ['-5', undefined],
+    ['', undefined],
+  ])('VX22 parses --ending-in %s as %s', (value, expected) => {
+    expect(parseEndingIn(value)).toBe(expected);
   });
 
   it('VX03 refuses to seed without an admin account', async () => {

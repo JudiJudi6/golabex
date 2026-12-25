@@ -138,7 +138,7 @@ function HistoryContent() {
                 <tbody>
                   {data.items.map((revision) => (
                     <tr key={revision.id} className="border-t border-border">
-                      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(revision.createdAt)}</td>
+                      <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>{formatDateTime(revision.createdAt)}</td>
                       <td className={`${TD} break-words`}>
                         {revision.actor.displayName} ({ROLE_LABELS[revision.actor.role]})
                       </td>

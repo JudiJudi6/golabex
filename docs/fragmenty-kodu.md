@@ -43,9 +43,9 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F15 | weryfikacja TOTP z ochroną przed powtórzeniem | `backend/src/auth/mfa.service.ts` | E2 |
 | F16 | warunek właściciela w zapytaniu z blokadą wiersza | `backend/src/auctions/editable-auction.ts` | E4 |
 | F17 | upload: sygnatura bajtów i przekodowanie sharp | `backend/src/auctions/image.ts` | E4 |
-| F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/bids.service.ts` | E5 |
+| F18 | składanie oferty w transakcji z `FOR UPDATE` | `backend/src/bids/place-bid.ts` | E5 |
 | F19 | reguły licytacji i anti-sniping | `backend/src/bids/bid-rules.ts` | E5 |
-| F20 | gateway WS tylko do odczytu | `backend/src/bids/auctions.gateway.ts` | E5 |
+| F20 | gateway WS tylko do odczytu | `backend/src/realtime/auctions.gateway.ts` | E5 |
 | F21 | checkout z kwotą z bazy | `backend/src/payments/payments.service.ts` | E6 |
 | F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts` | E6 |
 | F23 | zamykanie aukcji idempotentne | `backend/src/scheduler/close-auctions.task.ts` | E6 |
@@ -69,7 +69,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F41 | decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER` | `backend/src/breeder-applications/breeder-applications.service.ts` | E3 |
 | F42 | `@Trim()`: tekst wolny przycinany przed walidacją | `backend/src/common/http/trim.ts`, `admin.dto.ts` | E3 |
 | F43 | miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika | `backend/src/auctions/upload-slot.interceptor.ts` | E4 |
-| F44 | publikacja kontra blokada konta: `FOR SHARE` na sprzedawcy | `backend/src/auctions/seller-block.ts`, `auctions.service.ts` | E4 |
+| F44 | publikacja kontra blokada konta: `FOR SHARE` na koncie | `backend/src/common/auth/lock-active-account.ts`, `auctions.service.ts` | E4 |
 | F45 | `canViewAuction`: jedna reguła widoczności | `backend/src/auctions/can-view-auction.ts` | E4 |
 | F46 | zdjęcia: wszystko albo nic, storage poza transakcją | `backend/src/auctions/photos.service.ts` | E4 |
 
@@ -1135,12 +1135,12 @@ Multerem; `finalize` z RxJS zwalnia je po sukcesie, błędzie i zerwaniu.
 
 ### F44 - Publikacja kontra blokada konta
 
-**Plik i wiersze:** `backend/src/auctions/seller-block.ts:L5-L11`, `auctions.service.ts:L190-L208`
+**Plik i wiersze:** `backend/src/common/auth/lock-active-account.ts:L4-L10`, wywołanie w `auctions.service.ts` (`publish`) i `place-bid.ts`
 
 ```ts
-export async function lockActiveSeller(tx: Prisma.TransactionClient, sellerId: string): Promise<void> {
+export async function lockActiveAccount(tx: Prisma.TransactionClient, userId: string): Promise<void> {
   const rows = await tx.$queryRaw<{ status: UserStatus }[]>`
-    SELECT status FROM users WHERE id = ${sellerId}::uuid FOR SHARE`;
+    SELECT status FROM users WHERE id = ${userId}::uuid FOR SHARE`;
   if (rows[0]?.status !== 'ACTIVE') {
     throw new ApiError('UNAUTHENTICATED');
   }
@@ -1156,9 +1156,9 @@ blokad użytkownik → aukcja, więc bez zakleszczenia), D31 p.7, P65.
 
 **Test:** VE32 w `backend/test/auction-lists.e2e-spec.ts` (publikacja w trakcie otwartej transakcji blokady → 401).
 
-### F45 - `canViewAuction`: jedna reguła widoczności
+### F45 - `canViewAuction` i `visibleStatus`: jedna reguła widoczności
 
-**Plik i wiersze:** `backend/src/auctions/can-view-auction.ts:L6-L17`
+**Plik i wiersze:** `backend/src/auctions/can-view-auction.ts:L16-L46`
 
 ```ts
 export function canViewAuction(auction: { status: AuctionStatus; sellerId: string }, viewer: AuctionViewer): boolean {
@@ -1168,20 +1168,40 @@ export function canViewAuction(auction: { status: AuctionStatus; sellerId: strin
       return isOwner;
     case 'BLOCKED':
     case 'CANCELLED':
-      return isOwner || (viewer?.role === 'ADMIN' && viewer.mfa);
+      return isOwner || isAdminWithMfa(viewer);
     default:
       return true;
   }
 }
+
+export function publicStatus(status: AuctionStatus): PublicStatus {
+  switch (status) {
+    case 'AWAITING_PAYMENT':
+    case 'PAID':
+    case 'UNPAID':
+      return 'ENDED';
+    default:
+      return status;
+  }
+}
+
+export function visibleStatus(
+  auction: { status: AuctionStatus; sellerId: string; highestBidderId: string | null },
+  viewer: AuctionViewer,
+): VisibleStatus {
+  const isParticipant = viewer !== undefined && (viewer.id === auction.sellerId || viewer.id === auction.highestBidderId);
+  return isParticipant || isAdminWithMfa(viewer) ? auction.status : publicStatus(auction.status);
+}
 ```
 
 **Co robi:** czysta funkcja decyduje, kto widzi aukcję w danym statusie. Szkic widzi tylko właściciel, także admin go nie
-otworzy; zablokowaną i anulowaną właściciel oraz admin z sesją po MFA.
+otworzy; zablokowaną i anulowaną właściciel oraz admin z sesją po MFA. `visibleStatus` decyduje, kto pozna stan płatności po
+zakończeniu: sprzedawca, zwycięzca i admin po MFA; pozostali dostają `ENDED` (D39).
 
 **Dlaczego ważne:** szczegóły aukcji i podpisywanie URL-i zdjęć pytają tę samą funkcję, więc ukryta aukcja nie wycieka
-bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6.
+bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6. Stan płatności ukrywał wcześniej tylko frontend (P68).
 
-**Test:** VE13 w `can-view-auction.spec.ts` (8 statusów × 5 widzów), VX18 i VX19 w `backend/test/auctions.e2e-spec.ts`.
+**Test:** VE13 w `can-view-auction.spec.ts` (8 statusów × 5 widzów), VX08, VX18 i VX19 w `backend/test/auctions.e2e-spec.ts`.
 
 ### F46 - Zdjęcia: wszystko albo nic, storage poza transakcją
 
@@ -1217,3 +1237,132 @@ a druga transakcja liczy zdjęcia jeszcze raz i zapisuje rekordy. Każdy błąd 
 zdjęć, bo drugi sprawdzian działa pod blokadą wiersza. Klucz obiektu tworzy serwer (P20). D11, SD37.
 
 **Test:** VE24 w `backend/test/photos.e2e-spec.ts` (zły plik 3 z 5, awaria storage, dwa równoległe uploady).
+
+## Wpisy E5
+
+Zakresy wierszy według gałęzi `feat/e5-bidding` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar
+osoby B w `14-plan-implementacji.md`).
+
+### F18 - Oferta w transakcji z blokadą wiersza i czasem odczytanym po blokadzie
+
+**Plik i wiersze:** `backend/src/bids/place-bid.ts:L76-L103`
+
+```ts
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${BID_LOCK_TIMEOUT}, true)`;
+  await lockActiveAccount(tx, user.id);
+  const locked = await tx.$queryRaw<LockedAuction[]>`
+    SELECT title, seller_id AS "sellerId", status, starting_price AS "startingPrice", current_price AS "currentPrice",
+           bid_count AS "bidCount", ends_at AS "endsAt", highest_bidder_id AS "highestBidderId"
+    FROM auctions
+    WHERE id = ${auctionId}::uuid
+    FOR UPDATE`;
+  const clock = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const auction = locked[0];
+  const now = clock[0]?.now;
+  if (now === undefined) {
+    throw new Error('The database returned no time');
+  }
+  const rejected = rejectionOf(auction, user, amount, now);
+  if (rejected !== null || auction === undefined || auction.endsAt === null) {
+    return { rejected: rejected ?? { code: 'NOT_FOUND' } };
+  }
+  const created = await tx.bid.create({ data: { auctionId, bidderId: user.id, amount, ip, createdAt: now }, select: { id: true } });
+  const endsAt = extendedEnd(auction.endsAt, now);
+  const updated = await tx.$executeRaw`
+    UPDATE auctions
+    SET current_price = ${amount}, highest_bid_id = ${created.id}::uuid, highest_bidder_id = ${user.id}::uuid,
+        bid_count = bid_count + 1, ends_at = ${endsAt}
+    WHERE id = ${auctionId}::uuid AND status = 'ACTIVE' AND ends_at > clock_timestamp()`;
+  if (updated === 0) {
+    throw new AuctionEndedDuringBid();
+  }
+```
+
+**Co robi:** jedna transakcja blokuje kolejno konto licytującego i wiersz aukcji, dopiero potem odczytuje czas bazy i sprawdza
+reguły. Oferta i nowa cena zapisują się razem albo wcale. Warunek w `UPDATE` sprawdza czas jeszcze raz.
+
+**Dlaczego ważne:** wyścig ofert (T09, P13) i oferta po czasie (T08, P14). Bez `FOR UPDATE` dwie oferty przeczytałyby tę samą
+cenę. Bez czasu odczytanego po blokadzie oferta, która czekała w kolejce, przeszłaby po końcu aukcji. Blokada konta
+`FOR SHARE` zamyka okno między sprawdzeniem sesji a zapisem (P65). D9, R3, R4.
+
+**Mechanizm biblioteki:** `now()` w Postgresie to czas startu transakcji, `clock_timestamp()` to czas bieżący.
+`lock_timeout` ustawiony lokalnie dla transakcji kończy czekanie błędem `55P03`, który `database-errors.ts` zamienia na 503.
+
+**Test:** V24, VE01, VE22, VE32, VX20 w `backend/test/bids.e2e-spec.ts`.
+
+### F19 - Reguły licytacji i anti-sniping
+
+**Plik i wiersze:** `backend/src/bids/bid-rules.ts:L23-L26`, `L32-L34`
+
+```ts
+export function minNextBid(auction: PriceState): number | null {
+  const next = auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + bidStep(auction.currentPrice);
+  return next > MAX_BID_AMOUNT ? null : next;
+}
+
+export function extendedEnd(endsAt: Date, now: Date): Date {
+  return endsAt.getTime() - now.getTime() < ANTI_SNIPING_WINDOW_MS ? new Date(now.getTime() + ANTI_SNIPING_EXTENSION_MS) : endsAt;
+}
+```
+
+**Co robi:** serwer sam liczy najniższą i najwyższą dozwoloną ofertę oraz nowy koniec aukcji. Klient dostaje gotowe
+`minNextBid` i nie ma kopii progów. Oferta w ostatnich 2 minutach ustawia koniec na 2 minuty od siebie.
+
+**Dlaczego ważne:** kwoty i czasy liczy wyłącznie serwer (`CLAUDE.md` §1 p.5). Przedłużenie odbiera sens ofercie w ostatniej
+sekundzie (MUC9), a limit 10× ceny chroni przed pomyłką i zepsuciem aukcji jedną ofertą. D8.
+
+**Test:** `backend/src/bids/bid-rules.spec.ts` (granice progów), V22, V23 i VE05 w `backend/test/bids.e2e-spec.ts`.
+
+### F20 - WebSocket tylko do odczytu
+
+**Plik i wiersze:** `backend/src/realtime/auctions.gateway.ts:L23-L55`, handshake w `backend/src/realtime/realtime.adapter.ts`
+
+```ts
+@Public()
+@SkipThrottle()
+@WebSocketGateway({ namespace: REALTIME_NAMESPACE })
+export class AuctionsGateway {
+  @WebSocketServer()
+  readonly namespace!: Namespace;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectThrottlerStorage() private readonly throttler: ThrottlerStorage,
+  ) {}
+
+  @SubscribeMessage('join')
+  async join(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<RoomAck> {
+    if (await this.exceedsJoinLimit(socket)) {
+      return { ok: false, code: 'ROOM_LIMIT' };
+    }
+    const auctionId = auctionIdOf(body);
+    if (auctionId === null) {
+      return { ok: false, code: 'INVALID_ROOM' };
+    }
+    const auction = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: { status: true, sellerId: true } });
+    if (auction === null || !canViewAuction(auction, undefined)) {
+      return { ok: false, code: 'NOT_FOUND' };
+    }
+    const room = auctionRoom(auctionId);
+    const joinedRooms = [...socket.rooms].filter((name) => name !== socket.id && name !== room).length;
+    if (joinedRooms >= MAX_ROOMS_PER_CONNECTION) {
+      return { ok: false, code: 'ROOM_LIMIT' };
+    }
+    await socket.join(room);
+    return { ok: true };
+  }
+```
+
+**Co robi:** klient może tylko wejść do pokoju aukcji i z niego wyjść. Zdarzenia wysyła wyłącznie serwer, po zatwierdzonej
+transakcji. Przy handshake `RealtimeAdapter` sprawdza `Origin`, dopuszcza tylko transport `websocket`, 20 połączeń na IP i
+wiadomości do 1 KB. `exceedsJoinLimit` liczy `join` per IP (100/min) w tym samym magazynie co limity REST.
+
+**Dlaczego ważne:** oferta ma jedną ścieżkę zapisu, REST, więc nie da się ominąć guardów i limitów drugim kanałem (D10).
+Limit pokoi jest sprawdzany po odczycie z bazy, tuż przed wejściem, dlatego równoległe `join` go nie przekroczą. Widoczność
+rozstrzyga ta sama funkcja co w REST (P47). Licznik trzymany w połączeniu zerowałby się po każdym ponownym połączeniu
+(P69, /cso E5). T30.
+
+**Mechanizm biblioteki:** przeglądarka wysyła `Origin` przy handshake WebSocket, ale nie blokuje połączenia z obcej strony (CORS
+go nie dotyczy), więc sprawdzenie musi zrobić serwer. Globalne guardy Nest działają też w gatewayu, stąd jawne `@Public()`.
+
+**Test:** V42, VX10, VE13 w `backend/test/realtime.e2e-spec.ts`.

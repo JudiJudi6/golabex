@@ -50,7 +50,7 @@ function AuctionRow({ auction, nowMs }: { auction: AdminAuction; nowMs: number }
       </td>
       <td className={`${TD} whitespace-nowrap tabular-nums`}>{formatPln(auction.currentPrice)}</td>
       <td className={`${TD} tabular-nums`}>{auction.bidCount}</td>
-      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(auction.createdAt)}</td>
+      <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>{formatDateTime(auction.createdAt)}</td>
       <td className={TD}>
         <ButtonLink variant="secondary" href={`${BASE}/${encodeURIComponent(auction.id)}`} aria-label={`History of ${auction.title}`}>
           History

@@ -246,6 +246,11 @@ wycofaniu (ENG-4). Przekroczenie `lock_timeout` albo `transaction timeout` → 5
 deadlock (40P01) → jedno ponowienie, potem 503 (ENG-15). Stała kolejność blokad w transakcjach wielu wierszy:
 użytkownik → aukcja → płatność → sesje płatności (użytkownik dodany w E4: blokada konta i publikacja szkicu, D31).
 
+**Uzupełnienie (przegląd E5, 2026-12-25).** Przed blokadą aukcji transakcja bierze `FOR SHARE` na koncie licytującego
+(konto zablokowane w trakcie → 401, jak przy publikacji, P65). `bids.created_at` to czas odczytany po blokadzie, a nie
+`DEFAULT now()` (start transakcji), inaczej historia miałaby złą kolejność. Pula: 10 połączeń, najwyżej 5 s czekania na
+połączenie, `maxWait` 2 s, `timeout` 5 s (`backend/src/common/database.constants.ts`).
+
 **Odrzucone.** Blokada w pamięci procesu (nie działa przy więcej niż jednej instancji); optymistyczna wersja z
 ponawianiem (więcej kodu, ten sam efekt przy tej skali); `SERIALIZABLE` (wymaga obsługi ponowień).
 
@@ -264,10 +269,24 @@ przyjęta oferta, każda przyjęta oferta spełnia krok względem poprzedniej), 
 (`join` z UUID walidowanym) i odbierać zdarzenia `bid.placed` / `auction.ended`. Treść zdarzeń to dane publiczne
 (kwota, liczba ofert, nowy koniec, pseudonim licytującego „Bidder 3”), więc gateway nie wymaga logowania.
 Handshake sprawdza nagłówek `Origin`; limity: rozmiar wiadomości 1 KB, do 10 pokoi na połączenie, do 20 połączeń
-na IP, do 30 `join` na połączenie na minutę, tylko transport `websocket` (ENG-24). `join`/`leave` zwracają ack
+na IP, do 100 `join` na IP na minutę, tylko transport `websocket` (ENG-24). `join`/`leave` zwracają ack
 `{ ok: true }` albo `{ ok: false, code: "INVALID_ROOM" | "ROOM_LIMIT" | "NOT_FOUND" }` (DX-10); widoczność pokoju
 rozstrzyga ta sama funkcja `canViewAuction` co REST (ENG-19). Gateway i serwis emisji są w osobnym module
 `realtime`, importowanym przez `bids`, `auctions`, `admin`, `scheduler` (ENG-35).
+
+**Zmiana limitu `join` (/cso E5, 2026-12-25).** Wcześniej: 30 `join` na połączenie na minutę. Licznik żył w `socket.data`, więc
+rozłączenie i ponowne połączenie go zerowało, a każde `join` to zapytanie do bazy bez logowania: jeden adres mógł ominąć limit,
+który chroni odczyty REST. Teraz licznik jest na adres IP, w tym samym magazynie `@nestjs/throttler` i z tym samym progiem co REST
+(`GLOBAL_THROTTLE`, 100/min): strona aukcji i tak wysyła co najmniej jedno żądanie REST na każde `join`. Odrzucone: osobny licznik
+w adapterze (własne sprzątanie wygasłych wpisów) i limit samych połączeń w czasie (utrudnia powrót po zerwaniu sieci).
+
+**Uzupełnienie (przegląd i budowa E5, 2026-12-25).** Globalne guardy (`APP_GUARD`) obejmują też gateway (Nest 12.7.6, sprawdzone
+testem: `join` bez adnotacji jest odrzucany), więc „deny by default” działa również dla WebSocketu. Gateway jest jawnie
+`@Public()`, bo wysyła tylko dane publiczne, i `@SkipThrottle()`, bo limit HTTP na IP nie zna adresu z handshake; limity WS są
+osobne. Globalny filtr wyjątków gatewaya nie obejmuje. Guardy działają dopiero przy wiadomości, dlatego Origin, limit
+połączeń i rozmiar wiadomości ustawia `RealtimeAdapter` już przy handshake, a UUID sprawdza jawnie gateway, żeby zwrócić ack. IP klienta to
+ostatni wpis `X-Forwarded-For`, dopisany przez Caddy (port backendu nie jest publikowany). Caddy ogranicza ciało
+`/socket.io/*` do 1 KB. `auction.blocked` i `auction.ended` idą też po blokadzie konta sprzedawcy i anulowaniu aukcji.
 
 **Dlaczego.** Jedna ścieżka zapisu (REST) = jedno miejsce z walidacją, autoryzacją, limitem i logowaniem.
 Drugi kanał zapisu przez WebSocket podwoiłby powierzchnię ataku i ominąłby guardy HTTP.
@@ -766,10 +785,11 @@ dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego 
    niepustej wartości i nigdy nie wypisuje wartości, tylko nazwy zmiennych, które nadal wymagają człowieka (DX-1).
    `.env.example` zostaje z pustymi wartościami (CLAUDE.md §1.1).
 2. `seed-dev` (D13 p.5): dane demonstracyjne per etap (E3 konta, E4 aukcje w różnych stanach bez zdjęć, E6
-   płatności), idempotentny per część, każda część w jednej transakcji, opcja `--ending-in <minuty>` (2-60) dla
-   aukcji „kończącej się wkrótce”; zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
+   płatności), idempotentny per część, każda część w jednej transakcji; opcja `--ending-in <minuty>` (2-60) dodaje przy
+   każdym uruchomieniu nową aukcję „kończącą się wkrótce” (bez opcji nie powstaje: jednorazowa byłaby po kilku minutach
+   nieprzydatna do pokazu, zmiana w E5); zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
 3. Bazy `golabex_test` i `golabex_shadow` (D16); konfiguracja e2e odmawia startu, gdy baza nie jest `golabex_test`
-   (DX-5).
+   (DX-5). `golabex_test_2` (E5) pozwala uruchomić drugą połowę e2e równolegle: `E2E_SECOND_SHARD=1 … --shard=2/2`.
 4. Kody wyjścia CLI: 0 sukces, 1 błąd wykonania, 2 błąd użycia; aliasy `env:init`, `cli:create-admin`,
    `cli:seed-dev`, `stripe:secret` w głównym `package.json` (DX-7).
 5. Sekret webhooka lokalnie: jednorazowe `stripe listen --print-secret` (alias `pnpm stripe:secret`) przed
@@ -941,3 +961,49 @@ ale nadal zależność na trzy wywołania HTTP); upload z przeglądarki (odrzuco
 
 **OWASP.** A03 (mniej zależności w łańcuchu dostaw), A10 (limity czasu i obsługa awarii zewnętrznej usługi), A09
 (brak sekretów w logach).
+
+---
+
+## D38 - Limit per użytkownik jako osobny throttler `user` -> PRZYJĘTE (2026-12-25, przegląd /plan-eng-review E5)
+
+**Problem.** `IpThrottlerGuard` i `UserThrottlerGuard` (D14) używały tego samego throttlera `default` z `@nestjs/throttler`,
+a `@Throttle({ default: … })` na trasie zmienia limit w obu. Limit „20 uploadów na godzinę na użytkownika” był więc także
+limitem 20 na godzinę na adres IP. Przy ofertach dziesięć ofert jednej osoby blokowałoby wszystkich za tym samym NAT-em:
+łatwy sposób na wykluczenie konkurenta z końcówki aukcji.
+
+**Decyzja.** `UserThrottlerGuard` ma jeden własny throttler o nazwie `user`, a trasy ustawiają limit przez
+`@Throttle({ user: … })`. `IpThrottlerGuard` zna tylko `default` (100/min na IP) i tych metadanych nie czyta. Trasa z
+`UserThrottlerGuard` bez `@Throttle({ user })` dostaje limit ogólny, nie brak limitu.
+
+**Odrzucone.** Drugi throttler w `ThrottlerModule.forRoot` (oba guardy liczyłyby oba); osobny guard z własnym magazynem
+(więcej kodu, ten sam efekt).
+
+**Weryfikacja.** VE10: dwóch użytkowników z jednego IP ma osobne limity uploadu i ofert; użytkownik po zmianie IP nadal
+ma swój limit.
+
+**OWASP.** A06 (CWE-770, CWE-799), API4:2023.
+
+---
+
+## D39 - Stan płatności ukryty w polu `status`; publicznie `ENDED` -> PRZYJĘTE (2026-12-25, przegląd /review E5)
+
+**Problem.** `06` §4 i `design/ui.md` §8 obiecują, że publicznie nie widać, czy zwycięzca zapłacił. API oddawało jednak
+każdemu surowy `status` aukcji (`AWAITING_PAYMENT`, `PAID`, `UNPAID`) w katalogu, w `GET /auctions/:id` i przegranym w
+`GET /account/bids`. Ukrywał go dopiero frontend, a frontend niczego nie egzekwuje (CLAUDE.md §1 p.2). Razem z aliasem
+zwycięzcy z historii ofert była to informacja, że konkretny licytujący nie zapłacił.
+
+**Decyzja.**
+1. Reguła w jednym miejscu, obok `canViewAuction` (`backend/src/auctions/can-view-auction.ts`): `visibleStatus(aukcja,
+   widz)` zwraca prawdziwy status sprzedawcy, zwycięzcy (`highest_bidder_id`) i adminowi po MFA. Pozostali dostają
+   `ENDED` zamiast `AWAITING_PAYMENT`, `PAID` i `UNPAID`.
+2. `ENDED` istnieje tylko w odpowiedzi API, nie w enumie bazy. `ENDED_NO_BIDS` zostaje jawny: liczba ofert jest publiczna.
+3. Podstawowe mapowanie (`toAuctionSummary`) jest publiczne; prawdziwy status dodają jawnie tylko listy „moje aukcje”
+   i admina. Zapomniane sprawdzenie ukrywa więc dane, a nie je ujawnia.
+4. Zdarzenie WebSocket `auction.ended` trafia do wszystkich, więc jego typ dopuszcza tylko status publiczny.
+
+**Odrzucone.** Ukrywanie w interfejsie (dane i tak są w odpowiedzi HTTP); nowy status w bazie (dubluje stan i komplikuje
+przejścia); osobny endpoint dla uczestników (drugie mapowanie tych samych danych, jak w D36).
+
+**Weryfikacja.** VX08.
+
+**OWASP.** A01 (CWE-200, CWE-213), API3:2023 (nadmiarowe dane w odpowiedzi).
