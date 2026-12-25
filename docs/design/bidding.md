@@ -1,6 +1,6 @@
 # Design: licytacja i aktualizacje na żywo
 
-Status: W TOKU, po `/plan-eng-review` 2026-12-25 (§6-§12). Decyzje: D8, D9, D10, D14, D15, D19, D22, D38.
+Status: ZROBIONE w E5 na gałęzi `feat/e5-bidding` (2026-12-25). Decyzje: D8, D9, D10, D14, D15, D19, D22, D38, D39.
 Zagrożenia: T08, T09, T10, T27, T30; MUC1, MUC4, MUC9.
 
 ## 1. Stałe (`backend/src/bids/bid-rules.ts`)
@@ -160,8 +160,8 @@ to jego własna historia; szczegóły takiej aukcji nadal dają 404.
 - [x] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
 - [x] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
 - [x] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).
-- [ ] **T9 (P1)** frontend: formularz, historia, WS (R9), `/account/bids`.
-- [ ] **T10 (P1)** `/qa` w dwóch przeglądarkach, `/review`, `/cso`, `/design-review`, dokumentacja.
+- [x] **T9 (P1)** frontend: formularz, historia, WS (R9), `/account/bids`.
+- [x] **T10 (P1)** `/qa` w dwóch przeglądarkach, `/review`, `/cso`, `/design-review`, dokumentacja.
 
 Kolejność sekwencyjna: T3-T6 dotykają tego samego modułu `bids`, więc bez równoległych gałęzi.
 
@@ -185,7 +185,7 @@ POST /auctions/:id/bids                                     TESTY
               └─ SUSPICIOUS_BID raz na regułę               e2e VX21
 WS /auctions
  ├─ zły Origin, polling, 21. połączenie ► odrzucone         e2e V42, VX10
- ├─ join: nie-UUID / 11. pokój / 31. join                   e2e V42, VX10
+ ├─ join: nie-UUID / 11. pokój / 101. join z IP            e2e V42, VX10
  └─ join DRAFT / BLOCKED ► NOT_FOUND                        e2e VE13
 ```
 
@@ -194,17 +194,17 @@ WS /auctions
 | Ścieżka | Awaria | Obsługa | Test | Użytkownik widzi |
 |---|---|---|---|---|
 | oferta | blokada aukcji > 2 s | 503 + `Retry-After`, nic nie zapisane | VX20 | „The service is busy” |
-| oferta | zerwane połączenie po commicie | klient czyta aukcję; `isLeading` = sukces | frontend (T9) | stan prowadzenia |
+| oferta | zerwane połączenie po commicie | klient czyta aukcję; `isLeading` = sukces | testy `frontend/lib`; na żywo niesprawdzone | stan prowadzenia |
 | dziennik | zapis `BID_REJECTED` nie działa | `AfterCommit` loguje, odpowiedź bez zmian | VE14 | właściwy kod 409 |
-| WS | utrata połączenia | „Reconnecting…”, po powrocie REST | T10 `/qa` | oznaczona nieaktualna cena |
-| WS | `bid.placed` w złej kolejności | pominięcie po `bidCount` | frontend (T9) | cena nie cofa się |
+| WS | utrata połączenia | „Reconnecting…”, po powrocie REST | `/qa` (`12` §3.6) | oznaczona nieaktualna cena |
+| WS | `bid.placed` w złej kolejności | pominięcie po `bidCount` | testy `frontend/lib` | cena nie cofa się |
 | e-mail | Mailpit/Resend nie działa | `EMAIL_FAILED`, oferta zostaje | VE14 | oferta przyjęta |
 
 Luk krytycznych (bez testu, bez obsługi i po cichu): 0.
 
 ## 10. Co już istnieje i co używamy
 
-`bidStep`, `minNextBid` (przeniesione), `canViewAuction`, `lockActiveSeller` (uogólnione do `common/auth/lock-active-account.ts`), `AfterCommit`, `MailService` z
+`bidStep`, `minNextBid` (przeniesione), `canViewAuction`, `lockActiveAccount` (dawne `lockActiveSeller`, `common/auth/lock-active-account.ts`), `AfterCommit`, `MailService` z
 limitami, `UserThrottlerGuard` (poprawiony), `pageWindow`/`toPage`, `IdParamDto`, kody błędów ofert w `error-codes.ts`,
 licznik czasu i `useNow` na froncie.
 

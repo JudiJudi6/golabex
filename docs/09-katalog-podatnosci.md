@@ -78,6 +78,8 @@ Szybki indeks:
 | P65 | Stan konta sprawdzony tylko w guardzie: operacja w locie mija się z blokadą konta | A01, A06 | ZROBIONE |
 | P66 | `@IsOptional` na polu edycji przepuszcza `null` do kolumny `NOT NULL` | A05, A10 | ZROBIONE |
 | P67 | Globalny limit współbieżności bez limitu na użytkownika | A06, A10 | ZROBIONE |
+| P68 | Stan płatności w polu `status`, ukryty tylko przez frontend | A01 | ZROBIONE |
+| P69 | Licznik limitu trzymany w połączeniu WebSocket | A06 | ZROBIONE |
 
 ---
 
@@ -361,7 +363,7 @@ V31, VE24; reszta ryzyka: SD39.
 (wszystkie oferty czekają), a jego błąd wycofuje poprawną ofertę.
 **Dobrze:** e-mail i broadcast po commicie, z obsługą błędu (D9, D22).
 **Kod:** `backend/src/common/after-commit.ts`, `photos.service.ts` (upload między dwiema transakcjami, usunięcie obiektu po
-commicie). Test: `photos.e2e-spec.ts` V03 (usunięcie obiektu po commicie, awaria storage → 204), VE14. Oferty: E5.
+commicie). Test: `photos.e2e-spec.ts` V03 (usunięcie obiektu po commicie, awaria storage → 204), VE14 w `bids.e2e-spec.ts` (awaria poczty nie cofa oferty). Oferty: `bids.service.ts`.
 
 ### P40 - Powtórzenie kodu TOTP, brak limitu prób
 **Źle:** `authenticator.check(code, secret)` bez zapamiętania kroku; 6 cyfr = 1 000 000 kombinacji bez limitu.
@@ -607,9 +609,9 @@ bez ucieczki padają przypadki `%` i `_`).
 **Źle:** guard czyta `status = 'ACTIVE'`, a transakcja publikacji sprawdza już tylko właściciela i `DRAFT`. Gdy admin
 blokuje konto między guardem a `UPDATE`, blokada pomija szkic (przełącza tylko `ACTIVE`), a publikacja chwilę później
 tworzy aktywną aukcję zablokowanego hodowcy (CWE-367, CWE-362).
-**Dobrze:** `lockActiveSeller` w tej samej transakcji: `SELECT status FROM users … FOR SHARE` koliduje z `UPDATE users`
+**Dobrze:** `lockActiveAccount` w tej samej transakcji: `SELECT status FROM users … FOR SHARE` koliduje z `UPDATE users`
 w blokadzie konta, więc jedna z operacji czeka na drugą i widzi jej wynik. D31 p.7, kolejność blokad D9.
-Status: ZROBIONE (`backend/src/auctions/seller-block.ts` `lockActiveSeller`, `auctions.service.ts` `publish`; test
+Status: ZROBIONE (`backend/src/common/auth/lock-active-account.ts`, używane w `auctions.service.ts` `publish` i `place-bid.ts`; test
 `backend/test/auction-lists.e2e-spec.ts` VE32: publikacja wysłana w trakcie otwartej transakcji blokady → 401, szkic
 bez zmian; przed poprawką aukcja była `ACTIVE`).
 
@@ -629,3 +631,20 @@ Status: ZROBIONE (`backend/src/auctions/auctions.dto.ts` `IfPresent`; test `back
 (dwa konta w zmowie): SD39.
 Status: ZROBIONE (`backend/src/auctions/upload-slot.interceptor.ts`; VE24 w `upload-slot.interceptor.spec.ts`
 i `photos.e2e-spec.ts`).
+
+### P68 - Stan płatności w polu `status`, ukryty tylko przez frontend
+**Źle:** API zwraca każdemu `status: "UNPAID"` albo `"PAID"`, a ekran zamienia to na „Ended”. Gość czyta w odpowiedzi REST,
+że zwycięzca nie zapłacił (CWE-200, CWE-602). Stary test wręcz potwierdzał ten wyciek.
+**Dobrze:** serwer zamienia trzy stany płatności na `ENDED` (`publicStatus`), a prawdziwy status dostaje tylko sprzedawca,
+zwycięzca i admin po MFA (`visibleStatus`). Lista publiczna i zdarzenia WebSocket są publiczne domyślnie, widoki własne i admina
+dodają prawdziwy status jawnie. D39, wykryte w /review E5.
+Status: ZROBIONE (`backend/src/auctions/can-view-auction.ts`, `auctions.view.ts`, `bids.view.ts`; VX08 w `can-view-auction.spec.ts`,
+`auctions.e2e-spec.ts`, `bids.e2e-spec.ts`).
+
+### P69 - Licznik limitu trzymany w połączeniu WebSocket
+**Źle:** `socket.data.joins += 1` i odmowa po 30. `join`. Klient rozłącza się, łączy ponownie i liczy od zera, a każdy `join`
+to zapytanie do bazy bez logowania (CWE-770). Limit 20 połączeń na IP dotyczy tylko połączeń otwartych naraz.
+**Dobrze:** licznik per IP w `ThrottlerStorage`, tym samym co limity REST: 100 `join` na minutę niezależnie od liczby
+połączeń. D10, wykryte w /cso E5.
+Status: ZROBIONE (`backend/src/realtime/auctions.gateway.ts` `exceedsJoinLimit`; VX10 w `realtime.e2e-spec.ts`: ponowne
+połączenie nie zeruje licznika; przed poprawką test padał).

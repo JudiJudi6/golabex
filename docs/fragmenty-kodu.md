@@ -69,7 +69,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F41 | decyzja o wniosku hodowcy: warunkowy `UPDATE`, rola tylko `BUYER` → `BREEDER` | `backend/src/breeder-applications/breeder-applications.service.ts` | E3 |
 | F42 | `@Trim()`: tekst wolny przycinany przed walidacją | `backend/src/common/http/trim.ts`, `admin.dto.ts` | E3 |
 | F43 | miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika | `backend/src/auctions/upload-slot.interceptor.ts` | E4 |
-| F44 | publikacja kontra blokada konta: `FOR SHARE` na sprzedawcy | `backend/src/auctions/seller-block.ts`, `auctions.service.ts` | E4 |
+| F44 | publikacja kontra blokada konta: `FOR SHARE` na koncie | `backend/src/common/auth/lock-active-account.ts`, `auctions.service.ts` | E4 |
 | F45 | `canViewAuction`: jedna reguła widoczności | `backend/src/auctions/can-view-auction.ts` | E4 |
 | F46 | zdjęcia: wszystko albo nic, storage poza transakcją | `backend/src/auctions/photos.service.ts` | E4 |
 
@@ -1135,12 +1135,12 @@ Multerem; `finalize` z RxJS zwalnia je po sukcesie, błędzie i zerwaniu.
 
 ### F44 - Publikacja kontra blokada konta
 
-**Plik i wiersze:** `backend/src/auctions/seller-block.ts:L5-L11`, `auctions.service.ts:L190-L208`
+**Plik i wiersze:** `backend/src/common/auth/lock-active-account.ts:L4-L10`, wywołanie w `auctions.service.ts` (`publish`) i `place-bid.ts`
 
 ```ts
-export async function lockActiveSeller(tx: Prisma.TransactionClient, sellerId: string): Promise<void> {
+export async function lockActiveAccount(tx: Prisma.TransactionClient, userId: string): Promise<void> {
   const rows = await tx.$queryRaw<{ status: UserStatus }[]>`
-    SELECT status FROM users WHERE id = ${sellerId}::uuid FOR SHARE`;
+    SELECT status FROM users WHERE id = ${userId}::uuid FOR SHARE`;
   if (rows[0]?.status !== 'ACTIVE') {
     throw new ApiError('UNAUTHENTICATED');
   }
@@ -1156,9 +1156,9 @@ blokad użytkownik → aukcja, więc bez zakleszczenia), D31 p.7, P65.
 
 **Test:** VE32 w `backend/test/auction-lists.e2e-spec.ts` (publikacja w trakcie otwartej transakcji blokady → 401).
 
-### F45 - `canViewAuction`: jedna reguła widoczności
+### F45 - `canViewAuction` i `visibleStatus`: jedna reguła widoczności
 
-**Plik i wiersze:** `backend/src/auctions/can-view-auction.ts:L6-L17`
+**Plik i wiersze:** `backend/src/auctions/can-view-auction.ts:L16-L46`
 
 ```ts
 export function canViewAuction(auction: { status: AuctionStatus; sellerId: string }, viewer: AuctionViewer): boolean {
@@ -1168,20 +1168,40 @@ export function canViewAuction(auction: { status: AuctionStatus; sellerId: strin
       return isOwner;
     case 'BLOCKED':
     case 'CANCELLED':
-      return isOwner || (viewer?.role === 'ADMIN' && viewer.mfa);
+      return isOwner || isAdminWithMfa(viewer);
     default:
       return true;
   }
 }
+
+export function publicStatus(status: AuctionStatus): PublicStatus {
+  switch (status) {
+    case 'AWAITING_PAYMENT':
+    case 'PAID':
+    case 'UNPAID':
+      return 'ENDED';
+    default:
+      return status;
+  }
+}
+
+export function visibleStatus(
+  auction: { status: AuctionStatus; sellerId: string; highestBidderId: string | null },
+  viewer: AuctionViewer,
+): VisibleStatus {
+  const isParticipant = viewer !== undefined && (viewer.id === auction.sellerId || viewer.id === auction.highestBidderId);
+  return isParticipant || isAdminWithMfa(viewer) ? auction.status : publicStatus(auction.status);
+}
 ```
 
 **Co robi:** czysta funkcja decyduje, kto widzi aukcję w danym statusie. Szkic widzi tylko właściciel, także admin go nie
-otworzy; zablokowaną i anulowaną właściciel oraz admin z sesją po MFA.
+otworzy; zablokowaną i anulowaną właściciel oraz admin z sesją po MFA. `visibleStatus` decyduje, kto pozna stan płatności po
+zakończeniu: sprzedawca, zwycięzca i admin po MFA; pozostali dostają `ENDED` (D39).
 
 **Dlaczego ważne:** szczegóły aukcji i podpisywanie URL-i zdjęć pytają tę samą funkcję, więc ukryta aukcja nie wycieka
-bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6.
+bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6. Stan płatności ukrywał wcześniej tylko frontend (P68).
 
-**Test:** VE13 w `can-view-auction.spec.ts` (8 statusów × 5 widzów), VX18 i VX19 w `backend/test/auctions.e2e-spec.ts`.
+**Test:** VE13 w `can-view-auction.spec.ts` (8 statusów × 5 widzów), VX08, VX18 i VX19 w `backend/test/auctions.e2e-spec.ts`.
 
 ### F46 - Zdjęcia: wszystko albo nic, storage poza transakcją
 
@@ -1218,9 +1238,14 @@ zdjęć, bo drugi sprawdzian działa pod blokadą wiersza. Klucz obiektu tworzy 
 
 **Test:** VE24 w `backend/test/photos.e2e-spec.ts` (zły plik 3 z 5, awaria storage, dwa równoległe uploady).
 
+## Wpisy E5
+
+Zakresy wierszy według gałęzi `feat/e5-bidding` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar
+osoby B w `14-plan-implementacji.md`).
+
 ### F18 - Oferta w transakcji z blokadą wiersza i czasem odczytanym po blokadzie
 
-**Plik i wiersze:** `backend/src/bids/place-bid.ts:L74-L101`
+**Plik i wiersze:** `backend/src/bids/place-bid.ts:L76-L103`
 
 ```ts
   await tx.$queryRaw`SELECT set_config('lock_timeout', ${BID_LOCK_TIMEOUT}, true)`;
@@ -1267,7 +1292,7 @@ cenę. Bez czasu odczytanego po blokadzie oferta, która czekała w kolejce, prz
 
 ### F19 - Reguły licytacji i anti-sniping
 
-**Plik i wiersze:** `backend/src/bids/bid-rules.ts:L19-L34`
+**Plik i wiersze:** `backend/src/bids/bid-rules.ts:L23-L26`, `L32-L34`
 
 ```ts
 export function minNextBid(auction: PriceState): number | null {
@@ -1290,7 +1315,7 @@ sekundzie (MUC9), a limit 10× ceny chroni przed pomyłką i zepsuciem aukcji je
 
 ### F20 - WebSocket tylko do odczytu
 
-**Plik i wiersze:** `backend/src/realtime/auctions.gateway.ts:L34-L63`, handshake w `backend/src/realtime/realtime.adapter.ts`
+**Plik i wiersze:** `backend/src/realtime/auctions.gateway.ts:L23-L55`, handshake w `backend/src/realtime/realtime.adapter.ts`
 
 ```ts
 @Public()
@@ -1300,11 +1325,14 @@ export class AuctionsGateway {
   @WebSocketServer()
   readonly namespace!: Namespace;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectThrottlerStorage() private readonly throttler: ThrottlerStorage,
+  ) {}
 
   @SubscribeMessage('join')
-  async join(@ConnectedSocket() socket: AuctionSocket, @MessageBody() body: unknown): Promise<RoomAck> {
-    if (countJoin(socket) > JOIN_THROTTLE.limit) {
+  async join(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<RoomAck> {
+    if (await this.exceedsJoinLimit(socket)) {
       return { ok: false, code: 'ROOM_LIMIT' };
     }
     const auctionId = auctionIdOf(body);
@@ -1327,11 +1355,12 @@ export class AuctionsGateway {
 
 **Co robi:** klient może tylko wejść do pokoju aukcji i z niego wyjść. Zdarzenia wysyła wyłącznie serwer, po zatwierdzonej
 transakcji. Przy handshake `RealtimeAdapter` sprawdza `Origin`, dopuszcza tylko transport `websocket`, 20 połączeń na IP i
-wiadomości do 1 KB.
+wiadomości do 1 KB. `exceedsJoinLimit` liczy `join` per IP (100/min) w tym samym magazynie co limity REST.
 
 **Dlaczego ważne:** oferta ma jedną ścieżkę zapisu, REST, więc nie da się ominąć guardów i limitów drugim kanałem (D10).
 Limit pokoi jest sprawdzany po odczycie z bazy, tuż przed wejściem, dlatego równoległe `join` go nie przekroczą. Widoczność
-rozstrzyga ta sama funkcja co w REST (P47). T30.
+rozstrzyga ta sama funkcja co w REST (P47). Licznik trzymany w połączeniu zerowałby się po każdym ponownym połączeniu
+(P69, /cso E5). T30.
 
 **Mechanizm biblioteki:** przeglądarka wysyła `Origin` przy handshake WebSocket, ale nie blokuje połączenia z obcej strony (CORS
 go nie dotyczy), więc sprawdzenie musi zrobić serwer. Globalne guardy Nest działają też w gatewayu, stąd jawne `@Public()`.

@@ -45,7 +45,7 @@ Klient nie podaje daty końca (D31, CLAUDE.md §1.5). W transakcji: `pigeons` (o
 
 `UPDATE auctions SET status = 'ACTIVE', ends_at = clock_timestamp() + make_interval(hours => duration_hours)
 WHERE id = $1 AND seller_id = $u AND status = 'DRAFT'` + rewizja. 0 wierszy: brak/cudza → 404, inny status → 409
-`AUCTION_NOT_DRAFT`. Przed tym w tej samej transakcji `lockActiveSeller` (`FOR SHARE` na koncie, nieaktywne → 401;
+`AUCTION_NOT_DRAFT`. Przed tym w tej samej transakcji `lockActiveAccount` (`FOR SHARE` na koncie, nieaktywne → 401;
 D31 p.7), żeby publikacja nie minęła się z równoległą blokadą konta. Szkic może leżeć dowolnie długo, bo czas trwania liczy się od publikacji.
 
 ## 4. Edycja i anulowanie

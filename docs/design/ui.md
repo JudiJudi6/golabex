@@ -2,7 +2,8 @@
 
 Status: PROJEKT po przeglądzie /autoplan 2026-12-23 (przed E0a); ekrany auth z §6 ZROBIONE w E1/E2; ekrany E3 (§9.1)
 po /plan-design-review 2026-12-24; ekrany E4 (katalog, strona aukcji bez ofert, szkic i zdjęcia, moje aukcje, admin
-aukcji) po /plan-design-review 2026-12-24 w `auctions.md` §12 (DE1-DE16). Decyzje: D7 (UI po angielsku), D18 (CSP, brak
+aukcji) po /plan-design-review 2026-12-24 w `auctions.md` §12 (DE1-DE16); ekrany E5 (licytacja, „My bids”) ZROBIONE,
+`bidding.md` §12 (DB1-DB12). Decyzje: D7 (UI po angielsku), D18 (CSP, brak
 zewnętrznych zasobów), D31 (szkic aukcji).
 
 Wygląd nie jest przedmiotem oceny, ale aplikacja ma wyglądać spójnie i czytelnie na obronie. Zasada: prosto,

@@ -66,7 +66,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `next` | 16.5.x | framework |
 | `react`, `react-dom` | 19.3.x | UI |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3.x | style |
-| `socket.io-client` | 4.8.4 (backend: tylko testy) | odbiór aktualizacji |
+| `socket.io-client` | 4.8.4 (frontend: runtime; backend: tylko testy) | odbiór aktualizacji |
 | `typescript` | 6.0.x | typy (oba pakiety); 7.x odrzucone przy scaffoldzie: `ts-jest` wymaga `<7`, `@nestjs/cli` `~6.0` (2026-12-23) |
 | `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
 
@@ -122,5 +122,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 | 2026-12-23 (E1) | `pnpm audit --audit-level=low` | 9 ostrzeżeń (4 high, 5 moderate), wszystkie przechodnie przez narzędzia: `prisma` CLI → `mysql2` (GHSA-3f6p-5ww8-9rcr, GHSA-rgwj-5xj2-c3m3, GHSA-f763-mv98-7rv9), `@prisma/config` → `deepmerge-ts` (GHSA-ggr8-5vv4-36mx) i `effect` (GHSA-7589-6fvf-x4pw); `jest` → `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) i `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) | **NIE DOTYCZY UŻYCIA**: `mysql2` to sterownik MySQL dołączony do CLI Prismy, a używamy wyłącznie PostgreSQL przez `@prisma/adapter-pg`; `deepmerge-ts` i `effect` przetwarzają tylko nasz `prisma.config.ts` w czasie migracji, bez danych od użytkownika; `glob`/`minimatch` działają tylko w runnerze testów na naszych wzorcach. Aktualizacja wymaga nowszej Prismy, przypiętej na 7.9.1 z powodu provenance (§2): **ZAAKCEPTOWANE** do E8, sprawdzić ponownie przy aktualizacji Prismy |
 | 2026-12-24 (E2) | `pnpm audit --prod` po dodaniu `otplib` 13.6.0 i `qrcode` 1.5.4 | „No known vulnerabilities found” (zależności produkcyjne) | brak działań; ostrzeżenia narzędziowe z E1 bez zmian |
 | 2026-12-25 (E4) | `pnpm audit` po dodaniu `sharp` 0.35.6 | te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1, żadne w `sharp` | brak działań; ocena z E1 bez zmian (SD31) |
+| 2026-12-25 (E5) | `pnpm audit` po dodaniu `socket.io` i `socket.io-client` | zależności produkcyjne: 0; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |
