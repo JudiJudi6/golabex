@@ -409,7 +409,7 @@ zależności. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika
 - [x] **T3 (P1)** odczyt: `blockedReason` dla właściciela (DE15), `auctionBlocked` w `/account/won`. Testy: VE38, VE40.
 - [x] **T4 (P1)** `SecurityAlertsService`, szablon `security-alert`, zadanie harmonogramu. Testy: VE43.
 - [x] **T5 (P1)** `GET /admin/security-events` z filtrami. Testy: VX26, V37.
-- [ ] **T6 (P1)** `/plan-design-review` ekranów: zgłoszenia, dziennik, blokada, okno zgłoszenia.
+- [x] **T6 (P1)** `/plan-design-review` ekranów: zgłoszenia, dziennik, blokada, okno zgłoszenia.
 - [ ] **T7 (P1)** frontend.
 - [ ] **T8 (P1)** `/qa`, `/design-review`, `/review`, `/cso`, dokumentacja (`12`, `08`, `09`, `13`, `fragmenty-kodu.md`, raport).
 
@@ -474,6 +474,60 @@ Tabele `reports`, `security_events` i ich indeksy (E0a), `lockingTransaction`, `
 Powiadomienie zgłaszającego o wyniku; odwołanie sprzedawcy w aplikacji; zgłaszanie użytkowników; eksport dziennika i SIEM (SD istniejące);
 retencja 90 dni (E8); automatyczne zwroty (SD17); przesunięcie `ends_at` o czas blokady.
 
+## 13. Przegląd /plan-design-review T6 (2026-12-25)
+
+Cel: ekrany E7 (§12) wobec `ui.md` §5-§11 i istniejących ekranów admina. Brak `DESIGN.md`; system projektu to `ui.md` §1-§4. Bez makiet (generator gstack bez klucza OpenAI)
+i bez zewnętrznych głosów (Codex niezainstalowany, agenty tylko na prośbę użytkownika). Decyzje: „auto, opcja rekomendowana” (preferencja użytkownika z 2026-12-24).
+Ocena wstępna: 4/10, bo §12 wymieniał ekrany, ale nie ich układ, teksty ani stany.
+
+| Przejście | Przed | Po | Ustalenia → decyzje |
+|---|---|---|---|
+| 1 Architektura informacji | 5 | 9 | brak kolejności kolumn i miejsca decyzji → DR16; gdzie admin blokuje aukcję → DR19 |
+| 2 Stany | 3 | 9 | brak stanów pustych, błędów i sukcesów → tabela stanów w `ui.md` §9.2 |
+| 3 Podróż | 4 | 9 | zgłaszający nie wie, czy sprzedawca go zobaczy → DR22; zwycięzca ma martwy link → DR25; powód trafia do sprzedawcy → DR17 |
+| 4 Ryzyko szablonowości | 7 | 9 | tryb OPERATE; kafelki ze statystykami dziennika odrzucone; twarde odrzucenia: brak |
+| 5 System projektu | 6 | 9 | bez nowych komponentów poza blokiem akcji i dialogiem zgłoszenia → DR19, DR23 |
+| 6 Responsywność i a11y | 5 | 9 | długie JSON-y, filtry dat, focus po wysłaniu → DR20, DR21, DR23 |
+| 7 Decyzje otwarte | - | - | 11 rozstrzygniętych, 0 odłożonych |
+
+Litmus (OPERATE): marka TAK (nagłówek); jeden punkt uwagi TAK (h1 i tabela); czytelne po nagłówkach TAK; jedna rola sekcji TAK; karty NIE (brak); ruch NIE DOTYCZY; bez cieni TAK.
+
+| ID | Wybór | Decyzja | Odrzucone |
+|---|---|---|---|
+| DR16 | lista zgłoszeń | zakładki statusu i tabela, decyzja w dialogu, jak wnioski hodowców | osobna strona zgłoszenia |
+| DR17 | jedno pole, dwa znaczenia | etykieta zależna od akcji: „administrators only” albo „sent to the seller” z ostrzeżeniem o zgłaszającym | wspólna etykieta „Note” |
+| DR18 | skutki blokady | tekst zależny od statusu aukcji | jeden ogólny tekst |
+| DR19 | miejsce blokady | ten sam blok na stronie aukcji i w historii | tylko w tabeli aukcji (decyzja bez obejrzenia treści) |
+| DR20 | typ zdarzenia | nazwa z kodu, zgodność z API sprawdza test | 32 tłumaczenia, które rozjadą się z e-mailem i dokumentacją |
+| DR21 | szczegóły | natywne `<details>` z JSON-em jako tekst | dialog na każdy wiersz |
+| DR22 | tożsamość zgłaszającego | zdanie w dialogu, zanim ktoś wyśle | brak informacji |
+| DR23 | po wysłaniu | przycisk zastąpiony podziękowaniem, focus na nim | dialog z drugim ekranem |
+| DR24 | powód u sprzedawcy | w tym samym miejscu, w którym były akcje właściciela | tylko e-mail |
+| DR25 | wygrana zablokowana | bez linku, „Cancelled” i zdanie | „Unpaid” z linkiem do 404 |
+| DR26 | czas oczekiwania | `FailureNotice` podaje minuty albo godziny powyżej 2 min / 2 h | „about 86000 s” |
+
+Zadania T7: **a** modele, komunikaty kodów, nawigacja, przekierowanie, `unblocked` w historii, DR26; **b** `/admin/reports`; **c** blok moderacji na obu stronach, DR24; **d** `/admin/events`;
+**e** zgłoszenie aukcji; **f** `/account/won` (DR25) i tekst blokady konta (D42 p.5).
+
+Poza zakresem: statystyki dziennika, eksport, automatyczne odświeżanie, link do zdarzeń z listy użytkowników, licznik otwartych zgłoszeń w nagłówku, odwołanie sprzedawcy.
+Co już istnieje: `admin-list.tsx`, `ui.tsx` (Dialog, TableScroll, StatusBadge, TextArea, SelectField), `usePagedList`, `useSubmit`, `reason.ts`, `list-query.ts`, `RequireRole`.
+
+## Design Review Completion Summary
+
+```
+| System Audit         | brak DESIGN.md (system: ui.md §1-§4), UI: 2 nowe ekrany, 4 zmienione |
+| Step 0               | 4/10, wszystkie 7 przejść                    |
+| Pass 1  (Info Arch)  | 5/10 → 9/10 after fixes                      |
+| Pass 2  (States)     | 3/10 → 9/10 after fixes                      |
+| Pass 3  (Journey)    | 4/10 → 9/10 after fixes                      |
+| Pass 4  (AI Slop)    | 7/10 → 9/10 after fixes                      |
+| Pass 5  (Design Sys) | 6/10 → 9/10 after fixes                      |
+| Pass 6  (Responsive) | 5/10 → 9/10 after fixes                      |
+| Pass 7  (Decisions)  | 11 resolved, 0 deferred                      |
+| Approved Mockups     | 0 generated (brak klucza)                    |
+| Overall design score | 3/10 → 9/10                                  |
+```
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -481,11 +535,11 @@ retencja 90 dni (E8); automatyczne zwroty (SD17); przesunięcie `ends_at` o czas
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
 | Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 3 | unavailable | Codex niezainstalowany; natywny recenzent bez raportu w 5 min |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | clean (E7 PLAN) | E3: 21 issues; E7: 13 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (T11) | score: 3/10 → 9/10, 15 decisions |
+| Design Review | `/plan-design-review` | UI/UX gaps | 2 | clean (E7 PLAN) | T11: 3/10 → 9/10, 15 decyzji; E7: 3/10 → 9/10, 11 decyzji |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
 - **OUTSIDE COVERAGE:** eng: codex, plan-review, unavailable (CLI niezainstalowany, fallback natywny przerwany po 5 min), brak ustaleń; design: pominięte (Codex niezainstalowany, agenty tylko na prośbę użytkownika), brak zewnętrznego pokrycia.
-- **VERDICT:** ENG REVIEW E7 CLEAR (13 ustaleń → M1-M9, D41, D42, T1-T8); ekrany E7 czekają na DESIGN REVIEW (T6). Wcześniej: ENG REVIEW E3 ukończony (21 ustaleń → R1-R10, D34, T1-T12; backend T1-T10 zrobiony). DESIGN REVIEW T11 CLEAR (15 decyzji DR1-DR15, projekt w `ui.md` §9.1) — T11 gotowe do implementacji (T11a-T11g).
+- **VERDICT:** ENG REVIEW E7 CLEAR (13 ustaleń → M1-M9, D41, D42, T1-T8); DESIGN REVIEW E7 CLEAR (DR16-DR26, `ui.md` §9.2); frontend T7 gotowy do implementacji. Wcześniej: ENG REVIEW E3 ukończony (21 ustaleń → R1-R10, D34, T1-T12; backend T1-T10 zrobiony). DESIGN REVIEW T11 CLEAR (15 decyzji DR1-DR15, projekt w `ui.md` §9.1) — T11 gotowe do implementacji (T11a-T11g).
 
 NO UNRESOLVED DECISIONS
 
