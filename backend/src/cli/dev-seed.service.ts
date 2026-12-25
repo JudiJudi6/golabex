@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { passwordPolicyViolations } from '../auth/password-policy.js';
-import type { AuctionStatus, PigeonBreed, PigeonSex, Prisma } from '../generated/prisma/client.js';
+import type { AuctionStatus, PaymentStatus, PigeonBreed, PigeonSex, Prisma } from '../generated/prisma/client.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
@@ -43,10 +43,18 @@ export const SEED_AUCTIONS: readonly SeedAuction[] = [
   { ringNumber: 'PL-0420-24-9007', breed: 'RACING_HOMER', sex: 'MALE', hatchYear: 2024, title: 'Racing homer cock, blocked by moderation', status: 'BLOCKED', startingPrice: 11_000, durationHours: 72, endsInHours: 30 },
 ];
 
+type SeedSale = SeedAuction & { bids: readonly number[]; payment: PaymentStatus; dueInHours: number };
+
+export const SEED_SALES: readonly SeedSale[] = [
+  { ringNumber: 'PL-0420-24-9008', breed: 'RACING_HOMER', sex: 'FEMALE', hatchYear: 2024, title: 'Racing homer hen, waiting for payment', status: 'AWAITING_PAYMENT', startingPrice: 12_000, durationHours: 72, endsInHours: -2, bids: [12_000, 15_000], payment: 'PENDING', dueInHours: 70 },
+  { ringNumber: 'PL-0420-23-9009', breed: 'TUMBLER', sex: 'MALE', hatchYear: 2023, title: 'Tumbler cock, sold and paid', status: 'PAID', startingPrice: 9_000, durationHours: 72, endsInHours: -48, bids: [9_000, 10_000], payment: 'PAID', dueInHours: 24 },
+  { ringNumber: 'PL-0420-22-9010', breed: 'KING', sex: 'FEMALE', hatchYear: 2022, title: 'King hen, buyer did not pay', status: 'UNPAID', startingPrice: 20_000, durationHours: 72, endsInHours: -100, bids: [20_000, 25_000], payment: 'EXPIRED', dueInHours: -28 },
+];
+
 const SEED_DESCRIPTION = 'Demo auction created by seed-dev for local testing. Healthy, vaccinated, ringed.';
 export const SEED_BLOCK_REASON = 'Misleading description (seed-dev)';
 
-export type SeedReport = { part: 'accounts' | 'auctions' | 'ending-soon auction'; created: string[] };
+export type SeedReport = { part: 'accounts' | 'auctions' | 'payments' | 'ending-soon auction'; created: string[] };
 
 const ENDING_IN_MINUTES = { min: 2, max: 60 } as const;
 const ENDING_SOON_RING_PREFIX = 'PL-0421-24-';
@@ -122,6 +130,28 @@ export class DevSeedService {
     return { part: 'auctions', created };
   }
 
+  async seedPayments(): Promise<SeedReport> {
+    const owners = await this.demoOwners();
+    const created = SEED_SALES.map((sale) => sale.ringNumber);
+    if ((await this.prisma.pigeon.count({ where: { ringNumber: { in: created } } })) > 0) {
+      return { part: 'payments', created: [] };
+    }
+    const [winner, outbid] = await Promise.all(
+      SEED_BUYERS.map((email) => this.prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } })),
+    );
+    if (winner === undefined || outbid === undefined) {
+      throw new SeedError('Seed the demo accounts first');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const now = await this.databaseNow(tx);
+      for (const sale of SEED_SALES) {
+        await this.createSale(tx, sale, { ...owners, now, winnerId: winner.id, outbidId: outbid.id });
+      }
+      await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'payments', created } }, tx);
+    });
+    return { part: 'payments', created };
+  }
+
   async seedEndingSoon(minutes: number): Promise<SeedReport> {
     const owners = await this.demoOwners();
     const ringNumber = await this.prisma.$transaction(async (tx) => {
@@ -160,11 +190,46 @@ export class DevSeedService {
     return rows[0]?.now ?? new Date();
   }
 
+  private async createSale(
+    tx: Prisma.TransactionClient,
+    sale: SeedSale,
+    context: { sellerId: string; adminId: string; now: Date; winnerId: string; outbidId: string },
+  ): Promise<void> {
+    const { now, winnerId, outbidId } = context;
+    const auctionId = await this.createAuction(tx, sale, context);
+    const hoursFromNow = (hours: number) => new Date(now.getTime() + hours * HOUR_MS);
+    const endedAt = sale.endsInHours ?? 0;
+    const bidders = [outbidId, winnerId];
+    for (const [index, amount] of sale.bids.entries()) {
+      const bidderId = bidders[index % bidders.length] ?? winnerId;
+      const bid = await tx.bid.create({
+        data: { auctionId, bidderId, amount, createdAt: hoursFromNow(endedAt - sale.bids.length + index) },
+        select: { id: true },
+      });
+      await tx.auction.update({
+        where: { id: auctionId },
+        data: { currentPrice: amount, bidCount: index + 1, highestBidId: bid.id, highestBidderId: bidderId },
+      });
+    }
+    await tx.auction.update({ where: { id: auctionId }, data: { winnerId } });
+    await tx.payment.create({
+      data: {
+        auctionId,
+        buyerId: winnerId,
+        amount: sale.bids.at(-1) ?? sale.startingPrice,
+        status: sale.payment,
+        dueAt: hoursFromNow(sale.dueInHours),
+        paidAt: sale.payment === 'PAID' ? hoursFromNow(endedAt + 1) : null,
+        createdAt: hoursFromNow(endedAt),
+      },
+    });
+  }
+
   private async createAuction(
     tx: Prisma.TransactionClient,
     auction: SeedAuction,
     context: { sellerId: string; adminId: string; now: Date },
-  ): Promise<void> {
+  ): Promise<string> {
     const { sellerId, adminId, now } = context;
     const endsAt = auction.endsInHours === null ? null : new Date(now.getTime() + auction.endsInHours * HOUR_MS);
     const createdAt = new Date((endsAt ?? now).getTime() - (auction.durationHours + 1) * HOUR_MS);
@@ -202,5 +267,6 @@ export class DevSeedService {
       revisions.push({ auctionId: record.id, actorId: adminId, createdAt: now, changes: { blocked: { previousStatus: 'ACTIVE', reason: SEED_BLOCK_REASON } } });
     }
     await tx.auctionRevision.createMany({ data: revisions });
+    return record.id;
   }
 }

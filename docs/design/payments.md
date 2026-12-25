@@ -173,11 +173,11 @@ Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z 
   `main.ts`. Testy: V25, VE02.
 - [x] **T2 (P1)** e-maile `auction-won`, `auction-sold`, `auction-ended-no-bids`. Testy: VE14, V25.
 - [x] **T3 (P1)** zależność `stripe`, konfiguracja, compose, `StripeGateway` (R5, R9, R10). Testy: VX01, VE09 (unit).
-- [ ] **T4 (P1)** `POST /auctions/:id/checkout` (R1, R3). Testy: V03, VE06, VE08, VE09, VE35.
-- [ ] **T5 (P1)** webhook, `@SkipOriginCheck`, e-mail `payment-confirmed` (R2, R6). Testy: V26, V27, V28, VE06, VE07, VE08, VE36, VX23.
-- [ ] **T6 (P1)** wygaszanie i blokada kupującego (R4, R9). Testy: VE23, VE37.
-- [ ] **T7 (P1)** odczyt: `GET /account/won`, `myPayment`, `payment` w „moje aukcje”. Testy: V03, VX08.
-- [ ] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
+- [x] **T4 (P1)** `POST /auctions/:id/checkout` (R1, R3). Testy: V03, VE06, VE08, VE09, VE35.
+- [x] **T5 (P1)** webhook, `@SkipOriginCheck`, e-mail `payment-confirmed` (R2, R6). Testy: V26, V27, V28, VE06, VE07, VE08, VE36, VX23.
+- [x] **T6 (P1)** wygaszanie i blokada kupującego (R4, R9). Testy: VE23, VE37.
+- [x] **T7 (P1)** odczyt: `GET /account/won`, `myPayment`, `payment` w „moje aukcje”. Testy: V03, VX08.
+- [x] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
 - [ ] **T9 (P1)** `/plan-design-review` ekranów płatności.
 - [ ] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu.
 - [ ] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja.

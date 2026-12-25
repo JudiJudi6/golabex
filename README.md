@@ -106,7 +106,10 @@ It also adds seven auctions owned by `breeder1@example.test` (rings `PL-0420-…
 ones (ending in 2 hours, about 3 days and about 12 days), one that ended without bids, one cancelled and one blocked by
 moderation. They have no photos (add them in the breeder's UI). Times are counted from the database clock at the moment
 of the run, so the live auctions end by themselves after a few days; running the script again doesn't refresh them
-("already seeded: auctions"), only a fresh database does. Demo payments arrive in E6.
+("already seeded: auctions"), only a fresh database does.
+
+Three more auctions (`9008` to `9010`), won by `buyer1@example.test`, show every payment state: waiting for payment (about
+70 hours left), paid and expired. They are a separate part, so running the script on an older demo database adds them.
 
 `pnpm cli:seed-dev --ending-in 5` also adds a new live auction that ends in 5 minutes (2 to 60), handy for watching a late
 bid extend the auction. Every run with this option adds another one. Locally every browser reaches the backend from the
