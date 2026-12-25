@@ -65,7 +65,7 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
     `APPROVED` z `decided_by` = istniejący admin i `decision_reason = 'seed-dev'` (D27),
   - E4 aukcje: `DRAFT`, `ACTIVE` (przyszłe `ends_at`), `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED` (z `blocked_reason`),
     bez zdjęć (seed nie woła Supabase),
-  - E5 aukcja „ending soon”: `--ending-in <minuty>` (domyślnie 5, zakres 2-60, inaczej exit 2),
+  - E5 aukcja „ending soon”: `--ending-in <minuty>` (zakres 2-60, inaczej exit 2), nowa przy każdym uruchomieniu z opcją (D32 p.2),
   - E6 płatności: `AWAITING_PAYMENT` (`PENDING`, przyszły `due_at`), `PAID`, `UNPAID` (`EXPIRED`), każda z `payments`,
     `winner_id` i najwyższą ofertą.
 - Uruchomienie, które coś dodało, zapisuje jedno zdarzenie `SEED_EXECUTED`.

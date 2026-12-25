@@ -157,8 +157,8 @@ to jego własna historia; szczegóły takiej aukcji nadal dają 404.
   Testy: V22, V23, V24, VE01, VE10, VE22, VE05 (e2e).
 - [x] **T4 (P1)** historia: `GET /auctions/:id/bids`, `GET /account/bids`, `myAlias`. Testy: VE13, V03.
 - [x] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
-- [ ] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
-- [ ] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
+- [x] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
+- [x] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
 - [ ] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).
 - [ ] **T9 (P1)** frontend: formularz, historia, WS (R9), `/account/bids`.
 - [ ] **T10 (P1)** `/qa` w dwóch przeglądarkach, `/review`, `/cso`, `/design-review`, dokumentacja.

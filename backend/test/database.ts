@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-const TEST_DATABASE = 'golabex_test';
+const TEST_DATABASE = process.env['E2E_SECOND_SHARD'] === '1' ? 'golabex_test_2' : 'golabex_test';
 const DEFAULT_DEV_DB_PORT = '5432';
 
 export type TestDatabaseUrls = { appUrl: string; migratorUrl: string };

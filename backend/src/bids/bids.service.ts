@@ -6,13 +6,15 @@ import { ApiError } from '../common/errors/api-error.js';
 import { isDatabaseBusy, isDeadlock } from '../common/errors/database-errors.js';
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import type { RequestContext } from '../common/http/request-context.js';
+import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { bidderAliases } from './bidder-aliases.js';
 import { REPEATED_REJECTIONS } from './bids.constants.js';
 import type { BidView, OwnBidView, PlacedBidView } from './bids.view.js';
-import { AuctionEndedDuringBid, type BidOutcome, type BidRejection, placeBid } from './place-bid.js';
+import { type AcceptedBid, AuctionEndedDuringBid, type BidOutcome, type BidRejection, placeBid } from './place-bid.js';
+import { SuspiciousBidsService } from './suspicious-bids.service.js';
 
 type BidRequest = { auctionId: string; amount: number };
 
@@ -23,6 +25,8 @@ export class BidsService {
     private readonly events: SecurityEventsService,
     private readonly afterCommit: AfterCommit,
     private readonly realtime: RealtimeService,
+    private readonly mail: MailService,
+    private readonly suspicious: SuspiciousBidsService,
   ) {}
 
   async place(user: AuthUser, bid: BidRequest, context: RequestContext): Promise<PlacedBidView> {
@@ -32,9 +36,14 @@ export class BidsService {
       this.afterCommit.run('bid-rejected-event', () => this.recordRejection(user, bid, rejected, context));
       throw new ApiError(rejected.code, undefined, 'details' in rejected ? rejected.details : undefined);
     }
-    const { id, auctionId, amount, bidCount, bidderAlias, minNextBid, endsAt, createdAt } = outcome.accepted;
+    const { accepted } = outcome;
+    const { id, auctionId, amount, bidCount, bidderAlias, minNextBid, endsAt, createdAt } = accepted;
     this.afterCommit.run('bid-broadcast', () =>
       this.realtime.bidPlaced({ auctionId, amount, bidCount, endsAt, minNextBid, bidderAlias, createdAt, serverNow: createdAt }),
+    );
+    this.afterCommit.run('outbid-email', () => this.notifyOutbid(accepted));
+    this.afterCommit.run('suspicious-bid-check', () =>
+      this.suspicious.evaluate({ auctionId, sellerId: accepted.sellerId, bidderId: user.id }, context),
     );
     return {
       bid: { id, amount, createdAt },
@@ -109,6 +118,20 @@ export class BidsService {
         throw new ApiError('SERVICE_BUSY');
       }
       throw error;
+    }
+  }
+
+  private async notifyOutbid(accepted: AcceptedBid): Promise<void> {
+    if (accepted.previousLeaderId === null) {
+      return;
+    }
+    const leader = await this.prisma.user.findUniqueOrThrow({
+      where: { id: accepted.previousLeaderId },
+      select: { email: true, status: true },
+    });
+    if (leader.status === 'ACTIVE') {
+      const { auctionId, auctionTitle, amount } = accepted;
+      await this.mail.send({ to: leader.email, template: 'outbid', data: { auctionId, auctionTitle, currentPrice: amount } });
     }
   }
 

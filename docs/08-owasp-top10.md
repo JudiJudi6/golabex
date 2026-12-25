@@ -131,7 +131,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 3 | anti-sniping | P | D8 | PLAN | |
 | 4 | transakcja + blokada wiersza przy ofercie; czas z bazy | P/K | D9 | ZROBIONE | `backend/src/bids/place-bid.ts`, `bids.service.ts`; `backend/test/bids.e2e-spec.ts` V24, VE01, VE22 |
 | 5 | zamykanie aukcji idempotentne, twardy warunek czasu | P | D28 | PLAN | |
-| 6 | wykrywanie podejrzanych ofert (shill bidding) | P/K | D8, D15 | PLAN | |
+| 6 | wykrywanie podejrzanych ofert (shill bidding) | P/K | D8, D15 | ZROBIONE (przegląd w panelu admina E7) | `backend/src/bids/suspicious-bids.service.ts`; `backend/test/bids.e2e-spec.ts` VX21 ×3 |
 | 7 | edycja ogłoszenia tylko przed pierwszą ofertą, historia zmian | P | D27 | ZROBIONE | `editable-auction.ts`, `auctions.service.ts` (`auction_revisions` w tej samej transakcji); `auctions.e2e-spec.ts`, `auction-lists.e2e-spec.ts` VX07 |
 | 8 | weryfikacja hodowców, unikalny numer obrączki | P | D27 | ZROBIONE | wniosek i decyzja admina (E3, F41), `UNIQUE` na numerze obrączki i `pigeonForListing` w `auctions.service.ts`; `auctions.e2e-spec.ts` VX07 (cudza obrączka i dwa równoległe wystawienia → 409) |
 | 9 | upload: sygnatura bajtów, przekodowanie, limity (CWE-434) | P/K | D11 | ZROBIONE | `image.ts`, `photos.service.ts`, `upload-slot.interceptor.ts`; `photos.e2e-spec.ts` V29-V31, VE24; P19, P67, F17, F43 |

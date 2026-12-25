@@ -26,6 +26,7 @@ export type SecurityEventType =
   | 'ADMIN_CREATED'
   | 'SEED_EXECUTED'
   | 'BID_REJECTED'
+  | 'SUSPICIOUS_BID'
   | 'ORIGIN_REJECTED'
   | 'ACCESS_DENIED'
   | 'EMAIL_FAILED'

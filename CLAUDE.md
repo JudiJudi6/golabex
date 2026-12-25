@@ -150,7 +150,7 @@ Przed dodaniem: czy da się to zrobić frameworkiem albo kilkoma linijkami kodu?
    wiersza (np. `VE01 rejects bid that acquired lock after ends_at`).
 6. Uruchamianie: `pnpm --filter backend test` (unit), `pnpm --filter backend test:e2e` (e2e na bazie
    `golabex_test` z compose; jeden plik naraz, każdy w świeżym procesie: `maxWorkers: 1` + `workerIdleMemoryLimit` w
-   `test/jest-e2e.config.cjs`, SD36), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
+   `test/jest-e2e.config.cjs`, SD36; szybciej dwa shardy naraz: `--shard=1/2` i `E2E_SECOND_SHARD=1` z `--shard=2/2`), `pnpm --filter frontend test` (logika `frontend/lib`, bez Dockera).
 7. Testy nie wyłączają throttlera ani limitów: magazyn limitów resetowany między testami, osobne testy sprawdzają 429.
 
 ---

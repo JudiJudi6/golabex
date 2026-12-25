@@ -7,9 +7,9 @@ import { type AppConfig, parseConfig } from '../config/app-config.js';
 import { ConfigModule } from '../config/config.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { SecurityEventsModule } from '../security-events/security-events.module.js';
-import { assertSeedAllowed, assertSeedPassword, DevSeedService, SeedError } from './dev-seed.service.js';
+import { assertSeedAllowed, assertSeedPassword, DevSeedService, parseEndingIn, SeedError } from './dev-seed.service.js';
 
-const USAGE = 'Usage: node dist/cli/seed-dev.js  (demo password from SEED_DEMO_PASSWORD)';
+const USAGE = 'Usage: node dist/cli/seed-dev.js [--ending-in <2-60 minutes>]  (demo password from SEED_DEMO_PASSWORD)';
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
@@ -25,17 +25,18 @@ class SeedModule {
   }
 }
 
-function validUsage(): boolean {
+function endingInOption(): number | null | undefined {
   try {
-    parseArgs({ options: {}, strict: true });
-    return true;
+    const { values } = parseArgs({ options: { 'ending-in': { type: 'string' } }, strict: true });
+    return parseEndingIn(values['ending-in']);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 async function run(): Promise<number> {
-  if (!validUsage()) {
+  const endingIn = endingInOption();
+  if (endingIn === undefined) {
     console.error(USAGE);
     return EXIT_USAGE;
   }
@@ -50,7 +51,11 @@ async function run(): Promise<number> {
     const app = await NestFactory.createApplicationContext(SeedModule.register(parsed.config), { logger: ['error'] });
     try {
       const seed = app.get(DevSeedService);
-      for (const report of [await seed.seedAccounts(password), await seed.seedAuctions()]) {
+      const reports = [await seed.seedAccounts(password), await seed.seedAuctions()];
+      if (endingIn !== null) {
+        reports.push(await seed.seedEndingSoon(endingIn));
+      }
+      for (const report of reports) {
         console.log(report.created.length === 0 ? `already seeded: ${report.part}` : `seeded ${report.part}: ${report.created.join(', ')}`);
       }
       return EXIT_OK;

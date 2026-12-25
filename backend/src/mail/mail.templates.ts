@@ -9,6 +9,7 @@ export type MailTemplates = {
   'mfa-recovery-code-used': { remaining: number };
   'account-blocked': Record<string, never>;
   'breeder-application-decided': { approved: true } | { approved: false; reason: string };
+  outbid: { auctionId: string; auctionTitle: string; currentPrice: number };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -80,10 +81,20 @@ const renderers: Renderers = {
           `Your GolabEx breeder application was not approved. Reason from the moderator: ${decision.reason}`,
           `${appOrigin}/account/breeder-application`,
         ),
+  outbid: ({ auctionId, auctionTitle, currentPrice }, appOrigin) =>
+    withLink(
+      'You have been outbid on GolabEx',
+      `Someone placed a higher bid on "${auctionTitle}". The current price is ${formatPln(currentPrice)}.`,
+      `${appOrigin}/auctions/${encodeURIComponent(auctionId)}`,
+    ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {
   return renderers[template](data, appOrigin);
+}
+
+function formatPln(grosze: number): string {
+  return `${(grosze / 100).toFixed(2)} PLN`;
 }
 
 export function escapeHtml(value: string): string {

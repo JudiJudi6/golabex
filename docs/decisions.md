@@ -779,10 +779,11 @@ dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego 
    niepustej wartości i nigdy nie wypisuje wartości, tylko nazwy zmiennych, które nadal wymagają człowieka (DX-1).
    `.env.example` zostaje z pustymi wartościami (CLAUDE.md §1.1).
 2. `seed-dev` (D13 p.5): dane demonstracyjne per etap (E3 konta, E4 aukcje w różnych stanach bez zdjęć, E6
-   płatności), idempotentny per część, każda część w jednej transakcji, opcja `--ending-in <minuty>` (2-60) dla
-   aukcji „kończącej się wkrótce”; zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
+   płatności), idempotentny per część, każda część w jednej transakcji; opcja `--ending-in <minuty>` (2-60) dodaje przy
+   każdym uruchomieniu nową aukcję „kończącą się wkrótce” (bez opcji nie powstaje: jednorazowa byłaby po kilku minutach
+   nieprzydatna do pokazu, zmiana w E5); zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
 3. Bazy `golabex_test` i `golabex_shadow` (D16); konfiguracja e2e odmawia startu, gdy baza nie jest `golabex_test`
-   (DX-5).
+   (DX-5). `golabex_test_2` (E5) pozwala uruchomić drugą połowę e2e równolegle: `E2E_SECOND_SHARD=1 … --shard=2/2`.
 4. Kody wyjścia CLI: 0 sukces, 1 błąd wykonania, 2 błąd użycia; aliasy `env:init`, `cli:create-admin`,
    `cli:seed-dev`, `stripe:secret` w głównym `package.json` (DX-7).
 5. Sekret webhooka lokalnie: jednorazowe `stripe listen --print-secret` (alias `pnpm stripe:secret`) przed

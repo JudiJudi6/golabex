@@ -107,6 +107,10 @@ moderation. They have no photos (add them in the breeder's UI). Times are counte
 of the run, so the live auctions end by themselves after a few days; running the script again doesn't refresh them
 ("already seeded: auctions"), only a fresh database does. Demo payments arrive in E6.
 
+`pnpm cli:seed-dev --ending-in 5` also adds a new live auction that ends in 5 minutes (2 to 60), handy for watching a late
+bid extend the auction. Every run with this option adds another one. Locally every browser reaches the backend from the
+same Docker gateway address, so a first bid on a breeder's auction may be recorded as `SUSPICIOUS_BID` (shared address).
+
 ## External service keys, by stage
 
 | Variable | Since stage | Where to get it |

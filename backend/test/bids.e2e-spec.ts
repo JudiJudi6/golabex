@@ -304,6 +304,83 @@ describe('Bidding', () => {
     });
   });
 
+  describe('after an accepted bid', () => {
+    const suspicions = async (member: Member, auctionId: string) =>
+      (await eventsOf(app, { userId: member.id, type: 'SUSPICIOUS_BID' }))
+        .map((event) => event.details as { rule: string; auctionId: string })
+        .filter((details) => details.auctionId === auctionId)
+        .map((details) => details.rule);
+
+    const emailOf = async (member: Member) => (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).email;
+
+    it('VE14 tells only the previous leader about the higher bid', async () => {
+      const [first, second] = (await buyers(2)) as [Member, Member];
+      const id = await auctionOf({ title: 'Blue <b>homer</b>' });
+      await bid(first, id, 5_000);
+      expect(await mail.sent()).toEqual([]);
+      await bid(second, id, 5_500);
+      const sent = await mail.sent();
+      expect(sent.map(({ to }) => to)).toEqual([await emailOf(first)]);
+      expect(sent[0]?.subject).toBe('You have been outbid on GolabEx');
+      expect(sent[0]?.text).toContain('55.00 PLN');
+      expect(sent[0]?.text).toContain(`/auctions/${id}`);
+      expect(JSON.stringify(mail.fetchMock.mock.calls)).toContain('&lt;b&gt;homer');
+    });
+
+    it('VE14 sends nothing for a rejected bid and keeps the accepted bid when the mail fails', async () => {
+      const [first, second] = (await buyers(2)) as [Member, Member];
+      const id = await auctionOf();
+      await bid(first, id, 5_000);
+      await expectRejected(await bid(second, id, 5_499), 'BID_TOO_LOW');
+      expect(await mail.sent()).toEqual([]);
+      mail.fetchMock.mockRejectedValue(new Error('mail server is down'));
+      expect((await bid(second, id, 5_500)).status).toBe(201);
+      expect(await auctionRow(id)).toMatchObject({ currentPrice: 5_500, highestBidderId: second.id });
+    });
+
+    it('VX21 records a bid from the address of the seller session once per auction', async () => {
+      const [member, rival] = (await buyers(2)) as [Member, Member];
+      const shared = new Client(app, uniqueIp());
+      const session = await prisma.session.findFirstOrThrow({ where: { userId: seller.id } });
+      await prisma.session.update({ where: { id: session.id }, data: { ip: shared.ip } });
+      const [first, second] = [await auctionOf(), await auctionOf()];
+      expect((await bid(member, first, 5_000, shared)).status).toBe(201);
+      await app.get(AfterCommit).drain();
+      expect(await suspicions(member, first)).toEqual(['shared_ip']);
+      await bid(rival, first, 5_500);
+      await bid(member, first, 6_000, shared);
+      await bid(member, second, 5_000, shared);
+      await app.get(AfterCommit).drain();
+      expect((await suspicions(member, first)).filter((rule) => rule === 'shared_ip')).toHaveLength(1);
+      expect(await suspicions(member, second)).toContain('shared_ip');
+      expect(await suspicions(rival, first)).toEqual([]);
+    });
+
+    it('VX21 records a new account from its third bid on one seller and not an older account', async () => {
+      const [fresh, older] = (await buyers(2)) as [Member, Member];
+      await prisma.user.update({ where: { id: older.id }, data: { createdAt: new Date(Date.now() - 48 * HOUR_MS) } });
+      const id = await auctionOf();
+      for (const [index, member] of [fresh, older, fresh, older, fresh, older].entries()) {
+        expect((await bid(member, id, 5_000 + index * 500)).status).toBe(201);
+        await app.get(AfterCommit).drain();
+        expect(await suspicions(fresh, id)).toEqual(index < 4 ? [] : ['new_account']);
+      }
+      expect(await suspicions(older, id)).toEqual([]);
+    });
+
+    it('VX21 records an account that bids mostly on one seller from its fifth bid', async () => {
+      const [member, rival] = (await buyers(2)) as [Member, Member];
+      await prisma.user.update({ where: { id: member.id }, data: { createdAt: new Date(Date.now() - 48 * HOUR_MS) } });
+      const id = await auctionOf();
+      for (let round = 0; round < 5; round += 1) {
+        await bid(member, id, 5_000 + round * 1_000);
+        await app.get(AfterCommit).drain();
+        expect(await suspicions(member, id)).toEqual(round < 4 ? [] : ['seller_focus']);
+        await bid(rival, id, 5_500 + round * 1_000);
+      }
+    });
+  });
+
   describe('GET /auctions/:id/bids', () => {
     it('V03 shows aliases by first bid, highest first, without any bidder data', async () => {
       const [first, second] = (await buyers(2)) as [Member, Member];
