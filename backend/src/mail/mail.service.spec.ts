@@ -106,6 +106,22 @@ describe('MailService', () => {
     expect(recorded.map((event) => event.type)).toEqual(['EMAIL_SUPPRESSED']);
   });
 
+  it('VE43 sends security alerts after the daily budget is used and never spends it', async () => {
+    const { mail, fetchMock, recorded } = setup(config({ MAIL_DAILY_BUDGET: '1' }));
+    const at = new Date('2026-12-25T10:00:00Z');
+    const alert = { type: 'PAYMENT_MISMATCH', count: 2, firstAt: at, lastAt: at, requestId: 'req-1' };
+    const customer = { to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } } as const;
+    await mail.send({ to: 'alerts@example.com', template: 'security-alert', data: alert });
+    await mail.send(customer);
+    await mail.send(customer);
+    await mail.send({ to: 'alerts@example.com', template: 'security-alert', data: alert });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(recorded.map((event) => event.type)).toEqual(['EMAIL_SUPPRESSED']);
+    expect(sentBody(fetchMock)['Text']).toBe(
+      `2 high severity events of type PAYMENT_MISMATCH between 25 December 2026 at 10:00 UTC and 25 December 2026 at 10:00 UTC. Request id of the last one: req-1.\n\n${APP_ORIGIN}/admin/events?severity=HIGH&type=PAYMENT_MISMATCH`,
+    );
+  });
+
   it('VE14 retries once and records EMAIL_FAILED without the token when delivery keeps failing', async () => {
     jest.useFakeTimers();
     const { mail, fetchMock, recorded } = setup();

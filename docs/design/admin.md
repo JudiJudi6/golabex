@@ -402,13 +402,13 @@ zależności. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika
 
 ### 12.3. Zadania
 
-- [ ] **T1 (P1)** `AuctionModerationService` (blokada, odblokowanie, skutki po commicie), blokada konta przez ten sam kod, wygaszanie i webhook dla
+- [x] **T1 (P1)** `AuctionModerationService` (blokada, odblokowanie, skutki po commicie), blokada konta przez ten sam kod, wygaszanie i webhook dla
   `BLOCKED`, e-mail `auction-blocked`. Pliki: `auctions/auction-moderation.service.ts`, `auctions/admin-auctions.controller.ts`,
   `auth/admin-accounts.service.ts`, `payments/*`, `mail/*`. Testy: VE38, VE39, VE40, VE44.
-- [ ] **T2 (P1)** moduł `reports`: zgłoszenie, lista, decyzja. Testy: VE41, VE42.
-- [ ] **T3 (P1)** odczyt: `blockedReason` dla właściciela (DE15), `auctionBlocked` w `/account/won`. Testy: VE38, VE40.
-- [ ] **T4 (P1)** `SecurityAlertsService`, szablon `security-alert`, zadanie harmonogramu. Testy: VE43.
-- [ ] **T5 (P1)** `GET /admin/security-events` z filtrami. Testy: VX26, V37.
+- [x] **T2 (P1)** moduł `reports`: zgłoszenie, lista, decyzja. Testy: VE41, VE42.
+- [x] **T3 (P1)** odczyt: `blockedReason` dla właściciela (DE15), `auctionBlocked` w `/account/won`. Testy: VE38, VE40.
+- [x] **T4 (P1)** `SecurityAlertsService`, szablon `security-alert`, zadanie harmonogramu. Testy: VE43.
+- [x] **T5 (P1)** `GET /admin/security-events` z filtrami. Testy: VX26, V37.
 - [ ] **T6 (P1)** `/plan-design-review` ekranów: zgłoszenia, dziennik, blokada, okno zgłoszenia.
 - [ ] **T7 (P1)** frontend.
 - [ ] **T8 (P1)** `/qa`, `/design-review`, `/review`, `/cso`, dokumentacja (`12`, `08`, `09`, `13`, `fragmenty-kodu.md`, raport).

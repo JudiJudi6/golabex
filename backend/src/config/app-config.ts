@@ -17,7 +17,7 @@ export type StorageConfig = { readonly url: string; readonly serviceRoleKey: str
 export type StripeConfig = { readonly secretKey: string; readonly webhookSecret: string };
 
 export type MailConfig =
-  | { readonly transport: 'mailpit'; readonly dailyBudget: number }
+  | { readonly transport: 'mailpit'; readonly dailyBudget: number; readonly securityAlertEmail: string }
   | {
       readonly transport: 'resend';
       readonly dailyBudget: number;
@@ -35,6 +35,7 @@ const MIN_STORAGE_KEY_LENGTH = 32;
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const STRIPE_TEST_KEY_PATTERN = /^(?:sk|rk)_test_[A-Za-z0-9]{16,}$/;
 const STRIPE_WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/=_-]{16,}$/;
+const LOCAL_SECURITY_ALERT_EMAIL = 'security@golabex.local';
 const STORAGE_FIX = 'copy it from Supabase Project Settings into .env (README)';
 
 export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
@@ -130,7 +131,7 @@ function parseMail(
       fail('MAIL_TRANSPORT', 'mailpit is allowed only when NODE_ENV is development or test', 'use resend');
       return undefined;
     }
-    return { transport, dailyBudget };
+    return { transport, dailyBudget, securityAlertEmail: LOCAL_SECURITY_ALERT_EMAIL };
   }
   if (transport === 'resend') {
     return {
