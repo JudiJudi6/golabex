@@ -105,7 +105,7 @@ krok na odczyt sekretu z logu kontenera (ENG-42). Karta testowa `4242 4242 4242 
 ## 6. Interfejs
 
 Baner płatności, blok „Pay now”, powroty z `success_url`/`cancel_url`, stany `EXPIRED` i „Still processing”: `ui.md`
-§8 (DES-7, DX-10). Przekazanie gołębia po płatności jest poza zakresem (DES-8).
+§8 (DES-7, DX-10); decyzje DP1-DP13 w §14. Przekazanie gołębia po płatności jest poza zakresem (DES-8).
 
 ## 7. Testy
 
@@ -178,8 +178,8 @@ Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z 
 - [x] **T6 (P1)** wygaszanie i blokada kupującego (R4, R9). Testy: VE23, VE37.
 - [x] **T7 (P1)** odczyt: `GET /account/won`, `myPayment`, `payment` w „moje aukcje”. Testy: V03, VX08.
 - [x] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
-- [ ] **T9 (P1)** `/plan-design-review` ekranów płatności.
-- [ ] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu.
+- [x] **T9 (P1)** `/plan-design-review` ekranów płatności.
+- [ ] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu (§14, DP1-DP13).
 - [ ] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja.
 
 Kolejność sekwencyjna: T1 → T2, T3 → T4 → T5 → T6 dotykają tego samego modułu `payments`. T8 po T1. Do T3 nie trzeba klucza
@@ -238,6 +238,106 @@ Tabele i kody błędów płatności (E0a), `AfterCommit`, `MailService`, `Realti
 - e-mail `security-alert` dla zdarzeń `HIGH`: E7,
 - zwroty przez API (SD17), BLIK i przelewy (SD18), Stripe Connect (SD11), uzgadnianie ze Stripe (SD41).
 
+## 14. Przegląd projektu ekranów płatności (`/plan-design-review`, 2026-12-25)
+
+Zakres: `ui.md` §8, T10. Tryb: aplikacja (zadanie do wykonania). Makiet nie ma (brak klucza OpenAI dla generatora), przegląd
+tekstowy na podstawie istniejących ekranów E5. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika z 2026-12-24).
+
+### 14.1. Decyzje
+
+| ID | Problem | Decyzja | Odrzucone |
+|---|---|---|---|
+| DP1 | baner bez źródła danych i bez reguły dla kilku płatności; „Pay now” w banerze wysyłałby do Stripe bez pokazania, za co | baner czyta `GET /account/won?status=PENDING` (BUYER i BREEDER, przy zmianie strony i po powrocie focusu); jedna płatność: „You won <title>. Pay <kwota> by <data> (<pozostało>).” i link „Review and pay” do strony aukcji; kilka: „You have N auctions to pay for.” i „Review and pay” do `/account/won`; bez zamykania | płatność wprost z banera (trzecie miejsce z obsługą błędów) |
+| DP2 | baner powtarzałby blok na stronie, na której widz właśnie jest | ukryty na `/account/won` i na stronie tej aukcji | baner zawsze |
+| DP3 | „pierwszy ekran po logowaniu” kasowałby `?next=` | `/account/won` tylko, gdy `next` to `/`; jawny cel wygrywa; nieudane sprawdzenie nie wstrzymuje logowania | zawsze `/account/won` |
+| DP4 | `?paid=<id>` może wpisać każdy; strona nie może na tej podstawie mówić „zapłacono” | treść wynika wyłącznie z `myPayment` z `GET /auctions/:id`; parametr mówi tylko, o co pytać; obcy albo błędny identyfikator jest ignorowany | komunikat sukcesu z adresu |
+| DP5 | w trakcie „Payment processing…” wiersz obok nadal pokazywałby „Pay now” i zachęcał do drugiej zapłaty | wiersz sprawdzanej aukcji nie ma przycisku; po 60 s „Check again” zamiast „Pay now” | sam komunikat |
+| DP6 | odpytywanie co 2 s to 30 żądań na minutę z globalnych 100 na adres IP (sala na obronie ma jeden adres) | co 3 s przez 60 s (20 żądań); błąd odczytu nie przerywa odpytywania | 2 s |
+| DP7 | tabela na `/account/won`: przy 375 px kolumna z przyciskiem wypada poza ekran | lista wierszy: tytuł i cena po lewej, stan, termin i przycisk po prawej; poniżej `sm` jedno pod drugim | tabela przewijana poziomo |
+| DP8 | macierz statusów ma inny tekst odznaki dla każdego widza, a odznaka z datą się nie mieści | jedna odznaka na status („Awaiting payment” `warning`, „Paid” `success`, „Unpaid” `danger`), zdanie z datą pod nią zależy od widza; publicznie i tak przychodzi `ENDED` (D39) | odznaki per widz (druga kopia reguł dostępu) |
+| DP9 | powrót „Wstecz” ze Stripe odtwarza stronę z pamięci przeglądarki z przyciskiem „Opening Stripe…” na zawsze | `pageshow` z `persisted` przywraca przycisk | - |
+| DP10 | strona nie mówi, że to tryb testowy (CLAUDE.md §1.6: żadnych prawdziwych kart) | pod przyciskiem: „You pay on Stripe's page. This is a test project: don't enter a real card.” | sama plakietka Stripe |
+| DP11 | komunikaty dla kodów błędu nie mówiły, czy pobrano pieniądze | teksty w 14.4; przy awarii „You haven't been charged.” | komunikaty ogólne |
+| DP12 | sprzedawca po zakończeniu nie widzi na stronie aukcji nic (`OwnerBlock` zwraca `null`) | jedno zdanie na status; daty na „My auctions” pod odznaką, bez nowej kolumny | kolumna „Payment” (tabela ma już 6) |
+| DP13 | zwycięzca otwartej strony nie dowie się o wygranej, jeśli nie patrzy | po `auction.ended` region `polite`: „You won. Pay <kwota> by <data>.”; focus bez zmian | przeniesienie focusu |
+
+### 14.2. Układ
+
+```
+baner (pod nagłówkiem, każda strona poza /account/won i tą aukcją)
+┌────────────────────────────────────────────────────────────────────────┐
+│ You won Blue racing hen. Pay 450.00 PLN by 28 Dec 2026, 14:00          │
+│ (2 days left).                                      [ Review and pay ] │
+└────────────────────────────────────────────────────────────────────────┘
+/auctions/[id], panel ceny (zwycięzca)      /account/won
+┌ Awaiting payment ──────────┐              Won auctions                 (h1)
+│ Final price                │              [ komunikat po powrocie ze Stripe ]
+│ 450.00 PLN         (32 px) │              3 auctions
+│ Ended 25 Dec 2026, 14:00   │              ┌──────────────────────────────────────────┐
+│ 7 bids                     │              │ Blue racing hen        Awaiting payment  │
+├────────────────────────────┤              │ 450.00 PLN             Pay by … (2 days  │
+│ You won this auction. (h2) │              │                        left) [ Pay now ] │
+│ Pay by 28 Dec, 14:00       │              ├──────────────────────────────────────────┤
+│ (2 days left)              │              │ Red cock               Paid              │
+│ [ Pay 450.00 PLN ]         │              │ 320.00 PLN             Paid on 20 Dec …  │
+│ You pay on Stripe's page…  │              └──────────────────────────────────────────┘
+└────────────────────────────┘
+```
+Kolejność uwagi: ile, do kiedy, przycisk. Historia ofert zostaje pod blokiem.
+
+### 14.3. Stany
+
+| Element | Ładowanie | Pusto | Błąd | Sukces |
+|---|---|---|---|---|
+| baner | nic (bez migania) | nic | nic: to przypomnienie, stan jest na `/account/won` | baner |
+| „Pay” | „Opening Stripe…”, przycisk zablokowany | - | 14.4, przycisk wraca | przejście na `checkout.stripe.com` |
+| `/account/won` | 3 wiersze szkieletu | „You haven't won an auction yet.” + „Browse auctions” | `ListFailure` | lista, licznik „3 auctions” |
+| powrót z sukcesem | „Payment processing. This usually takes a few seconds.” | parametr obcy: bez komunikatu | po 60 s: „Still processing. This page updates when Stripe confirms. Reference: <paymentId>.” + „Check again” | „Payment received. You paid <kwota>.”, lista odświeżona, parametr znika z adresu |
+| powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can try again until <termin>.” |
+
+Zwycięzca wg `myPayment.status`: `PENDING` przed terminem → blok zapłaty; `PENDING` po terminie albo `EXPIRED` → „The payment
+window closed on <termin>. The sale was cancelled.”; `PAID` → „You paid <kwota>. Handover is arranged outside GołąbEx.”
+Sprzedawca na stronie aukcji: „Sold. Waiting for the buyer's payment.”, „Sold. The buyer has paid.”, „The buyer didn't pay in
+time. You can list this pigeon again.” Na „My auctions” pod odznaką: „Until <data>”, „On <data>”.
+
+### 14.4. Odpowiedzi serwera na „Pay”
+
+| Odpowiedź | Co widać |
+|---|---|
+| 200, adres `https://checkout.stripe.com/…` | przejście do Stripe |
+| 200, inny host | „We couldn't open the payment page. You haven't been charged.” (bez przejścia) |
+| `PAYMENT_NOT_PENDING`, 404 | pobranie stanu z serwera; ekran pokazuje, co się stało, i „This payment is no longer open.” |
+| `PAYMENT_WINDOW_CLOSING` | „It's too close to the deadline to start a payment.” |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | „The payment provider is unavailable. You haven't been charged. Try again.” |
+| `SERVICE_BUSY`, 429 | „The service is busy…”, „Too many attempts…” |
+| 401 po nieudanym odświeżeniu | `/login?next=<bieżąca strona>` |
+| sieć, 500 | „We couldn't open the payment page. You haven't been charged.” + `requestId`, gdy jest |
+
+### 14.5. Podróż
+
+| Krok | Użytkownik robi | Czuje | Co to wspiera |
+|---|---|---|---|
+| 1 | aukcja kończy się na jego oczach | radość, „co teraz?” | blok w miejscu formularza oferty, ogłoszenie dla czytnika |
+| 2 | wraca następnego dnia | „miałem coś zrobić” | baner z kwotą i terminem, `/account/won` po logowaniu |
+| 3 | klika „Pay” | ostrożność, pieniądze | kwota na przycisku, zapowiedź strony Stripe, tryb testowy |
+| 4 | wraca po zapłacie | „czy przeszło?” | „Payment processing”, potem potwierdzenie z serwera |
+| 5 | rezygnuje na stronie Stripe | wahanie | „You can try again until …”, przycisk obok |
+| 6 | spóźnia się | rozczarowanie | jedno zdanie z datą, bez przycisku, który by nie zadziałał |
+
+### 14.6. Responsywność i dostępność
+
+Baner: od `sm` tekst i przycisk w jednym rzędzie, niżej przycisk na pełną szerokość; tytuł najwyżej 2 wiersze. Baner to
+`<aside aria-label="Payment due">`, bez `alert` (jest na każdej stronie). Przyciski ≥ 44 px; nazwa „Pay now for <title>” na
+liście. Komunikat po powrocie w `role="status"`, błędy w `role="alert"`. Kolor zawsze z tekstem. Pozostały czas odświeżany co
+minutę, poza regionami `aria-live`.
+
+### 14.7. Oceny (przed → po)
+
+Hierarchia 5 → 9, stany 6 → 9, podróż 6 → 9, sztampowość 9 → 9 (bez naruszeń), zgodność z `ui.md` 7 → 9, responsywność
+i dostępność 4 → 9. **Razem 4 → 9.** Nowe komponenty: `PayButton`, `PaymentBanner`, `WinnerBlock`; reszta z `ui.tsx`.
+Poza zakresem: wygrana aukcja zablokowana przez admina (E7), rachunki i historia zwrotów (SD17), odliczanie co sekundę
+(termin liczony w dniach). Odłożonych decyzji nie ma.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -245,10 +345,10 @@ Tabele i kody błędów płatności (E0a), `AfterCommit`, `MailService`, `Realti
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
 | Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 1 | unavailable | Codex niezainstalowany; natywny fallback nieuruchomiony |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | issues_open (E6 PLAN) | 14 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 0 | - | przed T10 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (E6 PLAN) | score: 4/10 → 9/10, 13 decisions |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
 - **OUTSIDE COVERAGE:** codex, plan-review, unavailable (CLI niezainstalowany, agenty tylko na prośbę użytkownika), brak ustaleń.
-- **VERDICT:** ENG REVIEW E6 ukończony: 14 ustaleń → R1-R11 (auto-decyzje), D40, zadania T1-T11. Można zaczynać T1.
+- **VERDICT:** ENG REVIEW E6 ukończony: 14 ustaleń → R1-R11 (auto-decyzje), D40, zadania T1-T11. DESIGN REVIEW ukończony: DP1-DP13 (auto-decyzje), ekrany gotowe do T10.
 
 NO UNRESOLVED DECISIONS

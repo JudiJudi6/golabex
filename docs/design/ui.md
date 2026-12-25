@@ -166,23 +166,25 @@ aliasem, gdy widz prowadził: „You've been outbid. The price is now X” jako 
 
 ## 8. Płatność i stany po zakończeniu (DES-7, DES-8, DES-14)
 
-- BUYER z płatnością `PENDING`: globalny baner pod nagłówkiem „You won <title>. Pay <kwota> by <data> (<pozostało>).
-  [Pay now]”; pierwszy ekran po logowaniu takiego użytkownika to `/account/won`.
-- Powrót z `success_url`: „Payment processing…”, odpytywanie co 2 s przez 60 s, potem „Still processing. This page
-  updates when Stripe confirms. Reference: <paymentId>.” z przyciskiem Refresh (DX-10).
+Po przeglądzie E6: `payments.md` §14 (DP1-DP13); treść niżej jest z nim zgodna.
+
+- Kupujący z płatnością `PENDING`: globalny baner pod nagłówkiem „You won <title>. Pay <kwota> by <data> (<pozostało>).”
+  z linkiem „Review and pay” do strony aukcji (kilka płatności: do `/account/won`); ukryty tam, gdzie jest przycisk zapłaty.
+  Po logowaniu bez `?next=` pierwszy ekran to `/account/won`.
+- Powrót z `success_url`: „Payment processing…”, odpytywanie co 3 s przez 60 s (stan z serwera, nie z adresu), potem „Still processing. This page
+  updates when Stripe confirms. Reference: <paymentId>.” z przyciskiem „Check again” (DX-10); w tym czasie wiersz nie ma „Pay now”.
 - Powrót z `cancel_url`: „Payment not completed. You can try again until <due>”.
-- `PAYMENT_NOT_PENDING` / `EXPIRED`: „Payment window closed on <data>”; `PAYMENT_WINDOW_CLOSING`: komunikat z terminem;
-  `PAYMENT_PROVIDER_UNAVAILABLE`: „Payment provider unavailable, try again”.
-- `PAID` dla kupującego: „Paid on <data>. Handover is arranged outside GolabEx (out of project scope).”
-- Macierz status × widz (zawsze tekst obok koloru):
+- Płatność `EXPIRED`: „The payment window closed on <data>. The sale was cancelled.”; odpowiedzi na „Pay”: `payments.md` §14.4.
+- `PAID` dla kupującego: „You paid <kwota>. Handover is arranged outside GołąbEx.”, na `/account/won` „Paid on <data>”.
+- Macierz status × widz (zawsze tekst obok koloru): odznaka ma jeden tekst na status, zdanie obok zależy od widza (DP8):
 
 | Status | Publicznie | Sprzedawca | Zwycięzca | Admin |
 |---|---|---|---|---|
 | `DRAFT` | 404 | „Draft” (neutralny) | - | „Draft” |
 | `ACTIVE` | „Live” (`accent`) | „Live” | - | „Live” |
-| `AWAITING_PAYMENT` | „Ended” (neutralny) | „Sold. Awaiting payment until <data>” (`warning`) | „You won. Pay by <data>” (`warning`) | „Awaiting payment” |
-| `PAID` | „Ended” | „Paid on <data>” (`success`) | „Paid” (`success`) | „Paid” |
-| `UNPAID` | „Ended” (API zwraca `ENDED`, D39) | „Buyer didn't pay” | „Payment window closed” | „Unpaid” |
+| `AWAITING_PAYMENT` | „Ended” (neutralny) | „Awaiting payment” (`warning`), „Until <data>” | „Awaiting payment”, „You won this auction. Pay by <data>” | „Awaiting payment” |
+| `PAID` | „Ended” | „Paid” (`success`), „On <data>” | „Paid”, „You paid <kwota>” | „Paid” |
+| `UNPAID` | „Ended” (API zwraca `ENDED`, D39) | „Unpaid” (`danger`), „The buyer didn't pay in time” | „Unpaid”, „The payment window closed on <data>” | „Unpaid” |
 | `ENDED_NO_BIDS` | „Ended, no bids” | „Ended, no bids” | - | to samo |
 | `CANCELLED` | 404 | „Cancelled” | - | „Cancelled” |
 | `BLOCKED` | 404 | „Blocked: <reason>” (`danger`) | „This auction is no longer available” | „Blocked” |
