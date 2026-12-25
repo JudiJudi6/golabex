@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { bidderAliasOf } from '../bids/bidder-aliases.js';
+import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { lockActiveAccount } from '../common/auth/lock-active-account.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
-import { bidderAliasOf } from '../bids/bidder-aliases.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import type {
   AdminAuctionsQueryDto,
   CatalogQueryDto,
@@ -68,6 +70,8 @@ export class AuctionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly afterCommit: AfterCommit,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async catalog(query: CatalogQueryDto): Promise<Page<AuctionSummaryView>> {
@@ -234,6 +238,9 @@ export class AuctionsService {
         data: { auctionId, actorId: user.id, changes: { cancelled: { previousStatus: current.status } } },
       });
     });
+    this.afterCommit.run('auction-cancelled-broadcast', () =>
+      this.realtime.auctionEnded({ auctionId, status: 'CANCELLED', finalPrice: null }),
+    );
     return this.detail(auctionId, user);
   }
 

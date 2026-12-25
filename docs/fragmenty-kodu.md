@@ -1287,3 +1287,53 @@ export function extendedEnd(endsAt: Date, now: Date): Date {
 sekundzie (MUC9), a limit 10× ceny chroni przed pomyłką i zepsuciem aukcji jedną ofertą. D8.
 
 **Test:** `backend/src/bids/bid-rules.spec.ts` (granice progów), V22, V23 i VE05 w `backend/test/bids.e2e-spec.ts`.
+
+### F20 - WebSocket tylko do odczytu
+
+**Plik i wiersze:** `backend/src/realtime/auctions.gateway.ts:L34-L63`, handshake w `backend/src/realtime/realtime.adapter.ts`
+
+```ts
+@Public()
+@SkipThrottle()
+@WebSocketGateway({ namespace: REALTIME_NAMESPACE })
+export class AuctionsGateway {
+  @WebSocketServer()
+  readonly namespace!: Namespace;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  @SubscribeMessage('join')
+  async join(@ConnectedSocket() socket: AuctionSocket, @MessageBody() body: unknown): Promise<RoomAck> {
+    if (countJoin(socket) > JOIN_THROTTLE.limit) {
+      return { ok: false, code: 'ROOM_LIMIT' };
+    }
+    const auctionId = auctionIdOf(body);
+    if (auctionId === null) {
+      return { ok: false, code: 'INVALID_ROOM' };
+    }
+    const auction = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: { status: true, sellerId: true } });
+    if (auction === null || !canViewAuction(auction, undefined)) {
+      return { ok: false, code: 'NOT_FOUND' };
+    }
+    const room = auctionRoom(auctionId);
+    const joinedRooms = [...socket.rooms].filter((name) => name !== socket.id && name !== room).length;
+    if (joinedRooms >= MAX_ROOMS_PER_CONNECTION) {
+      return { ok: false, code: 'ROOM_LIMIT' };
+    }
+    await socket.join(room);
+    return { ok: true };
+  }
+```
+
+**Co robi:** klient może tylko wejść do pokoju aukcji i z niego wyjść. Zdarzenia wysyła wyłącznie serwer, po zatwierdzonej
+transakcji. Przy handshake `RealtimeAdapter` sprawdza `Origin`, dopuszcza tylko transport `websocket`, 20 połączeń na IP i
+wiadomości do 1 KB.
+
+**Dlaczego ważne:** oferta ma jedną ścieżkę zapisu, REST, więc nie da się ominąć guardów i limitów drugim kanałem (D10).
+Limit pokoi jest sprawdzany po odczycie z bazy, tuż przed wejściem, dlatego równoległe `join` go nie przekroczą. Widoczność
+rozstrzyga ta sama funkcja co w REST (P47). T30.
+
+**Mechanizm biblioteki:** przeglądarka wysyła `Origin` przy handshake WebSocket, ale nie blokuje połączenia z obcej strony (CORS
+go nie dotyczy), więc sprawdzenie musi zrobić serwer. Globalne guardy Nest działają też w gatewayu, stąd jawne `@Public()`.
+
+**Test:** V42, VX10, VE13 w `backend/test/realtime.e2e-spec.ts`.

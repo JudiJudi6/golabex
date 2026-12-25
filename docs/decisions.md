@@ -274,8 +274,11 @@ na IP, do 30 `join` na połączenie na minutę, tylko transport `websocket` (ENG
 rozstrzyga ta sama funkcja `canViewAuction` co REST (ENG-19). Gateway i serwis emisji są w osobnym module
 `realtime`, importowanym przez `bids`, `auctions`, `admin`, `scheduler` (ENG-35).
 
-**Uzupełnienie (przegląd E5, 2026-12-25).** Globalne guardy, filtr i `ValidationPipe` z HTTP nie obejmują gatewaya Nest,
-więc Origin, limit połączeń i rozmiar wiadomości ustawia `RealtimeAdapter`, a UUID sprawdza jawnie gateway. IP klienta to
+**Uzupełnienie (przegląd i budowa E5, 2026-12-25).** Globalne guardy (`APP_GUARD`) obejmują też gateway (Nest 12.7.6, sprawdzone
+testem: `join` bez adnotacji jest odrzucany), więc „deny by default” działa również dla WebSocketu. Gateway jest jawnie
+`@Public()`, bo wysyła tylko dane publiczne, i `@SkipThrottle()`, bo limit HTTP na IP nie zna adresu z handshake; limity WS są
+osobne. Globalny filtr wyjątków gatewaya nie obejmuje. Guardy działają dopiero przy wiadomości, dlatego Origin, limit
+połączeń i rozmiar wiadomości ustawia `RealtimeAdapter` już przy handshake, a UUID sprawdza jawnie gateway, żeby zwrócić ack. IP klienta to
 ostatni wpis `X-Forwarded-For`, dopisany przez Caddy (port backendu nie jest publikowany). Caddy ogranicza ciało
 `/socket.io/*` do 1 KB. `auction.blocked` i `auction.ended` idą też po blokadzie konta sprzedawcy i anulowaniu aukcji.
 

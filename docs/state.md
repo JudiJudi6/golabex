@@ -25,8 +25,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 E0a, E1, E2, E3 i E4 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#5 scalone do `main`. E4 jest na
 gałęzi `feat/e4-auctions`, PR #6 czeka na scalenie. E5 w toku na `feat/e5-bidding` (od `feat/e4-auctions`). Lokalna gałąź `main` jest nieaktualna, baza to `origin/main`.
 Działa: rejestracja, logowanie z blokadą konta, MFA, role, konto, wnioski hodowcy, panel admina, katalog, aukcje ze
-zdjęciami (Supabase), składanie ofert i ich historia w API (E5 T1-T4, bez UI i WebSocketu). Nie ma jeszcze zamykania aukcji ani płatności.
-Testy 2026-12-25: backend unit 168, e2e 287, frontend 97 (stan E4);
+zdjęciami (Supabase), składanie ofert i ich historia w API oraz zdarzenia WebSocket (E5 T1-T5, bez UI). Nie ma jeszcze zamykania aukcji ani płatności.
+Testy 2026-12-25: backend unit 173, e2e 301, frontend 97 (stan E4);
 lint i typecheck czyste. E4 przeszło `/qa`, `/design-review` (`12` §3.5), `/cso` (partial, P67) i `/review` (niepełny,
 patrz „Znane problemy”).
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8` oraz
@@ -76,7 +76,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `/cso` E2 i E3 częściowy (limit 600 s przebiegu daily): nieprzejrzane zależności (OSV), skanery, frontend w głąb | do uzupełnienia w E8 (`--comprehensive` w CI na Linuksie) | 2026-12-24 |
 | gstack 1.91 nie aktualizuje się automatycznie: nowa wersja ma błąd hooka (`question-log-hook.ts` nie buduje się w bun) | zostajemy na 1.91 do poprawki upstream; nic nie zostało zmienione | 2026-12-23 |
 | Skanery `/cso` (gitleaks, OSV, semgrep, trivy) nie działają na hoście Windows; `/cso` 2026-12-23 tylko statyczny (partial) | skany zależności i sekretów przejdą do CI w E0b (Linux) i do V45 | 2026-12-23 |
-| Caddy nie limituje ciała dla `/socket.io/*` i ścieżek frontu (backend i tak tnie JSON na 100 KB, Next nie ma server actions) | utwardzenie do rozważenia w E5 (WebSocket) przez wpis w D2 | 2026-12-23 |
 | Lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera | limity per IP wspólne, każda oferta daje `SUSPICIOUS_BID` (reguła wspólnego IP); opisane w `scenariusz-obrony.md` | 2026-12-23 |
 
 ## Etapy

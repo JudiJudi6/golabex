@@ -44,7 +44,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `@nestjs/throttler` | 6.8.x | limity żądań |
 | `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
-| `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.x / 4.8.x | aktualizacje na żywo |
+| `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.6 / 4.8.4 (engine.io 6.6.13) | aktualizacje na żywo |
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
 | `class-validator`, `class-transformer` | 0.15.x / 0.5.x | walidacja DTO |
 | `argon2` | 0.45.x | hash haseł |
@@ -66,7 +66,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `next` | 16.5.x | framework |
 | `react`, `react-dom` | 19.3.x | UI |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3.x | style |
-| `socket.io-client` | 4.8.x | odbiór aktualizacji |
+| `socket.io-client` | 4.8.4 (backend: tylko testy) | odbiór aktualizacji |
 | `typescript` | 6.0.x | typy (oba pakiety); 7.x odrzucone przy scaffoldzie: `ts-jest` wymaga `<7`, `@nestjs/cli` `~6.0` (2026-12-23) |
 | `eslint` + reguły `react/no-danger`, zakaz `*Unsafe` | 10.x | statyczne reguły bezpieczeństwa |
 

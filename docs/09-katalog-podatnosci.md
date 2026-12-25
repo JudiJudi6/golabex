@@ -57,7 +57,7 @@ Szybki indeks:
 | P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | ZROBIONE |
 | P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
 | P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
-| P47 | Reguła widoczności powielona w kilku miejscach | A01 | W TOKU (E5: historia ofert zrobiona, WS w T5) |
+| P47 | Reguła widoczności powielona w kilku miejscach | A01 | ZROBIONE |
 | P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
 | P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
 | P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
@@ -422,8 +422,8 @@ go i wysyła `POST`em; redakcja `set-cookie` w logach (ENG-20). Status: ZROBIONE
 **Źle:** warunek „zablokowana aukcja tylko dla właściciela i admina” w szczegółach, ale nie w `GET /:id/bids`,
 podpisywaniu zdjęć albo WS `join`; ukryta aukcja wycieka bocznym kanałem (CWE-639).
 **Dobrze:** jedna czysta funkcja `canViewAuction` wołana przez każdą ścieżkę odczytu, z testem tabelarycznym
-(D31 p.6, ENG-19). Status: W TOKU: szczegóły, katalog admina i podpisywanie zdjęć (E4); `GET /:id/bids` i WS `join` w E5.
-**Test:** VE13, VX07. **Kod:** `backend/src/auctions/can-view-auction.ts`; VX18, VX19 w `auctions.e2e-spec.ts`
+(D31 p.6, ENG-19). Status: ZROBIONE: szczegóły, katalog admina i podpisywanie zdjęć (E4), oferty i WS `join` (E5).
+**Test:** VE13, VX07. **Kod:** `backend/src/auctions/can-view-auction.ts`; VX18, VX19 w `auctions.e2e-spec.ts`; VE13 w `bids.e2e-spec.ts` i `realtime.e2e-spec.ts`
 
 ### P48 - Klucz idempotencji liczony przy każdym wywołaniu
 **Źle:** `idempotencyKey: 'checkout-' + payment.id + '-' + attempt` z licznikiem w pamięci albo `expires_at`

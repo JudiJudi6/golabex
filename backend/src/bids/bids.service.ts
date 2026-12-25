@@ -7,8 +7,8 @@ import { isDatabaseBusy, isDeadlock } from '../common/errors/database-errors.js'
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import type { RequestContext } from '../common/http/request-context.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
-import { minNextBid } from './bid-rules.js';
 import { bidderAliases } from './bidder-aliases.js';
 import { REPEATED_REJECTIONS } from './bids.constants.js';
 import type { BidView, OwnBidView, PlacedBidView } from './bids.view.js';
@@ -22,6 +22,7 @@ export class BidsService {
     private readonly prisma: PrismaService,
     private readonly events: SecurityEventsService,
     private readonly afterCommit: AfterCommit,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async place(user: AuthUser, bid: BidRequest, context: RequestContext): Promise<PlacedBidView> {
@@ -31,19 +32,15 @@ export class BidsService {
       this.afterCommit.run('bid-rejected-event', () => this.recordRejection(user, bid, rejected, context));
       throw new ApiError(rejected.code, undefined, 'details' in rejected ? rejected.details : undefined);
     }
-    const { accepted } = outcome;
-    const alias = (await bidderAliases(this.prisma, accepted.auctionId)).get(user.id) ?? '';
-    const price = { startingPrice: accepted.startingPrice, currentPrice: accepted.amount, bidCount: accepted.bidCount };
+    const { id, auctionId, amount, bidCount, bidderAlias, minNextBid, endsAt, createdAt } = outcome.accepted;
+    this.afterCommit.run('bid-broadcast', () =>
+      this.realtime.bidPlaced({ auctionId, amount, bidCount, endsAt, minNextBid, bidderAlias, createdAt, serverNow: createdAt }),
+    );
     return {
-      bid: { id: accepted.id, amount: accepted.amount, createdAt: accepted.createdAt },
-      auction: {
-        currentPrice: accepted.amount,
-        bidCount: accepted.bidCount,
-        endsAt: accepted.endsAt,
-        minNextBid: minNextBid(price),
-      },
-      myAlias: alias,
-      serverNow: accepted.createdAt,
+      bid: { id, amount, createdAt },
+      auction: { currentPrice: amount, bidCount, endsAt, minNextBid },
+      myAlias: bidderAlias,
+      serverNow: createdAt,
     };
   }
 

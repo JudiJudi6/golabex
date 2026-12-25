@@ -83,8 +83,8 @@ Dockera, więc reguła 1 daje `SUSPICIOUS_BID` przy pierwszej ofercie każdego l
   `scheduler`, od E7 moderacja (bez importów cyklicznych).
 - IP klienta w handshake: ostatni wpis `X-Forwarded-For` (jeden zaufany hop, jak `trust proxy = 1` w Express, R6).
 - Limity w pamięci procesu (ENG-24): 20 połączeń na IP, 10 pokoi na połączenie, 30 `join` na połączenie na minutę.
-- `join`/`leave`: globalne `ValidationPipe` i guardy HTTP nie obejmują gatewaya, więc treść sprawdza jawnie `isUUID`
-  (R5); `canViewAuction` dla anonimowego widza; ack
+- `join`/`leave`: gateway jest jawnie `@Public()` i `@SkipThrottle()` (globalne guardy obejmują WS, D10); treść sprawdza `isUUID`,
+  żeby odpowiedzieć ack zamiast wyjątkiem (R5); `canViewAuction` dla anonimowego widza; ack
   `{ ok: true }` albo `{ ok: false, code: INVALID_ROOM | ROOM_LIMIT | NOT_FOUND }`. Klient przy `ROOM_LIMIT` opuszcza
   najstarszy pokój, przy `NOT_FOUND` pokazuje nakładkę niedostępności.
 - Emisja tylko z serwisu po commicie: `bid.placed` (z `serverNow`, `minNextBid`), `auction.ended`, `auction.blocked`.
@@ -111,8 +111,9 @@ użytkownika z 2026-12-24).
   zablokowałby wszystkich za jednym NAT-em po 10 ofertach (sprzeczne z ENG-9, VE10, P44). → **R1**, D38, T1.
 - [P1] (10/10) `prisma/schema.prisma` `Bid.createdAt @default(now())`: `now()` to start transakcji. Oferta, która czekała
   na blokadę, dostałaby czas wcześniejszy niż oferta, którą przebiła; historia pokazałaby złą kolejność. → **R3**, T3.
-- [P1] (9/10) `@nestjs/websockets` nie stosuje globalnych guardów, filtra ani `ValidationPipe` z `app.module.ts`, więc
-  §4 „DTO przez ValidationPipe” nie zadziałałoby bez osobnej konfiguracji. → **R5**, T5.
+- [P1] `ValidationPipe` rzuca wyjątek HTTP, a globalny filtr nie obejmuje gatewaya, więc §4 „DTO przez ValidationPipe” nie dałoby
+  kodu w ack. → **R5**, T5. (Poprawione w T5: przegląd zakładał, że globalne guardy też nie działają w WS. W Nest 12.7.6
+  działają, dlatego gateway ma jawne `@Public()` i `@SkipThrottle()`, D10.)
 - [P1] (9/10) handshake nie przechodzi przez Express, więc nie ma `request.ip`; adres z gniazda to zawsze Caddy, a limit
   20 połączeń na IP byłby limitem 20 na całą aplikację. → **R6**, T5.
 - [P2] (9/10) `auctions.constants.ts` ma już progi i `minNextBid`, §1 kazałby je napisać drugi raz. → **R2**, T2.
@@ -155,7 +156,7 @@ to jego własna historia; szczegóły takiej aukcji nadal dają 404.
 - [x] **T3 (P1)** `POST /auctions/:id/bids` (R3, R4, R7): transakcja, mapowanie błędów blokad, `BID_REJECTED`.
   Testy: V22, V23, V24, VE01, VE10, VE22, VE05 (e2e).
 - [x] **T4 (P1)** historia: `GET /auctions/:id/bids`, `GET /account/bids`, `myAlias`. Testy: VE13, V03.
-- [ ] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
+- [x] **T5 (P1)** moduł `realtime` (R5, R6, R10, R11) i zależności w `10`. Testy: V42, VX10, VE13.
 - [ ] **T6 (P2)** e-mail `outbid` i `SUSPICIOUS_BID` (R8). Testy: VE14, VX21.
 - [ ] **T7 (P2)** `seed-dev --ending-in <min>`. Testy: VX22.
 - [ ] **T8 (P1)** `/plan-design-review` ekranu licytacji (§12).

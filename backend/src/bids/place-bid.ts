@@ -3,6 +3,7 @@ import type { AuthUser } from '../common/auth/auth-user.js';
 import { lockActiveAccount } from '../common/auth/lock-active-account.js';
 import type { AuctionStatus, Prisma } from '../generated/prisma/client.js';
 import { extendedEnd, MAX_BID_AMOUNT, maxAllowedBid, minNextBid } from './bid-rules.js';
+import { bidderAliasOf } from './bidder-aliases.js';
 import { BID_LOCK_TIMEOUT } from './bids.constants.js';
 
 export type BidRejection =
@@ -18,7 +19,8 @@ export type AcceptedBid = {
   previousLeaderId: string | null;
   amount: number;
   bidCount: number;
-  startingPrice: number;
+  bidderAlias: string;
+  minNextBid: number | null;
   endsAt: Date;
   createdAt: Date;
 };
@@ -99,6 +101,11 @@ export async function placeBid(
   if (updated === 0) {
     throw new AuctionEndedDuringBid();
   }
+  const bidCount = auction.bidCount + 1;
+  const bidderAlias = await bidderAliasOf(tx, auctionId, user.id);
+  if (bidderAlias === null) {
+    throw new Error('The placed bid has no alias');
+  }
   return {
     accepted: {
       id: created.id,
@@ -107,8 +114,9 @@ export async function placeBid(
       sellerId: auction.sellerId,
       previousLeaderId: auction.highestBidderId,
       amount,
-      bidCount: auction.bidCount + 1,
-      startingPrice: auction.startingPrice,
+      bidCount,
+      bidderAlias,
+      minNextBid: minNextBid({ ...auction, currentPrice: amount, bidCount }),
       endsAt,
       createdAt: now,
     },
