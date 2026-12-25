@@ -22,6 +22,7 @@ import {
   AUCTION_SUMMARY_SELECT,
   type AuctionDetailView,
   type AuctionSummaryView,
+  OWN_AUCTION_SELECT,
   type OwnAuctionView,
   REVISION_SELECT,
   type RevisionView,
@@ -103,7 +104,7 @@ export class AuctionsService {
     const where: Prisma.AuctionWhereInput = { sellerId: user.id, status: query.status };
     const [total, records] = await this.prisma.$transaction([
       this.prisma.auction.count({ where }),
-      this.prisma.auction.findMany({ where, select: AUCTION_SUMMARY_SELECT, orderBy: LIST_ORDER, ...pageWindow(query.page) }),
+      this.prisma.auction.findMany({ where, select: OWN_AUCTION_SELECT, orderBy: LIST_ORDER, ...pageWindow(query.page) }),
     ]);
     const urls = await this.storage.signedUrls(records.flatMap((record) => record.photos.map((photo) => photo.storageKey)));
     return toPage(

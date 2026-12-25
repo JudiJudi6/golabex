@@ -1,3 +1,5 @@
+import type { MyPayment, SalePayment } from './payments';
+
 export const PIGEON_BREEDS = [
   'RACING_HOMER',
   'KING',
@@ -111,9 +113,10 @@ export type AuctionDetail = AuctionSummary & {
   isOwner: boolean | null;
   isLeading: boolean | null;
   myAlias: string | null;
+  myPayment: MyPayment | null;
 };
 
-export type OwnAuction = AuctionSummary & { status: AuctionStatus; payment: null };
+export type OwnAuction = AuctionSummary & { status: AuctionStatus; payment: SalePayment | null };
 
 export type AdminAuction = AuctionSummary & {
   status: AuctionStatus;
@@ -130,7 +133,7 @@ export type Revision = {
   createdAt: string;
 };
 
-export type StatusTone = 'accent' | 'neutral' | 'danger';
+export type StatusTone = 'accent' | 'neutral' | 'success' | 'warning' | 'danger';
 export type DisplayStatus = { label: string; tone: StatusTone };
 
 function hasEnded(endsAt: string | null, nowMs: number): boolean {
@@ -149,6 +152,12 @@ export function displayStatus(auction: Pick<AuctionSummary, 'status' | 'endsAt'>
       return { label: 'Cancelled', tone: 'neutral' };
     case 'BLOCKED':
       return { label: 'Blocked', tone: 'danger' };
+    case 'AWAITING_PAYMENT':
+      return { label: 'Awaiting payment', tone: 'warning' };
+    case 'PAID':
+      return { label: 'Paid', tone: 'success' };
+    case 'UNPAID':
+      return { label: 'Unpaid', tone: 'danger' };
     default:
       return { label: 'Ended', tone: 'neutral' };
   }

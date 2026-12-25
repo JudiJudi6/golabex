@@ -1,7 +1,7 @@
 # Design: powiadomienia e-mail
 
 Status: moduł `mail` i szablony 1-5 z tabeli §2 ZROBIONE w E1 (2026-12-23); `account-blocked` i
-`breeder-application-decided` ZROBIONE w E3, `outbid` w E5; pozostałe szablony PROJEKT (E6-E7).
+`breeder-application-decided` ZROBIONE w E3, `outbid` w E5, wynik aukcji i `payment-confirmed` w E6; `security-alert` PROJEKT (E7).
 Decyzje: D7, D15, D19, D22.
 
 ## 1. Moduł `mail`
@@ -18,7 +18,7 @@ Decyzje: D7, D15, D19, D22.
   zmienia.
 - **Limity** (ENG-14), licznik w pamięci procesu: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt`
   1/h, `password-reset` 3/h, `verify-email` 3/h, `password-changed` 3/h, `mfa-*` 3/h, `account-blocked` 1/h,
-  `breeder-application-decided` 3/h; od E5 `outbid` 10/h) i dzienny budżet
+  `breeder-application-decided` 3/h; od E5 `outbid` 10/h; od E6 `auction-won`, `auction-sold`, `auction-ended-no-bids` i `payment-confirmed` 10/h) i dzienny budżet
   całkowity `MAIL_DAILY_BUDGET` z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
 - Szablony: funkcje TypeScript zwracające `{ subject, text, html }`; wartości wstawiane do HTML przechodzą przez
   funkcję escapującą; linki tylko z `APP_ORIGIN` (P24); tokeny we fragmencie URL (`#token=`, ENG-20).

@@ -33,6 +33,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 |---|---|---|---|
 | <a id="VALIDATION_FAILED"></a>`VALIDATION_FAILED` | 400 | pole ma zły typ, zakres, format albo nie istnieje w DTO; `fields: [{ field, code }]` | błąd pod polem, focus na pierwszym |
 | <a id="INVALID_TOKEN"></a>`INVALID_TOKEN` | 400 | token weryfikacji albo resetu nieważny, wygasły lub użyty | formularz ponownego wysłania |
+| <a id="WEBHOOK_SIGNATURE_INVALID"></a>`WEBHOOK_SIGNATURE_INVALID` | 400 | brak, zły albo zbyt stary podpis `Stripe-Signature` na webhooku (D12) | nie dotyczy przeglądarki; Stripe ponawia |
 | <a id="UNAUTHENTICATED"></a>`UNAUTHENTICATED` | 401 | brak sesji, sesja wygasła, wygasłe wyzwanie MFA | jedno odświeżenie, potem `/login?next=`; wyjątek `/auth/mfa/verify`: bez odświeżenia, od razu `/login?expired=1&next=` (wygasłe wyzwanie, VX15) |
 | <a id="INVALID_CREDENTIALS"></a>`INVALID_CREDENTIALS` | 401 | zły e-mail lub hasło, konto zablokowane, zły kod MFA, złe `currentPassword` (zawsze ten sam tekst, D30) | komunikat ogólny, bez odświeżenia i ponowienia (jedna próba = jedno zliczenie blokady, D33) |
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
@@ -59,7 +60,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
 | <a id="MFA_NOT_ENABLED"></a>`MFA_NOT_ENABLED` | 409 | `mfa/disable` przy wyłączonym MFA | widok „MFA off” |
 | <a id="PAYMENT_NOT_PENDING"></a>`PAYMENT_NOT_PENDING` | 409 | płatność opłacona albo wygasła | „Payment window closed on <data>” |
-| <a id="PAYMENT_WINDOW_CLOSING"></a>`PAYMENT_WINDOW_CLOSING` | 409 | do terminu płatności < 30 min, nowa sesja Stripe niemożliwa (ENG-6); `details.dueAt` | komunikat z terminem |
+| <a id="PAYMENT_WINDOW_CLOSING"></a>`PAYMENT_WINDOW_CLOSING` | 409 | do terminu płatności < 35 min, nowa sesja Stripe niemożliwa (ENG-6); `details.dueAt` | komunikat z terminem |
 | <a id="UNBLOCK_AFTER_END"></a>`UNBLOCK_AFTER_END` | 409 | odblokowanie aukcji po `ends_at` | komunikat |
 | <a id="PAYLOAD_TOO_LARGE"></a>`PAYLOAD_TOO_LARGE` | 413 | ciało ponad limit (100 KB JSON, 5 MB plik, 26 MB żądanie uploadu) | komunikat z limitem |
 | <a id="UNSUPPORTED_MEDIA_TYPE"></a>`UNSUPPORTED_MEDIA_TYPE` | 415 | typ ciała inny niż dozwolony dla trasy | błąd ogólny |
@@ -104,15 +105,15 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione / `401` (liczone do blokady) / `409 MFA_ALREADY_ENABLED` / `409 MFA_SETUP_REQUIRED`; 5/min/IP |
 | POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
-| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { status, dueAt, paidAt } }], page, pageSize, total }` |
-| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: null` do E6, potem stan płatności, DES-8) |
+| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { id, status, dueAt, paidAt } }], page, pageSize, total }` (tylko własne, od najnowszych; `id` to numer płatności do kontaktu, DX-10) |
+| GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: { status, dueAt, paidAt }` albo `null`, gdy nie ma zwycięzcy, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
 
 Stan: `/mfa/setup`, `/mfa/enable` i `/mfa/disable` działają od E2 (logika w `backend/src/auth/mfa.service.ts`,
 blokada konta przez `LockoutService`, D33). `/profile` i `/password` działają od E3 (`backend/src/auth/account.controller.ts`;
 `/password` przez `StepUpService`, limit 5/min/IP), `/breeder-application` od E3 (`backend/src/breeder-applications/`), `/auctions`
-od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` od E5 (`backend/src/bids/account-bids.controller.ts`), `/won` w E6 (`14-plan-implementacji.md`).
+od E4 (`backend/src/auctions/account-auctions.controller.ts`), `/bids` od E5 (`backend/src/bids/account-bids.controller.ts`), `/won` od E6 (`backend/src/payments/won-auctions.controller.ts`).
 
 `application` = `{ id, farmName, registryNumber, region, motivation, status, decisionReason, createdAt }`. Kod:
 `backend/src/breeder-applications/` (E3).
@@ -139,8 +140,8 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 `GET /`, `GET /:id` i `GET /:id/bids` to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
 `409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
-(`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`) poza `/:id/reports` (E7) i `/:id/checkout` (E6); `myAlias` od E5, `myPayment` od E6 (do tego czasu
-`null`).
+(`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`; `/:id/checkout` od E6, `backend/src/payments/checkout.controller.ts`)
+poza `/:id/reports` (E7); `myAlias` od E5, `myPayment` od E6.
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
@@ -153,7 +154,7 @@ pozostałe zapisy (globalny limit per IP).
 seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myPayment }`:
 - `isOwner`, `isLeading` tylko dla zalogowanego,
 - `myAlias` tylko dla zalogowanego, który licytował w tej aukcji (DES-6),
-- `myPayment: { status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
+- `myPayment: { id, status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
   ujawniany, także dla `UNPAID` (DES-14); `status` jest prawdziwy dla sprzedawcy, zwycięzcy i admina po MFA, reszta
   dostaje `ENDED` (D39; to samo dotyczy `auctionStatus` w `GET /account/bids`),
 - `url` = signed URL 5 min albo `null`.
@@ -162,9 +163,11 @@ seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myP
 
 | Metoda | Ścieżka | Upr. | Żądanie | Odpowiedź |
 |---|---|---|---|---|
-| POST | `/stripe/webhook` | P (podpis `Stripe-Signature`, bez Origin, bez ciasteczek) | surowe ciało zdarzenia Stripe | `200` / `400` przy złym podpisie |
+| POST | `/stripe/webhook` | P (podpis `Stripe-Signature`, bez Origin, bez ciasteczek) | surowe ciało zdarzenia Stripe | `200` / `400` przy złym podpisie / `503` przy zajętej bazie (Stripe ponawia) |
 
-Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`. Inne: `200` i pominięcie.
+Obsługiwane zdarzenia: `checkout.session.completed`, `checkout.session.expired`. Inne: `200` i pominięcie. Stan: działa od E6
+(`backend/src/payments/stripe-webhook.controller.ts`). Podpisane zdarzenie, które nie zgadza się z płatnością, też dostaje `200`: bez
+zmiany stanu, ze zdarzeniem `HIGH` w dzienniku.
 
 ## 6. Administrator `/api/v1/admin` (wszystkie: **A**)
 

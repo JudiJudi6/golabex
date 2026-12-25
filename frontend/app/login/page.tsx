@@ -9,6 +9,7 @@ import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { afterLoginPath } from '@/lib/auth-routing';
 import { safeNextPath } from '@/lib/next-path';
+import { landingPath } from '@/lib/payments';
 import { useSubmit } from '@/lib/use-submit';
 
 function LoginForm() {
@@ -24,7 +25,9 @@ function LoginForm() {
         router.replace(afterLoginPath(result, next));
         return;
       }
-      void reload().then(() => router.replace(next));
+      void reload()
+        .then((me) => landingPath(next, me))
+        .then((target) => router.replace(target));
     },
   );
 

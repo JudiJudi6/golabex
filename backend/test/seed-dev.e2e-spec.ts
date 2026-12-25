@@ -1,9 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { PasswordsService } from '../src/auth/passwords.service.js';
-import { DevSeedService, SEED_AUCTIONS, SEED_BLOCK_REASON, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON } from '../src/cli/dev-seed.service.js';
+import { DevSeedService, SEED_AUCTIONS, SEED_BLOCK_REASON, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON, SEED_SALES } from '../src/cli/dev-seed.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SecurityEventsService } from '../src/security-events/security-events.service.js';
-import { Client, signedInAs } from './auth-helpers.js';
+import { accessCookie, Client, login, signedInAs } from './auth-helpers.js';
 import { createApp } from './create-app.js';
 
 const DEMO_PASSWORD = 'Zq8-local-demo-pass';
@@ -80,6 +80,28 @@ describe('seed-dev', () => {
     }
     const draftRing = SEED_AUCTIONS.find((auction) => auction.status === 'DRAFT')?.ringNumber ?? '';
     expect((await guest.get(`/auctions?q=${draftRing}`)).body).toMatchObject({ total: 0 });
+  });
+
+  it('VX03 seeds one sale in every payment state once, also on top of older demo data', async () => {
+    await signedInAs(app, 'ADMIN');
+    await seed.seedAccounts(DEMO_PASSWORD);
+    await seed.seedAuctions();
+    await seed.seedPayments();
+    expect((await seed.seedPayments()).created).toEqual([]);
+    const session = await login(app, SEED_BUYERS[0], DEMO_PASSWORD);
+    const won = (await new Client(app).get('/account/won', accessCookie(session))).body as {
+      items: { title: string; finalPrice: number; payment: { status: string; dueAt: string } }[];
+    };
+    expect(won.items.map(({ title, finalPrice, payment }) => [title, finalPrice, payment.status])).toEqual(
+      SEED_SALES.map((sale) => [sale.title, sale.bids.at(-1), sale.payment]),
+    );
+    expect(won.items.map(({ payment }) => new Date(payment.dueAt).getTime() > Date.now())).toEqual([true, true, false]);
+    for (const sale of SEED_SALES) {
+      const auction = await prisma.auction.findFirstOrThrow({ where: { pigeon: { ringNumber: sale.ringNumber } }, include: { bids: true } });
+      expect(auction).toMatchObject({ status: sale.status, currentPrice: sale.bids.at(-1), bidCount: sale.bids.length });
+      expect(auction.winnerId).toBe(auction.highestBidderId);
+      expect(auction.bids).toHaveLength(sale.bids.length);
+    }
   });
 
   it('VX22 adds a fresh live auction ending in the given time on every run', async () => {

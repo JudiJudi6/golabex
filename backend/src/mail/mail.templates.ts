@@ -10,6 +10,10 @@ export type MailTemplates = {
   'account-blocked': Record<string, never>;
   'breeder-application-decided': { approved: true } | { approved: false; reason: string };
   outbid: { auctionId: string; auctionTitle: string; currentPrice: number };
+  'auction-won': { auctionTitle: string; amount: number; dueAt: Date };
+  'auction-sold': { auctionTitle: string; amount: number; dueAt: Date };
+  'auction-ended-no-bids': { auctionTitle: string };
+  'payment-confirmed': { auctionTitle: string; amount: number; recipient: 'buyer' | 'seller' };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -87,6 +91,32 @@ const renderers: Renderers = {
       `Someone placed a higher bid on "${auctionTitle}". The current price is ${formatPln(currentPrice)}.`,
       `${appOrigin}/auctions/${encodeURIComponent(auctionId)}`,
     ),
+  'auction-won': ({ auctionTitle, amount, dueAt }, appOrigin) =>
+    withLink(
+      'You won an auction on GolabEx',
+      `You won "${auctionTitle}" for ${formatPln(amount)}. Pay by ${formatUtc(dueAt)}, otherwise the sale is cancelled.`,
+      `${appOrigin}/account/won`,
+    ),
+  'auction-sold': ({ auctionTitle, amount, dueAt }, appOrigin) =>
+    withLink(
+      'Your GolabEx auction ended with a winning bid',
+      `"${auctionTitle}" ended at ${formatPln(amount)}. The winner has until ${formatUtc(dueAt)} to pay. We will email you when the payment is confirmed.`,
+      `${appOrigin}/breeder/auctions`,
+    ),
+  'auction-ended-no-bids': ({ auctionTitle }, appOrigin) =>
+    withLink(
+      'Your GolabEx auction ended without bids',
+      `"${auctionTitle}" ended without bids. You can list the pigeon again.`,
+      `${appOrigin}/breeder/auctions`,
+    ),
+  'payment-confirmed': ({ auctionTitle, amount, recipient }, appOrigin) =>
+    recipient === 'buyer'
+      ? withLink('Your GolabEx payment is confirmed', `We received ${formatPln(amount)} for "${auctionTitle}". Thank you.`, `${appOrigin}/account/won`)
+      : withLink(
+          'A GolabEx buyer paid for your pigeon',
+          `The buyer paid ${formatPln(amount)} for "${auctionTitle}".`,
+          `${appOrigin}/breeder/auctions`,
+        ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {
@@ -95,6 +125,10 @@ export function renderMail<K extends MailTemplateName>(template: K, data: MailTe
 
 function formatPln(grosze: number): string {
   return `${(grosze / 100).toFixed(2)} PLN`;
+}
+
+function formatUtc(date: Date): string {
+  return `${date.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
 }
 
 export function escapeHtml(value: string): string {

@@ -22,6 +22,7 @@ const record: AuctionDetailRecord = {
     { id: '55555555-5555-4555-8555-555555555555', storageKey: 'auctions/a/1.webp' },
     { id: '66666666-6666-4666-8666-666666666666', storageKey: 'auctions/a/2.webp' },
   ],
+  payment: null,
 };
 
 const urls = new Map<string, string | null>([
@@ -64,6 +65,17 @@ describe('auction views', () => {
     expect([leader.isOwner, leader.isLeading]).toEqual([false, true]);
     const owner = toAuctionDetail(record, { viewer: { id: SELLER_ID, role: 'BREEDER', mfa: false }, urls, myAlias: null, serverNow: SERVER_NOW });
     expect([owner.isOwner, owner.isLeading]).toEqual([true, false]);
+  });
+
+  it('VX08 gives the payment only to its buyer and never the buyer id', () => {
+    const dueAt = new Date('2026-12-28T12:00:00.000Z');
+    const sold = { ...record, payment: { id: 'payment-1', buyerId: BIDDER_ID, status: 'PENDING' as const, dueAt, amount: 12_000 } };
+    const paymentFor = (viewer: Parameters<typeof toAuctionDetail>[1]['viewer']) =>
+      toAuctionDetail(sold, { viewer, urls, myAlias: null, serverNow: SERVER_NOW }).myPayment;
+    expect(paymentFor({ id: BIDDER_ID, role: 'BUYER', mfa: false })).toEqual({ id: 'payment-1', status: 'PENDING', dueAt, amount: 12_000 });
+    expect(paymentFor(undefined)).toBeNull();
+    expect(paymentFor({ id: SELLER_ID, role: 'BREEDER', mfa: false })).toBeNull();
+    expect(paymentFor({ id: '33333333-3333-4333-8333-333333333333', role: 'ADMIN', mfa: true })).toBeNull();
   });
 
   it('V22 computes minNextBid on the server from the D8 steps', () => {

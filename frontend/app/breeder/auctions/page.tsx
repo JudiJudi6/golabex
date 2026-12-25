@@ -10,6 +10,7 @@ import { AUCTION_STATUS_LABELS, AUCTION_STATUSES, type AuctionStatus, editLock, 
 import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage, pickAllowed } from '@/lib/list-query';
 import { formatPln } from '@/lib/money';
+import { saleNote } from '@/lib/payments';
 import { useDoneNotice } from '@/lib/use-done-notice';
 import { useNow } from '@/lib/use-now';
 import { useExistingPage } from '@/lib/use-existing-page';
@@ -27,6 +28,7 @@ const STATUS_OPTIONS = [
 function AuctionRow({ auction, nowMs }: { auction: OwnAuction; nowMs: number }) {
   const path = encodeURIComponent(auction.id);
   const editable = editLock(auction, nowMs) === null;
+  const note = auction.payment === null ? null : saleNote(auction.payment);
   return (
     <tr className="border-t border-border">
       <td className={TD}>
@@ -34,6 +36,7 @@ function AuctionRow({ auction, nowMs }: { auction: OwnAuction; nowMs: number }) 
       </td>
       <td className={TD}>
         <AuctionStatusBadge auction={auction} nowMs={nowMs} />
+        {note === null ? null : <p className="mt-1 whitespace-nowrap text-sm text-muted">{note}</p>}
       </td>
       <td className={`${TD} whitespace-nowrap tabular-nums`}>{formatPln(auction.currentPrice)}</td>
       <td className={`${TD} tabular-nums`}>{auction.bidCount}</td>

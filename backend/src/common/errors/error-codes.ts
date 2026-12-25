@@ -1,6 +1,7 @@
 export const ErrorCode = {
   VALIDATION_FAILED: { status: 400, message: 'Request validation failed' },
   INVALID_TOKEN: { status: 400, message: 'The link is invalid or has expired' },
+  WEBHOOK_SIGNATURE_INVALID: { status: 400, message: 'The webhook signature is invalid' },
   UNAUTHENTICATED: { status: 401, message: 'Authentication required' },
   INVALID_CREDENTIALS: { status: 401, message: 'Invalid email or password' },
   FORBIDDEN: { status: 403, message: 'You are not allowed to perform this action' },

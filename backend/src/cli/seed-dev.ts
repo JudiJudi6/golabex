@@ -51,7 +51,7 @@ async function run(): Promise<number> {
     const app = await NestFactory.createApplicationContext(SeedModule.register(parsed.config), { logger: ['error'] });
     try {
       const seed = app.get(DevSeedService);
-      const reports = [await seed.seedAccounts(password), await seed.seedAuctions()];
+      const reports = [await seed.seedAccounts(password), await seed.seedAuctions(), await seed.seedPayments()];
       if (endingIn !== null) {
         reports.push(await seed.seedEndingSoon(endingIn));
       }

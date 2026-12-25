@@ -63,7 +63,7 @@ D31 p.7), żeby publikacja nie minęła się z równoległą blokadą konta. Szk
 ## 5. Katalog (`GET /api/v1/auctions`)
 
 - Domyślnie `status=ACTIVE`, `sort=ENDING_SOON` (DES-11). `ACTIVE` = status `ACTIVE` i `ends_at > teraz`; `ENDED` =
-  `AWAITING_PAYMENT|PAID|UNPAID|ENDED_NO_BIDS` oraz `ACTIVE` po `ends_at` (do E6 nie ma harmonogramu zamykania, D28;
+  `AWAITING_PAYMENT|PAID|UNPAID|ENDED_NO_BIDS` oraz `ACTIVE` po `ends_at` (do 15 s, zanim zamknie je harmonogram, D28;
   R5). Nigdy `DRAFT`/`BLOCKED`/`CANCELLED`.
 - `q` (1-100 znaków): `ILIKE` przez Prismę (`contains`, `mode: 'insensitive'`) na tytule i numerze obrączki; znaki
   `\`, `%`, `_` z ucieczką, bo Prisma ich nie ucieka (P64).

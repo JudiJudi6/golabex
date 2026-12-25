@@ -31,6 +31,7 @@ export const codeToMessage = {
   UNBLOCK_AFTER_END: 'The auction cannot be unblocked after its end time.',
   PAYLOAD_TOO_LARGE: 'The upload is too large.',
   UNSUPPORTED_MEDIA_TYPE: 'This content type is not supported.',
+  WEBHOOK_SIGNATURE_INVALID: 'The request signature is not valid.',
   UNSUPPORTED_IMAGE: 'Use a JPEG, PNG or WebP image.',
   TOO_MANY_REQUESTS: 'Too many attempts. Wait a moment and try again.',
   INTERNAL_ERROR: 'Something went wrong.',

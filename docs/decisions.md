@@ -331,7 +331,8 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
 **Decyzja.**
 1. Zwycięzca wywołuje `POST /api/v1/auctions/:id/checkout`. Backend sprawdza, że to zwycięzca i płatność jest
    `PENDING`, tworzy **Stripe Checkout Session** z kwotą i walutą **z bazy**, `metadata.paymentId`,
-   `payment_method_types: ['card']` (bez metod opóźnionych, ENG-7) i adresami powrotu z `APP_ORIGIN`. Zwraca URL;
+   `allowed_payment_method_types: ['card']` (bez metod opóźnionych, ENG-7; w API `2026-12-16` zastąpiło
+   `payment_method_types` i jest filtrem: gdy konto nie ma włączonych kart, sesja nie powstaje) i adresami powrotu z `APP_ORIGIN`. Zwraca URL;
    frontend przekierowuje tylko, jeśli host to `checkout.stripe.com`.
    - Próby checkoutu są w tabeli `payment_checkout_sessions` (ENG-8). W transakcji z blokadą płatności backend zwraca
      URL istniejącej otwartej sesji (CEO-12) albo zapisuje nową próbę z wyliczonym `expires_at`; wywołanie Stripe
@@ -357,6 +358,24 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
    `completed` dla płatności `EXPIRED` albo aukcji `BLOCKED`: stan bez zmian, zdarzenie `PAID_AFTER_EXPIRY` (`HIGH`,
    `paymentId`, `auctionId`), zwrot wykonywany ręcznie w panelu Stripe (`13-dlug-bezpieczenstwa.md`) (ENG-6, CEO-12).
 9. Przekazanie gołębia po płatności i wypłata dla hodowcy (Stripe Connect) są poza zakresem (DES-8, CEO-15).
+
+**Uzupełnienie (przegląd E6, 2026-12-25).**
+1. Sesja żyje 35 min, nie 30. Stripe liczy minimum 30 min od chwili utworzenia sesji u siebie, a my zapisujemy
+   `expires_at` wcześniej, więc „dokładnie 30” byłoby odrzucane przy każdym opóźnieniu i przy każdym ponowieniu.
+2. Próba bez `stripe_session_id` jest ponawiana (ten sam klucz i parametry), dopóki zostało jej co najmniej 31 min.
+   Potem dostaje `EXPIRED` i powstaje nowa. Ewentualna sesja po stronie Stripe jest nieszkodliwa: jej adres nie
+   trafił do kupującego.
+3. Kolejność: otwarta sesja z adresem wraca zawsze; dopiero przed założeniem nowej sprawdzamy, czy do `due_at` zostało
+   co najmniej 35 min (`PAYMENT_WINDOW_CLOSING`). Żadna sesja nie przeżywa więc terminu płatności.
+4. Zapis sesji ma warunek `stripe_session_id IS NULL AND status = 'OPEN'`. Gdy w trakcie wywołania płatność wygasła, świeża
+   sesja jest od razu wygaszana, a kupujący dostaje 409 `PAYMENT_NOT_PENDING`.
+5. `completed` z innej sesji dla płatności już `PAID` (podwójna zapłata): stan bez zmian, `PAYMENT_MISMATCH` (`HIGH`,
+   `reason: 'already_paid'`), zwrot ręczny jak przy `PAID_AFTER_EXPIRY`.
+6. `STRIPE_SECRET_KEY` musi być kluczem testowym (`sk_test_`, `rk_test_`), a `STRIPE_WEBHOOK_SECRET` zaczynać się od `whsec_`;
+   inaczej aplikacja nie startuje. Klucz `sk_live_` jest błędem konfiguracji.
+7. Webhook jest jedyną trasą zwolnioną z `OriginGuard`, przez dekorator `@SkipOriginCheck()` na metodzie: żądanie wysyła
+   serwer Stripe, nie przeglądarka, a pochodzenie potwierdza podpis. Wyjątek od 415 nie jest potrzebny (Stripe wysyła
+   `application/json`). `stripe listen` przekazuje przez Caddy, jak w produkcji, żeby `request.ip` był prawdziwy.
 
 **Odrzucone.** Payment Intents z własnym formularzem (więcej kodu frontu, Stripe Elements w CSP); zmiana statusu na
 podstawie strony powrotu (każdy może wejść na `/success`); zaufanie do kwoty z klienta.
@@ -689,6 +708,10 @@ w terminie płatność → najpierw `checkout.sessions.expire` (D12 p.8), potem 
 `WARN` widoczne dla admina. Zamknięcie jest idempotentne. Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED` (stan
 końcowy). Log i zdarzenie błędu zawierają `auctionId` i `paymentId`.
 
+**Uzupełnienie (przegląd E6, 2026-12-25).** Harmonogram bez `@nestjs/schedule` (D40). Kandydatów wybiera zwykły `SELECT`
+(najwyżej 100, od najstarszych), a `FOR UPDATE SKIP LOCKED` stoi w transakcji pojedynczej aukcji: blokada z osobnego
+zapytania i tak zniknęłaby przed zamknięciem. Kwota płatności to `current_price` z zablokowanego wiersza.
+
 **OWASP.** A06, A10.
 
 ---
@@ -705,7 +728,10 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
    więc odwracalne przez właściciela adresu; takie konta starsze niż 7 dni usuwa skrypt retencji (ENG-11, D15 p.6).
 2. Zablokowanie użytkownika: jego płatności `PENDING` → `EXPIRED` (z `sessions.expire`), jego aktywne aukcje →
    `BLOCKED`; aukcje, w których prowadzi, kończą się normalnie i bez płatności przechodzą w `UNPAID` po terminie
-   (ENG-31). Endpointy: `POST /admin/users/:id/block` i `/unblock` (DX-12).
+   (ENG-31). Endpointy: `POST /admin/users/:id/block` i `/unblock` (DX-12). Zmiana z przeglądu E6 (2026-12-25): blokada konta
+   nie czeka na Stripe. Konto, sesje i aukcje są blokowane w transakcji, a płatności wygasza po commicie ta sama funkcja,
+   której używa harmonogram; kandydatem jest płatność po terminie **albo** kupującego `BLOCKED`, więc awaria Stripe jest
+   nadrabiana w następnym przebiegu. Aukcja wygrana przez zablokowanego przechodzi w `UNPAID` w ok. 5 min, nie po 72 h.
 3. Blokada zamraża konto także wobec tokenów e-mail wydanych wcześniej: `verify-email` i `reset-password` na koncie
    `BLOCKED` → 400 `INVALID_TOKEN` bez zmian, a przejście do `ACTIVE` jest wyłącznie warunkowym `UPDATE … WHERE
    status = 'PENDING_VERIFICATION'` (przegląd E1, R3).
@@ -1007,3 +1033,25 @@ przejścia); osobny endpoint dla uczestników (drugie mapowanie tych samych dany
 **Weryfikacja.** VX08.
 
 **OWASP.** A01 (CWE-200, CWE-213), API3:2023 (nadmiarowe dane w odpowiedzi).
+
+---
+
+## D40 - Harmonogram na `setTimeout` zamiast `@nestjs/schedule` -> PRZYJĘTE (2026-12-25, przegląd E6)
+
+**Problem.** D28 zakładał `@nestjs/schedule`. To nowa zależność (z `cron` w środku) dla dwóch zadań o stałym odstępie, a jej
+`@Interval` nie pilnuje, żeby przebiegi się nie nakładały: flagę reentrancji i tak trzeba dopisać.
+
+**Decyzja.**
+1. `backend/src/scheduler/scheduler.service.ts`: każde zadanie po zakończeniu przebiegu samo planuje następny (`setTimeout`).
+   Drugi przebieg nie może zacząć się przed końcem pierwszego, więc flaga nie jest potrzebna.
+2. Harmonogram uruchamia jawnie `main.ts`. Narzędzia CLI i testy e2e go nie startują; testy wołają zadania wprost.
+3. Wyjątek z przebiegu jest logowany i nie zatrzymuje kolejnych. Przy zamykaniu aplikacji nowe przebiegi nie ruszają, a
+   trwający kończy się przed zamknięciem połączenia z bazą.
+4. Przy wielu instancjach zadania są bezpieczne dzięki `SKIP LOCKED` i warunkom w transakcji, nie dzięki harmonogramowi.
+
+**Odrzucone.** `@nestjs/schedule` (dwa pakiety do wykazu i analizy CVE za kilkanaście linijek); `pg_cron` (rozszerzenie
+bazy, e-maile i Stripe i tak w aplikacji); zamykanie dopiero przy odczycie aukcji (brak e-maili, wynik zależny od ruchu).
+
+**Weryfikacja.** VE02 (unit), V25.
+
+**OWASP.** A03 (mniej komponentów), A10.

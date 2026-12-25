@@ -31,7 +31,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | pnpm | 12.x (≥ 10.16, przypięty w `packageManager`) | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
 | PostgreSQL (obraz `postgres:18-alpine`) | 18.x | baza danych | dojrzała linia (19.0 dopiero wydana, odczekujemy); `PGDATA` obrazu 18 to `/var/lib/postgresql/18/docker`, wolumen pod `/var/lib/postgresql` (ENG-33) |
 | Mailpit (obraz `axllent/mailpit`, po digest) | ≥ 1.16 | przechwytywanie e-maili tylko lokalnie (D22) | bez nowej zależności npm (HTTP API); brak uwierzytelnienia, dlatego nigdy w produkcji |
-| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev |
+| Stripe CLI (obraz `stripe/stripe-cli`, po digest, profil `stripe`) | aktualna | przekazywanie webhooków lokalnie | tylko dev; od E6 bez roota |
 | Caddy (obraz `caddy:2-alpine`) | 2.11.x | reverse proxy, TLS | D2 |
 | Docker Engine / Compose | 27.x / 2.32+ | uruchomienie | wymaganie projektu |
 
@@ -42,7 +42,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express` | 12.7.x | framework HTTP |
 | `@nestjs/jwt` | 12.0.x | podpis i weryfikacja JWT |
 | `@nestjs/throttler` | 6.8.x | limity żądań |
-| `@nestjs/schedule` | 12.0.x | harmonogram zamykania aukcji |
+| ~~`@nestjs/schedule`~~ | - | nie dodajemy: `setTimeout` planowany po końcu przebiegu (D40, przegląd E6) |
 | `@nestjs/swagger` | 12.2.x | OpenAPI (tylko poza produkcją) |
 | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io` | 12.7.6 / 4.8.4 (engine.io 6.6.13) | aktualizacje na żywo |
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 (jedna linia dla trzech pakietów, z provenance) | ORM i migracje; `prisma` 8.x to nowa architektura bez odpowiadającego `@prisma/client`, odrzucona przy scaffoldzie (2026-12-23) |
@@ -54,7 +54,7 @@ Wersje z rejestru npm i Docker Hub na 2026-12-23. Prisma przypięta na 7.9.1 (E0
 | `cookie-parser` | 1.4.x | odczyt ciasteczek |
 | `nestjs-pino`, `pino` | 5.x / 10.x | logi JSON z redakcją |
 | `sharp` | 0.35.6 (`~0.35.6`; libvips 8.18.8, libwebp 1.6.0) | dekodowanie i przekodowanie zdjęć (T7 E4); binaria `@img/sharp-*` instalowane skryptem z listy `allowBuilds` (D33) |
-| `stripe` | 23.x | Stripe API (Checkout, webhook) |
+| `stripe` | 23.4.0 (API `2026-12-16.endive`, przypięte w kodzie) | Stripe API (Checkout, webhook); bez zależności wykonawczych; `pnpm audit --prod` przy dodaniu (2026-12-25) bez znalezisk |
 | ~~`@supabase/supabase-js`~~ | - | nie dodajemy: Storage API wołane wbudowanym `fetch` (D37, przegląd E4) |
 | `@types/multer` | 2.3.x (dev) | typy plików z `FilesInterceptor`; sam multer 2.5.0 (z busboy 1.6.0) przychodzi z `@nestjs/platform-express`, backend go nie importuje (domyślny `memoryStorage`) |
 | `jest`, `supertest`, `ts-jest` | 30.x | testy |
@@ -110,7 +110,7 @@ identyfikator i zakres wersji w GHSA/NVD, sprawdzamy wersję z lockfile'a i opis
 | CVE-2022-23529, CVE-2022-23539/40/41 | jsonwebtoken (przez `@nestjs/jwt`) | słabości weryfikacji (klucze, algorytmy) | 9.0.0 | **NIE DOTYCZY WERSJI** (2026-12-23): lockfile ma `jsonwebtoken` 9.0.3; dodatkowo `algorithms: ['HS256']`, `issuer` i `audience` przypięte w `JwtModule` (P02, test V07) |
 | CVE-2019-18413 | class-validator | obejście walidacji przy niezdefiniowanym typie (`forbidUnknownValues`) | domyślne `true` od 0.14.0 | ustawiamy `forbidUnknownValues: true` jawnie (D17) |
 | CVE-2023-4863 | libwebp (w `sharp`) | przepełnienie sterty przy dekodowaniu WebP | libwebp 1.3.2 (sharp 0.32.6) | **NIE DOTYCZY WERSJI** (2026-12-24): `sharp.versions` zgłasza libwebp 1.6.0 w sharp 0.35.6; klasa podatności (parsery obrazów) zostaje, więc ograniczenie skutków: sygnatura przed dekodowaniem, 25 Mpx, `failOn: 'error'`, jeden obraz naraz, kontener bez uprawnień (ENG-17, D25) |
-| - | Stripe (limit kwoty PLN) | nie CVE: potwierdzić w E6 w dokumentacji Stripe maksymalną kwotę dla PLN (zakładamy 8 cyfr, 99 999 999 gr) i minimum 2,00 zł | - | wpis z datą i źródłem (ENG-5) |
+| - | Stripe (limit kwoty PLN) | nie CVE: minimum 2,00 PLN; górna granica dla kart to 12 cyfr, dla pozostałych metod 99 999 999 w najmniejszej jednostce | - | **POTWIERDZONE** (2026-12-25, https://docs.stripe.com/currencies): nasz zakres 200-99 999 999 gr mieści się w limitach (ENG-5) |
 | (do wyszukania) | PostgreSQL 18.x, Caddy 2.11.x, Node.js 24.x | biuletyny producentów | - | przypięcie najnowszej wersji poprawkowej |
 
 ## 4. Wyniki analizy
@@ -123,5 +123,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 | 2026-12-24 (E2) | `pnpm audit --prod` po dodaniu `otplib` 13.6.0 i `qrcode` 1.5.4 | „No known vulnerabilities found” (zależności produkcyjne) | brak działań; ostrzeżenia narzędziowe z E1 bez zmian |
 | 2026-12-25 (E4) | `pnpm audit` po dodaniu `sharp` 0.35.6 | te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1, żadne w `sharp` | brak działań; ocena z E1 bez zmian (SD31) |
 | 2026-12-25 (E5) | `pnpm audit` po dodaniu `socket.io` i `socket.io-client` | zależności produkcyjne: 0; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
+| 2026-12-25 (E6) | `pnpm audit --prod`, `pnpm audit` i zapytanie do OSV o `stripe` 23.4.0 | zależności produkcyjne: 0; OSV bez wpisów dla `stripe`; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
 | - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
 | - | Trivy na obrazach Dockera | - | - |

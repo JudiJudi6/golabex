@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E5 wpisane (A02, A05, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A04, A09 częściowo) |
-| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E1, `pnpm audit` z 2026-12-23 (9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E6 wpisane (A02, A05, A06, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A08: płatności ZROBIONE, build w E0b; A04, A09 częściowo) |
+| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E6, `pnpm audit` z 2026-12-25 (produkcja 0, 9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -185,3 +185,19 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   aukcji, a ukrywał go tylko frontend (P68, D39). Limit `join` był liczony w połączeniu, więc ponowne połączenie go zerowało (P69).
   `/cso` był częściowy (tylko analiza statyczna), a `/review` zrobił autor kodu bez niezależnego recenzenta.
 - **Dług:** `leave` i nieznane zdarzenia WebSocket bez limitu liczby (SD40), limity w pamięci jednej instancji (SD02).
+
+### E6 Zakończenie i płatność (2026-12-25)
+
+- **Zrealizowane:** harmonogram zamyka aukcję raz, z warunkiem czasu sprawdzanym pod blokadą, więc oferta z ostatniej chwili nie
+  zostaje pominięta (F23, V25, VE02). Zwycięzca płaci na stronie Stripe, kwota pochodzi z bazy (F21, V28). Status `PAID` ustawia
+  wyłącznie webhook: podpis surowego ciała, jednorazowość zdarzenia i zgodność sesji, kwoty i waluty (F22, V26, V27). Zapłata po
+  terminie i druga zapłata nie zmieniają stanu, tylko zapisują zdarzenie `HIGH` (VE06, VE36). Nieopłacony zakup wygasa po 72 h albo
+  po blokadzie kupującego, najpierw w Stripe, potem w bazie (F47, VE23, VE37).
+- **Nie sprawdzone:** żadna płatność na prawdziwym koncie testowym Stripe. Testy używają prawdziwej funkcji podpisu Stripe z sekretem
+  testowym, a wywołania API są zastąpione atrapą.
+- **Proponowane, nie zrealizowane:** blokada aukcji oczekującej na płatność i alerty e-mail dla zdarzeń `HIGH` (E7), automatyczne
+  zwroty (SD17), uzgadnianie płatności po zgubionym webhooku (SD41).
+- **Przegląd `/review` + audyt `/cso`:** kontener Stripe CLI działał jako root, poprawione. W logice płatności bez potwierdzonych
+  defektów, ale oba przeglądy były niepełne: `/review` zrobił autor kodu, `/cso` był tylko statyczny. Przegląd projektu
+  przed napisaniem kodu dał 14 ustaleń, na przykład zbyt krótki termin sesji płatniczej (P70).
+- **Dług:** tylko karty (SD18), zwroty ręczne (SD17), zgubiony webhook (SD41).

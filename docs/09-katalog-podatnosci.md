@@ -25,10 +25,10 @@ Szybki indeks:
 | P12 | CORS `origin: true` + `credentials` | A01, A02 | ZROBIONE |
 | P13 | wyścig ofert (czytaj-potem-zapisz) | A06 | ZROBIONE |
 | P14 | czas z klienta albo z zegara procesu | A06 | ZROBIONE |
-| P15 | kwota płatności z klienta | A06 | PLAN |
-| P16 | webhook bez weryfikacji podpisu | A08 | PLAN |
-| P17 | brak idempotencji webhooka | A08, A10 | PLAN |
-| P18 | status płatności ze strony powrotu | A06 | PLAN |
+| P15 | kwota płatności z klienta | A06 | ZROBIONE |
+| P16 | webhook bez weryfikacji podpisu | A08 | ZROBIONE |
+| P17 | brak idempotencji webhooka | A08, A10 | ZROBIONE |
+| P18 | status płatności ze strony powrotu | A06 | ZROBIONE |
 | P19 | upload: typ z rozszerzenia / `Content-Type` | A06 | ZROBIONE |
 | P20 | upload: nazwa pliku od klienta | A01 | ZROBIONE |
 | P21 | enumeracja kont w komunikatach | A07 | ZROBIONE |
@@ -51,14 +51,14 @@ Szybki indeks:
 | P38 | sekret w zmiennej `NEXT_PUBLIC_*` | A02 | ZROBIONE |
 | P39 | wywołanie zewnętrznego API w transakcji | A10 | ZROBIONE |
 | P40 | powtórzenie kodu TOTP, brak limitu prób | A07 | ZROBIONE |
-| P41 | Czas startu transakcji zamiast czasu po blokadzie | A06 | PLAN |
+| P41 | Czas startu transakcji zamiast czasu po blokadzie | A06 | ZROBIONE |
 | P42 | Odczyt, potem zapis przy jednorazowym sekrecie | A07 | ZROBIONE |
 | P43 | Wyjątek z wnętrza transakcji wycofuje zapis odrzucenia | A09, A10 | ZROBIONE |
 | P44 | Limit „per użytkownik” liczony przed uwierzytelnieniem | A07 | ZROBIONE |
 | P45 | Token jednorazowy w query stringu linku z e-maila | A07 | ZROBIONE |
 | P46 | Promise bez obsługi po commicie | A10 | ZROBIONE |
 | P47 | Reguła widoczności powielona w kilku miejscach | A01 | ZROBIONE |
-| P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | PLAN |
+| P48 | Klucz idempotencji liczony przy każdym wywołaniu | A06 | ZROBIONE |
 | P49 | Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi | A07 | ZROBIONE |
 | P50 | Domyślne strony błędów frameworka łamią ścisłe CSP | A02 | ZROBIONE |
 | P51 | Wylogowanie, które po wygaśnięciu access tokenu nic nie robi | A07 | ZROBIONE |
@@ -80,6 +80,7 @@ Szybki indeks:
 | P67 | Globalny limit współbieżności bez limitu na użytkownika | A06, A10 | ZROBIONE |
 | P68 | Stan płatności w polu `status`, ukryty tylko przez frontend | A01 | ZROBIONE |
 | P69 | Licznik limitu trzymany w połączeniu WebSocket | A06 | ZROBIONE |
+| P70 | Termin sesji płatniczej równy minimum dostawcy, liczony przed wywołaniem | A10 | ZROBIONE |
 
 ---
 
@@ -205,28 +206,29 @@ oferta czekająca na blokadę miałaby czas sprzed końca aukcji); `endsAt` przy
 ### P15 - Kwota płatności z klienta
 **Źle:** `stripe.checkout.sessions.create({ line_items: [{ price_data: { unit_amount: body.amount } }] })`.
 **Dobrze:** kwota z `payments.amount`; klient wysyła tylko id aukcji (D12).
-**Test:** DTO checkout nie ma pola kwoty; dodatkowe pole → 400.
-**Kod:** -
+**Test:** V28 w `backend/test/checkout.e2e-spec.ts`: `amount: 200` w ciele nic nie zmienia, do Stripe idzie 7500 z bazy (endpoint nie czyta ciała).
+**Kod:** `backend/src/payments/checkout.service.ts` (`prepare`, `currentAttempt`), `stripe.gateway.ts` (`createSession`); F21
 
 ### P16 - Webhook bez weryfikacji podpisu
 **Źle:** `@Post('webhook') handle(@Body() event)`: każdy wyśle `checkout.session.completed`. Częsty błąd pośredni:
 podpis nie przechodzi, bo body zostało sparsowane przez JSON parser, więc ktoś „tymczasowo” wyłącza weryfikację.
 **Dobrze:** `NestFactory.create(AppModule, { rawBody: true })`, `stripe.webhooks.constructEvent(req.rawBody, signature, secret)`;
 błąd → 400 + zdarzenie `HIGH` (D12).
-**Test:** zdarzenie bez podpisu, ze złym podpisem, z podpisem sprzed 10 min → 400, płatność bez zmian; poprawne (`stripe.webhooks.generateTestHeaderString`) → 200.
-**Kod:** -
+**Test:** zdarzenie bez podpisu, ze złym podpisem, z podpisem sprzed 10 min → 400, płatność bez zmian; poprawne (`stripe.webhooks.generateTestHeaderString`) → 200. V26 w `backend/test/stripe-webhook.e2e-spec.ts`.
+**Kod:** `backend/src/payments/stripe-webhook.controller.ts`, `stripe.gateway.ts` (`verifiedEvent`); F22
 
 ### P17 - Brak idempotencji webhooka
 **Źle:** to samo zdarzenie dostarczone dwa razy (Stripe ponawia) → podwójne przetworzenie, dwa e-maile, wyścig statusów.
 **Dobrze:** `INSERT INTO stripe_events (id)` w tej samej transakcji co zmiana płatności; konflikt klucza = pominięcie (D12).
-**Test:** to samo zdarzenie dwa razy → jedna zmiana stanu, drugie wywołanie 200 bez efektu.
-**Kod:** -
+**Test:** to samo zdarzenie dwa razy → jedna zmiana stanu, drugie wywołanie 200 bez efektu; V27, także pięć dostaw naraz i ponowienie po 503.
+**Kod:** `backend/src/payments/stripe-webhook.service.ts` (`once`: `skipDuplicates` i liczba wstawionych wierszy); F22
 
 ### P18 - Status płatności ze strony powrotu
 **Źle:** strona `/payment/success?auctionId=…` woła `PATCH /payments/:id { status: 'PAID' }`.
 **Dobrze:** strona powrotu tylko odpytuje status; zmienia go wyłącznie webhook (D12).
-**Test:** brak endpointu zmieniającego status płatności poza webhookiem (inwentarz tras).
-**Kod:** -
+**Test:** VX25 (`frontend/lib/payments.test.ts`): „Payment received” tylko przy `PAID` z serwera; inwentarz tras nie ma innego
+endpointu zmieniającego status płatności.
+**Kod:** `frontend/lib/payments.ts`, `frontend/app/(buying)/account/won/page.tsx`; status zmienia tylko `stripe-webhook.service.ts` (`complete`)
 
 ### P19 - Upload: typ z rozszerzenia / `Content-Type`
 **Źle:** `if (file.mimetype === 'image/jpeg')`: nagłówek ustawia klient; `evil.html` z `Content-Type: image/jpeg`.
@@ -328,7 +330,7 @@ try { await this.verifyMfa(user, code); } catch { return true; }
 ### P34 - Open redirect
 **Źle:** `router.push(searchParams.get('next'))` po logowaniu; `window.location = data.url` bez sprawdzenia.
 **Dobrze:** `next` tylko ścieżka względna zaczynająca się od `/` i nie od `//`; URL checkout tylko z hostem `checkout.stripe.com` (D12).
-**Kod:** `frontend/lib/next-path.ts` (`safeNextPath`), `frontend/app/login/page.tsx`; `frontend/lib/next-path.test.ts`. Host checkoutu Stripe w E6
+**Kod:** `frontend/lib/next-path.ts` (`safeNextPath`), `frontend/app/login/page.tsx`; `frontend/lib/next-path.test.ts`. Host checkoutu: `frontend/lib/payments.ts` (`checkoutAddress`), VX24
 
 ### P35 - Swagger i trasy debugowe w produkcji
 **Źle:** `SwaggerModule.setup('api/docs', …)` bez warunku: pełna mapa API dla atakującego.
@@ -380,8 +382,8 @@ kod nie zaloguje drugi raz (A2 z /plan-eng-review E2). `afterTimeStep` z `otplib
 **Źle:** `SELECT … FOR UPDATE` i porównanie `ends_at` z `now()`; `now()` to czas **rozpoczęcia** transakcji, więc
 oferta, która czekała na blokadę dłużej niż do końca aukcji, przechodzi.
 **Dobrze:** po uzyskaniu blokady osobny odczyt `clock_timestamp()` i warunek `ends_at > clock_timestamp()` w samym
-`UPDATE` z kontrolą liczby wierszy (D9, ENG-1). Status: PLAN.
-**Test:** VE01. **Kod:** -
+`UPDATE` z kontrolą liczby wierszy (D9, ENG-1). Status: ZROBIONE.
+**Test:** VE01 w `backend/test/bids.e2e-spec.ts`. **Kod:** `backend/src/bids/place-bid.ts` (F18); ten sam zegar w `auction-closing.service.ts` i `payment-expiry.service.ts`
 
 ### P42 - Odczyt, potem zapis przy jednorazowym sekrecie
 **Źle:** `findFirst({ where: { tokenHash, usedAt: null } })`, a potem `update({ usedAt: now })`; dwa równoległe
@@ -431,8 +433,8 @@ podpisywaniu zdjęć albo WS `join`; ukryta aukcja wycieka bocznym kanałem (CWE
 **Źle:** `idempotencyKey: 'checkout-' + payment.id + '-' + attempt` z licznikiem w pamięci albo `expires_at`
 liczone od nowa przy ponowieniu; Stripe odrzuca ten sam klucz z innymi parametrami albo tworzy drugą sesję.
 **Dobrze:** próba zapisana w `payment_checkout_sessions` przed wywołaniem; klucz `checkout-<id próby>` i parametry
-z zapisanej próby; wywołanie poza transakcją (P39) (D12, ENG-8). Status: PLAN.
-**Test:** VE09. **Kod:** -
+z zapisanej próby; wywołanie poza transakcją (P39) (D12, ENG-8). Status: ZROBIONE.
+**Test:** VE09 w `backend/test/checkout.e2e-spec.ts` i `backend/src/payments/stripe.gateway.spec.ts`. **Kod:** `backend/src/payments/checkout.service.ts` (`currentAttempt`, `store`); F21
 
 ### P49 - Pomiar czasu zdradza istnienie konta mimo identycznej odpowiedzi
 **Źle:** rejestracja istniejącego e-maila kończy się od razu (bez hashowania), a nowego czeka na Argon2id i wysyłkę
@@ -648,3 +650,9 @@ to zapytanie do bazy bez logowania (CWE-770). Limit 20 połączeń na IP dotyczy
 połączeń. D10, wykryte w /cso E5.
 Status: ZROBIONE (`backend/src/realtime/auctions.gateway.ts` `exceedsJoinLimit`; VX10 w `realtime.e2e-spec.ts`: ponowne
 połączenie nie zeruje licznika; przed poprawką test padał).
+
+### P70 - Termin sesji płatniczej równy minimum dostawcy, liczony przed wywołaniem
+**Źle:** `expires_at = now() + 30 min` zapisane w bazie, a potem wysłane do Stripe. Minimum liczy się od utworzenia sesji u
+dostawcy, więc zapytanie sekundę później jest odrzucane, a ponowienie z tym samym kluczem nie uda się nigdy.
+**Dobrze:** zapas (35 min), ponowienie tej samej próby tylko, gdy zostało ≥ 31 min, potem nowa próba. D12, wykryte w przeglądzie E6.
+Status: ZROBIONE. **Test:** VE09. **Kod:** `backend/src/payments/payments.constants.ts` (`CHECKOUT_SESSION_MS`, `CHECKOUT_REUSE_MS`), `checkout.service.ts`.

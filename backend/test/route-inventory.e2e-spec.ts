@@ -5,13 +5,15 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { ModulesContainer, Reflector } from '@nestjs/core';
 import request from 'supertest';
 import { IS_PUBLIC } from '../src/common/auth/public.decorator.js';
+import { SKIP_ORIGIN_CHECK } from '../src/common/auth/skip-origin-check.decorator.js';
 import { ALLOW_WITHOUT_MFA, ALL_ROLES, ROLES } from '../src/common/auth/roles.decorator.js';
+import { uniqueIp } from './auth-helpers.js';
 import { createApp, errorOf, httpServer, TEST_ORIGIN, testConfig } from './create-app.js';
 
 type Route = { method: string; path: string };
 type DocumentedRoute = Route & { access: string };
 
-type RouteMetadata = Route & { isPublic: boolean; roles: string[]; allowWithoutMfa: boolean };
+type RouteMetadata = Route & { isPublic: boolean; roles: string[]; allowWithoutMfa: boolean; skipsOriginCheck: boolean };
 
 const ROLES_BY_ACCESS: Record<string, readonly string[]> = {
   U: ALL_ROLES,
@@ -27,6 +29,8 @@ const MFA_EXEMPT_ROUTES = [
   'POST /api/v1/account/mfa/setup',
   'POST /api/v1/account/mfa/enable',
 ];
+
+const STRIPE_WEBHOOK_ROUTE = 'POST /api/v1/payments/stripe/webhook';
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> } };
 
@@ -94,6 +98,7 @@ function routeMetadata(app: INestApplication): RouteMetadata[] {
           isPublic: reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets) === true,
           roles: [...(reflector.getAllAndOverride<string[] | undefined>(ROLES, targets) ?? [])].sort(),
           allowWithoutMfa: reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_MFA, targets) === true,
+          skipsOriginCheck: reflector.getAllAndOverride<boolean>(SKIP_ORIGIN_CHECK, targets) === true,
         },
       ];
     });
@@ -164,5 +169,19 @@ describe('Route inventory', () => {
       .map((route) => `${route.method} ${route.path}`)
       .sort();
     expect(exempt).toEqual([...MFA_EXEMPT_ROUTES].sort());
+  });
+
+  it('VX23 skips the Origin check only on the Stripe webhook', async () => {
+    const exempt = routeMetadata(app).filter((route) => route.skipsOriginCheck);
+    expect(exempt.map((route) => `${route.method} ${route.path}`)).toEqual([STRIPE_WEBHOOK_ROUTE]);
+    const guarded = apiRoutes().filter((route) => route.method !== 'GET' && `${route.method} ${route.path}` !== STRIPE_WEBHOOK_ROUTE);
+    expect(guarded.length).toBeGreaterThan(20);
+    for (const route of guarded) {
+      const response = await request(httpServer(app))
+        [route.method.toLowerCase() as 'post'](route.path.replace(/:[a-zA-Z]+/g, '00000000-0000-4000-8000-000000000000'))
+        .set('X-Forwarded-For', uniqueIp())
+        .send({});
+      expect({ route, status: response.status, code: errorOf(response).code }).toEqual({ route, status: 403, code: 'ORIGIN_REJECTED' });
+    }
   });
 });

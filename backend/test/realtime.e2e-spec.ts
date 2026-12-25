@@ -1,16 +1,15 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { io, type Socket } from 'socket.io-client';
 import { AfterCommit } from '../src/common/after-commit.js';
 import type { AuctionStatus } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SecurityEventsService } from '../src/security-events/security-events.service.js';
+import { createAuction } from './auction-helpers.js';
 import { accessCookie, adminWithMfa, Client, eventsOf, MailCatcher, signedInAs, uniqueIp } from './auth-helpers.js';
 import { createApp, httpServer, TEST_ORIGIN, testConfig } from './create-app.js';
 
-const HOUR_MS = 3_600_000;
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
 type RoomAck = { ok: boolean; code?: string };
@@ -77,31 +76,7 @@ describe('Realtime auction updates', () => {
   const eventOn = async (socket: Socket, name: string): Promise<unknown> =>
     ((await once(socket as unknown as NodeJS.EventEmitter, name, { signal: AbortSignal.timeout(2_000) })) as unknown[])[0];
 
-  async function auctionOf(status: AuctionStatus = 'ACTIVE'): Promise<string> {
-    const pigeon = await prisma.pigeon.create({
-      data: {
-        ownerId: sellerId,
-        ringNumber: `PL-${String(randomInt(10_000)).padStart(4, '0')}-24-${randomInt(1_000_000)}`,
-        breed: 'RACING_HOMER',
-        sex: 'MALE',
-        hatchYear: 2024,
-      },
-    });
-    const auction = await prisma.auction.create({
-      data: {
-        pigeonId: pigeon.id,
-        sellerId,
-        title: 'Racing homer',
-        description: 'Healthy and vaccinated.',
-        startingPrice: 5_000,
-        currentPrice: 5_000,
-        durationHours: 72,
-        status,
-        endsAt: new Date(Date.now() + HOUR_MS),
-      },
-    });
-    return auction.id;
-  }
+  const auctionOf = (status: AuctionStatus = 'ACTIVE'): Promise<string> => createAuction(prisma, sellerId, { status });
 
   describe('handshake', () => {
     it('V42 rejects a foreign Origin and records it', async () => {
