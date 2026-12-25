@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useRef } from 'react';
 import { ListFailure } from '@/components/admin-list';
 import { PayButton, PayHint } from '@/components/pay-button';
 import { RequireRole } from '@/components/require-role';
@@ -97,15 +97,23 @@ function WonAuctions() {
   const { data, failure, refresh } = usePagedList<WonAuction>(pathFor(page));
   const { state, waiting, checkAgain } = usePaymentReturn(returnedFor, refresh);
   const now = useNow(MINUTE_MS);
+  const notice = useRef<HTMLDivElement>(null);
 
   useExistingPage(data, page, pathFor);
+
+  const checkAgainFromNotice = () => {
+    notice.current?.focus();
+    checkAgain();
+  };
 
   const canPay = data?.items.some((won) => paymentPhase(won.payment, now) === 'due' && !(waiting && won.auctionId === returnedFor));
 
   return (
     <section className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">Won auctions</h1>
-      <div role="status">{state === null ? null : <ReturnNotice state={state} onCheckAgain={checkAgain} />}</div>
+      <div ref={notice} tabIndex={-1} role="status">
+        {state === null ? null : <ReturnNotice state={state} onCheckAgain={checkAgainFromNotice} />}
+      </div>
       <p role="status" className="text-sm text-muted">
         {data === null ? '' : data.total === 1 ? '1 auction' : `${data.total} auctions`}
       </p>
