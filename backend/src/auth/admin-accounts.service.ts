@@ -8,6 +8,7 @@ import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import type { RequestContext } from '../common/http/request-context.js';
 import { Prisma, type UserRole, type UserStatus } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
+import { PaymentExpiryService } from '../payments/payment-expiry.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
@@ -53,6 +54,7 @@ export class AdminAccountsService {
     private readonly mail: MailService,
     private readonly afterCommit: AfterCommit,
     private readonly realtime: RealtimeService,
+    private readonly payments: PaymentExpiryService,
   ) {}
 
   async createAdmin(email: string, password: string): Promise<void> {
@@ -164,6 +166,7 @@ export class AdminAccountsService {
     const { user, blockedAuctions } = blocked;
     this.afterCommit.run('account-blocked-email', () => this.mail.send({ to: user.email, template: 'account-blocked', data: {} }));
     this.afterCommit.run('auction-blocked-broadcast', () => blockedAuctions.forEach((auctionId) => this.realtime.auctionBlocked(auctionId)));
+    this.afterCommit.run('blocked-buyer-payments', () => this.payments.expireOfBuyer(id));
     return user;
   }
 

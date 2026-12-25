@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { AuctionClosingService } from '../payments/auction-closing.service.js';
-import { CLOSE_AUCTIONS_INTERVAL_MS } from './scheduler.constants.js';
+import { PaymentExpiryService } from '../payments/payment-expiry.service.js';
+import { CLOSE_AUCTIONS_INTERVAL_MS, EXPIRE_PAYMENTS_INTERVAL_MS } from './scheduler.constants.js';
 
 @Injectable()
 export class SchedulerService implements OnModuleDestroy {
@@ -9,10 +10,14 @@ export class SchedulerService implements OnModuleDestroy {
   private readonly running = new Map<string, Promise<void>>();
   private stopped = false;
 
-  constructor(private readonly closing: AuctionClosingService) {}
+  constructor(
+    private readonly closing: AuctionClosingService,
+    private readonly expiry: PaymentExpiryService,
+  ) {}
 
   start(): void {
     this.repeat('close-auctions', CLOSE_AUCTIONS_INTERVAL_MS, () => this.closing.closeExpired());
+    this.repeat('expire-payments', EXPIRE_PAYMENTS_INTERVAL_MS, () => this.expiry.expireUnpaid());
   }
 
   async onModuleDestroy(): Promise<void> {

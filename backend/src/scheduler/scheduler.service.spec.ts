@@ -1,15 +1,18 @@
 import type { AuctionClosingService } from '../payments/auction-closing.service.js';
-import { CLOSE_AUCTIONS_INTERVAL_MS } from './scheduler.constants.js';
+import type { PaymentExpiryService } from '../payments/payment-expiry.service.js';
+import { CLOSE_AUCTIONS_INTERVAL_MS, EXPIRE_PAYMENTS_INTERVAL_MS } from './scheduler.constants.js';
 import { SchedulerService } from './scheduler.service.js';
 
 describe('SchedulerService', () => {
   const closeExpired = jest.fn<Promise<void>, []>();
+  const expireUnpaid = jest.fn<Promise<void>, []>();
   let scheduler: SchedulerService;
 
   beforeEach(() => {
     jest.useFakeTimers();
     closeExpired.mockReset().mockResolvedValue(undefined);
-    scheduler = new SchedulerService({ closeExpired } as unknown as AuctionClosingService);
+    expireUnpaid.mockReset().mockResolvedValue(undefined);
+    scheduler = new SchedulerService({ closeExpired } as unknown as AuctionClosingService, { expireUnpaid } as unknown as PaymentExpiryService);
     jest.spyOn(scheduler['logger'], 'error').mockReturnValue(undefined);
   });
 
@@ -41,6 +44,15 @@ describe('SchedulerService', () => {
     scheduler.start();
     await jest.advanceTimersByTimeAsync(CLOSE_AUCTIONS_INTERVAL_MS);
     expect(closeExpired).toHaveBeenCalledTimes(2);
+  });
+
+  it('VE23 expires payments every five minutes, also while closing auctions hangs', async () => {
+    let finish = (): void => undefined;
+    closeExpired.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    scheduler.start();
+    await jest.advanceTimersByTimeAsync(EXPIRE_PAYMENTS_INTERVAL_MS);
+    expect(expireUnpaid).toHaveBeenCalledTimes(2);
+    finish();
   });
 
   it('VE02 waits for the running pass on shutdown and starts no other', async () => {

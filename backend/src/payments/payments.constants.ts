@@ -1,5 +1,6 @@
 export const PAYMENT_WINDOW_MS = 72 * 3_600_000;
 export const CLOSING_BATCH_SIZE = 100;
+export const EXPIRY_BATCH_SIZE = 100;
 export const CHECKOUT_SESSION_MS = 35 * 60_000;
 export const CHECKOUT_REUSE_MS = 31 * 60_000;
 export const URL_REUSE_MS = 60_000;
