@@ -193,8 +193,9 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   wyłącznie webhook: podpis surowego ciała, jednorazowość zdarzenia i zgodność sesji, kwoty i waluty (F22, V26, V27). Zapłata po
   terminie i druga zapłata nie zmieniają stanu, tylko zapisują zdarzenie `HIGH` (VE06, VE36). Nieopłacony zakup wygasa po 72 h albo
   po blokadzie kupującego, najpierw w Stripe, potem w bazie (F47, VE23, VE37).
-- **Nie sprawdzone:** żadna płatność na prawdziwym koncie testowym Stripe. Testy używają prawdziwej funkcji podpisu Stripe z sekretem
-  testowym, a wywołania API są zastąpione atrapą.
+- **Sprawdzone na koncie testowym Stripe:** płatność kartą testową do `PAID` i wygaszenie nieopłaconej sesji (`12` §3.7). Testy
+  automatyczne używają prawdziwej funkcji podpisu Stripe z sekretem testowym, a wywołania API są w nich zastąpione atrapą.
+- **Nie sprawdzone na żywo:** karta odrzucona, 3-D Secure i zapłata po terminie.
 - **Proponowane, nie zrealizowane:** blokada aukcji oczekującej na płatność i alerty e-mail dla zdarzeń `HIGH` (E7), automatyczne
   zwroty (SD17), uzgadnianie płatności po zgubionym webhooku (SD41).
 - **Przegląd `/review` + audyt `/cso`:** kontener Stripe CLI działał jako root, poprawione. W logice płatności bez potwierdzonych

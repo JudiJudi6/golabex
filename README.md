@@ -121,7 +121,7 @@ same Docker gateway address, so a first bid on a breeder's auction may be record
 | Variable | Since stage | Where to get it |
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | E4 (photos); the backend won't start without them | Supabase → Project Settings → API (the `service_role` or `sb_secret_…` key); a **private** `pigeon-photos` bucket, 5 MB limit, type `image/webp` |
-| `STRIPE_SECRET_KEY` | E6 (payments); the backend won't start without it | Stripe Dashboard → Developers → API keys, `sk_test_…` **only** |
+| `STRIPE_SECRET_KEY` | E6 (payments); the backend won't start without it | Stripe Dashboard → Developers → API keys, **test mode only**: a restricted key `rk_test_…` (preferred) or `sk_test_…` |
 | `STRIPE_WEBHOOK_SECRET` | E6; the backend won't start without it | `pnpm stripe:secret` (prints `whsec_…`), then `docker compose --profile stripe up -d` |
 | `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` | only with `MAIL_TRANSPORT=resend` (production) | Resend → API Keys; locally e-mails go to Mailpit |
 

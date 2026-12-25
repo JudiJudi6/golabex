@@ -23,10 +23,10 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 ## Gdzie jesteśmy
 
 E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#7 (do E5 włącznie) scalone do `main`.
-E6 jest na lokalnej gałęzi `feat/e6-payments` od `feat/e5-bidding`, jeszcze niewypchniętej (lokalna gałąź `main` jest nieaktualna).
+E6 jest na gałęzi `feat/e6-payments`, PR #8 otwarty (lokalna gałąź `main` jest nieaktualna).
 Działa cały cykl: konto z MFA, role, wnioski hodowcy, panel admina, katalog i aukcje ze zdjęciami, licytacja na żywo, zamykanie
 aukcji co 15 s, płatność zwycięzcy, webhook, wygaszanie po 72 h, „Won auctions”, baner i e-maile o wyniku.
-**Płatność na prawdziwym koncie testowym Stripe nie była sprawdzona** (brak klucza; `12` §3.7).
+Płatność i wygaszenie sprawdzone na koncie testowym Stripe (`12` §3.7).
 Testy 2026-12-25: backend unit 210, e2e 373, frontend 149; lint i typecheck czyste.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8` oraz starsze
 `qa-*`; hasła nie są zapisane w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
@@ -35,7 +35,7 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| próba E6 z prawdziwym Stripe | `design/payments.md` §5, README | czeka na `STRIPE_SECRET_KEY` w `.env` | `pnpm stripe:secret`, `docker compose --profile stripe up -d`, karta 4242 → `PAID`, porównanie sekretu z logiem kontenera; wynik do `12` §3.7, VE21 i V44 |
+| E7 | `design/admin.md` §12 | przegląd inżynierski | zadania po kolei |
 
 ## Następny krok
 
@@ -54,8 +54,7 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 |---|---|---|
 | Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
 | Nazwiska zespołu w `docs/raport.md` | PDF §8 wymaga składu zespołu, a repozytorium jest publiczne: zostawić w repo czy wpisać dopiero do `.docx` | 2026-12-24 |
-| Klucz testowy Stripe (blokuje zwykły start backendu od E6) | `STRIPE_SECRET_KEY=sk_test_…` w `.env`; sekret webhooka wypisze `pnpm stripe:secret`, wpisać jako `STRIPE_WEBHOOK_SECRET` (D32) | 2026-12-23 |
-| Zgoda na push gałęzi `feat/e6-payments` i pull request | decyzja użytkownika | 2026-12-25 |
+| Scalenie PR #8 (E6) | użytkownik scala na GitHubie | 2026-12-25 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 
 Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
@@ -74,7 +73,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | Pełne e2e na Windows padało natywnym błędem Node `0xC0000409` (w Git Bash exit 127) w losowym miejscu; od E4 T7 prawie zawsze: natywny dodatek (`sharp`, wcześniej rzadziej `argon2`) załadowany w kontekście vm jednego pliku Jest psuje proces po zniszczeniu tego kontekstu (bez `sharp` 7/7 zielonych, z `sharp` 1/3) | od E4 T8 każdy plik e2e w świeżym procesie (`maxWorkers: 1`, `workerIdleMemoryLimit: '1MB'` w `backend/test/jest-e2e.config.cjs`; dalej jeden plik naraz na wspólnej bazie): 6/6 pełnych przebiegów zielonych; SD36 | 2026-12-24 |
 | `/review` E4 niepełny: bez osobnych recenzentów (agenci tylko na prośbę użytkownika) i bez porównania z listą zadań planu | przegląd zrobił sam autor kodu; pełny przebieg do rozważenia w E8 | 2026-12-25 |
 | `/review` E5 zrobił sam autor kodu (bez niezależnego recenzenta, skan bramek gstacka nie działa na binarnych PDF/DOCX), a `/cso` E5 był częściowy i bez `--recheck` po poprawce | drugi przebieg do rozważenia w E8 | 2026-12-25 |
-| `/review` E6 zrobił sam autor kodu i jest zapisany jako niekompletny (brak żywej płatności Stripe); `/cso` E6 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
+| `/review` E6 zrobił sam autor kodu i jest zapisany jako niekompletny (żywa płatność sprawdzona dopiero po nim); `/cso` E6 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
 | Po anulowaniu płatności komunikat „You can try again until …” powtarza termin podany tuż pod nim (/design-review E6) | kosmetyka | 2026-12-25 |
 | Pierwsza oferta złożona w innej karcie jest w historii „Bidder N” zamiast „You” do odświeżenia (/qa E5, niskie) | kosmetyka | 2026-12-25 |
 | „My auctions”: kolumna „Ends” pokazuje planowany koniec także dla zablokowanej aukcji | kosmetyka | 2026-12-25 |
@@ -95,7 +94,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
 | E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR #6) | 2026-12-25 |
 | E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
-| E6 Zakończenie i płatność | ZROBIONE bez próby na koncie Stripe (gałąź `feat/e6-payments`, bez PR) | 2026-12-25 |
+| E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
 | E7 Moderacja i dziennik | - | |
 | E8 Utwardzenie i weryfikacja | - | |
 | E9 Raport i obrona | - | |
@@ -104,6 +103,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-25 | E6: próba na koncie testowym Stripe (karta 4242 → `PAID`, wygaszenie sesji), `--events` w kontenerze Stripe CLI |
 | 2026-12-25 | E6 zamknięty (T11): `/qa` (data przy anulowanym zakupie), `/design-review` (fokus po „Check again”), `/review` (Stripe CLI bez roota), `/cso` (0 ustaleń, częściowy), dokumentacja |
 | 2026-12-25 | E6 T1-T10: moduły `payments` i `scheduler`, checkout, webhook, wygaszanie, `lockingTransaction`, cztery szablony e-mail, `/account/won`, blok zwycięzcy, baner, `seed-dev` z płatnościami |
 | 2026-12-25 | E6: przegląd inżynierski `design/payments.md` (14 ustaleń, R1-R11, D40, uzupełnienia D12, D28, D29, P70, SD41) |
@@ -118,7 +118,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-24 | E4 T7: `POST /auctions/:id/photos` (multipart tylko na tej trasie, `FilesInterceptor` po guardach, `UserThrottlerGuard` 20/h/użytkownik, `UploadSlotInterceptor` 2 naraz, `image.ts`: sygnatura + `sharp` → WebP bez metadanych, 25 Mpx), wszystko albo nic z ponownym liczeniem pod blokadą, `DELETE /:id/photos/:photoId` z usunięciem obiektu po commicie; `sharp` 0.35.6 i `@types/multer` w `10` (multer 2.5.0, libwebp 1.6.0: CVE nie dotyczą wersji); `createApp(…, customize)` do podmiany providerów; e2e 242/242, unit 134/134 |
 | 2026-12-24 | E3 zamknięty (T12): `/review` (tekst wolny przycinany na serwerze, D35, VX17, P63), `/cso --diff` (partial, bez dalszych podatności), `08` (A01 #2, #3, #5, #7, #11, #12, #17, A05 #4), `09` (P63, indeks P41-P63), `fragmenty-kodu.md` (F41, F42, indeks F38-F42), `12` (V02, V20, VX17), `raport.md` §E3, `scenariusz-obrony.md` (osoba C: RBAC, MFA admina, blokada, wnioski, VX17); `/document-release`; e2e 156/156 |
 | 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |
-| 2026-12-24 | E3 T8: `/admin/users` (lista z `q`/`role`/`status`, jawne pola), `block` (warunkowy `UPDATE` z pominięciem adminów, `revokeAll(…, 'admin_block')`, `ADMIN_ACTION`, e-mail `account-blocked` bez powodu), `unblock` (`ACTIVE` albo `PENDING_VERIFICATION`), idempotencja bez zdarzeń; `06` naprawione (znak `\|` w kolumnie żądania psuł inwentarz tras) |
 
 ## Mapa repo
 

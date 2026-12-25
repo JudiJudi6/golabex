@@ -66,7 +66,7 @@ Status: `PLAN` / `W TOKU` (część zrobiona, reszta w etapie podanym w opisie) 
 | V41 | nagłówki | e2e/curl: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`, brak `X-Powered-By` | - | T22 | ZROBIONE dla API (`http-baseline.e2e-spec.ts`); nagłówki Caddy i CSP frontendu sprawdzone curl i /browse w E0a, test automatyczny w E8 |
 | V42 | WebSocket | e2e: zły Origin → odrzucony handshake; `join` z nie-UUID → błąd; > 10 pokoi → odmowa | - | T30 | ZROBIONE (`backend/test/realtime.e2e-spec.ts` V42 ×7: obcy Origin odrzucony ze zdarzeniem, polling odrzucony, wiadomość > 1 KB zamyka połączenie, nie-UUID → `INVALID_ROOM`, `bid.placed` tylko do właściwego pokoju i bez danych licytującego, nic po odrzuconej ofercie, `auction.ended` i `auction.blocked`; na żywo przez Caddy 2026-12-25: to samo dla Origin i pollingu, ciało 2 KB na `/socket.io/` → 413) |
 | V43 | sekrety w buildzie frontu | skan `.next/static` na wzorce kluczy | P38 | T23 | PLAN |
-| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | ZROBIONE ręcznie 2026-12-23: wszystkie usługi profilu domyślnego nie-root (`stripe` z profilu `stripe` od E6 jako użytkownik 65534 z limitem 128 MB; sprawdzony do odrzucenia klucza zastępczego przez Stripe, nie z prawdziwym kluczem), `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges`, limit pamięci; automatycznie w E8 |
+| V44 | kontenery | `docker inspect`: użytkownik nie-root, `ReadonlyRootfs`, `CapDrop` | - | T34 | ZROBIONE ręcznie 2026-12-23: wszystkie usługi profilu domyślnego nie-root (`stripe` z profilu `stripe` od E6 jako użytkownik 65534 z limitem 128 MB, sprawdzony 2026-12-25 z kluczem testowym), `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges`, limit pamięci; automatycznie w E8 |
 | V45 | zależności | `pnpm audit`, OSV, Trivy bez nierozpatrzonych `high`/`critical` | - | T18 | PLAN |
 
 ### 2.1. Wiersze z przeglądu /autoplan 2026-12-23
@@ -97,7 +97,7 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VE18 | dziennik bez szumu (ENG-13) | e2e: wygasły token → brak `ACCESS_DENIED`; 403 → jest; 100 złych Origin z IP w minutę → 1 wiersz z licznikiem | - | T17, T27 | W TOKU (`backend/test/security-events.e2e-spec.ts` VE18 ×2: pierwszy zły Origin od razu, podsumowanie po oknie, brak podsumowania dla jednego zdarzenia; `backend/test/auth.e2e-spec.ts` V07: wygasły token bez `ACCESS_DENIED`; 403 z RBAC w E3) |
 | VE19 | limity maili (ENG-14) | unit: druga blokada w godzinie bez maila, `EMAIL_SUPPRESSED` | - | T31 | ZROBIONE (`backend/src/mail/mail.service.spec.ts` VE19 ×2: drugi mail o blokadzie w godzinie wstrzymany, dzienny budżet) |
 | VE20 | poziom reuse (ENG-37) | e2e: reuse bez użycia następcy → 401 + WARN; po użyciu następcy → HIGH | - | T03 | ZROBIONE (`backend/test/auth.e2e-spec.ts` VE20) |
-| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | W TOKU (/qa 2026-12-23 część auth: rejestracja → Mailpit → weryfikacja → logowanie → wylogowanie → reset → logowanie nowym hasłem, 375 i 1280 px; raport `.gstack/qa-reports/run-20261223T171916Z/`; /qa 2026-12-24 część MFA: admin bez MFA → konfiguracja, setup z QR, enable, kody zapasowe, logowanie kodem TOTP i kodem zapasowym, step-up i wyłączenie, 375 i 1280 px, raport `.gstack/qa-reports/run-20261224T123701Z/`; E5 i E6: oferta, przebicie, zamknięcie, webhook → `PAID` osobno w /qa, §3.6 i §3.7; brakuje płatności kartą 4242 na stronie Stripe) |
+| VE21 | pełny cykl aukcji | e2e + /qa: rejestracja → Mailpit → login → MFA → oferta → przebicie → zamknięcie → checkout 4242 → webhook → PAID | - | - | ZROBIONE częściami, nie w jednym przebiegu (/qa 2026-12-23 część auth: rejestracja → Mailpit → weryfikacja → logowanie → wylogowanie → reset → logowanie nowym hasłem, 375 i 1280 px; raport `.gstack/qa-reports/run-20261223T171916Z/`; /qa 2026-12-24 część MFA: admin bez MFA → konfiguracja, setup z QR, enable, kody zapasowe, logowanie kodem TOTP i kodem zapasowym, step-up i wyłączenie, 375 i 1280 px, raport `.gstack/qa-reports/run-20261224T123701Z/`; E5 i E6: oferta, przebicie, zamknięcie, webhook → `PAID` osobno w /qa, §3.6 i §3.7; płatność kartą testową 4242 na stronie Stripe 2026-12-25, §3.7) |
 | VE22 | współbieżność przy granicy czasu | e2e: 20 równoległych ofert z wymuszonym czekaniem na blokadę → tylko 201/409, cena = najwyższa przyjęta | - | T09 | ZROBIONE (`backend/test/bids.e2e-spec.ts` VE22: 20 ofert czeka na blokadę tuż przed końcem aukcji) |
 | VE23 | wygaszanie z otwartą sesją (CEO-12, ENG-6) | e2e: wygaszenie i blokada wołają `sessions.expire`; sesja `complete` zostawia `PENDING` | - | T05 | ZROBIONE (`payment-expiry.e2e-spec.ts` VE23 ×7: przeterminowana wygaszana po zamknięciu sesji w Stripe, przed terminem nietknięta, sesja `complete` albo Stripe niedostępny → `PENDING`, sesja otwarta w trakcie wywołania → czeka na następny przebieg; `stripe.gateway.spec.ts`, `scheduler.service.spec.ts` VE23) |
 | VE24 | upload wszystko albo nic (ENG-17, DX-10) | e2e: błąd pliku 3 z 5 → 0 obiektów i 0 wierszy; 27 MB → 413; 6000×6000 → 415; 200 KB JSON → 413 | P29 | T15, T28 | ZROBIONE (`backend/test/photos.e2e-spec.ts` VE24 ×6: plik 3 z 5 → 415 `photos[2]`, 0 wywołań storage i 0 wierszy; awaria storage przy 2. pliku → 503 i usunięcie wysłanych; dwa równoległe uploady po 3 przy 2 zdjęciach → 201 + 409, suma 5, obiekty przegranego usunięte; szóste zdjęcie → 409 bez uploadu; 21. żądanie użytkownika → 429 z innego IP, inny użytkownik bez limitu; odpowiedź bez kluczy; `upload-slot.interceptor.spec.ts` VE24 ×3: trzecie równoległe → `SERVICE_BUSY`, jedno miejsce na użytkownika, żądanie bez użytkownika → odmowa; /cso E4: e2e drugi równoległy upload tego samego hodowcy → 503, inny hodowca obsłużony (P67); 27 MB → 413 z Caddy ręcznie w `/qa` 2026-12-25, żądanie nie dotarło do backendu) |
@@ -249,8 +249,20 @@ Nie sprawdzono w przeglądarce: paneli admina i hodowcy po zmianach E5 oraz komu
 
 ### 3.7. /qa, /design-review, /review i /cso E6 (2026-12-25)
 
-**Czego nie sprawdzono:** ani jednej płatności na `checkout.stripe.com`. Użytkownik nie podał jeszcze klucza testowego, więc
-`/qa` działało na losowych wartościach zastępczych. Kontener Stripe CLI doszedł do odrzucenia takiego klucza przez Stripe.
+**Próba na prawdziwym koncie testowym Stripe** (2026-12-25, ograniczony klucz `rk_test_`, po zamknięciu przeglądów):
+
+| Krok | Wynik |
+|---|---|
+| `pnpm stripe:secret` i log kontenera forwardującego | ten sam sekret, równy wartości w `.env` |
+| „Pay 100.00 PLN” → `checkout.stripe.com`, karta `4242 4242 4242 4242` | powrót na `/account/won` z „Payment received. You paid 100.00 PLN.” |
+| `checkout.session.completed` przez Stripe CLI | 200, płatność i aukcja `PAID`, e-mail do kupującego i do sprzedawcy |
+| żądanie z podrobionym podpisem | 400, zdarzenie `WEBHOOK_SIGNATURE_INVALID` (`HIGH`) |
+| druga aukcja: otwarta sesja, `due_at` cofnięty w bazie dev | harmonogram zamknął sesję w Stripe, potem `EXPIRED` i `UNPAID`; `checkout.session.expired` → 200 |
+
+Pierwszy start z prawdziwym kluczem ujawnił błąd konfiguracji: `stripe listen` wymaga listy zdarzeń (`--events`). Klucz zastępczy
+odpadał wcześniej, więc nie mógł tego pokazać. Nie sprawdzono: kart odrzuconych, 3-D Secure i zapłaty po terminie na żywo.
+
+**Przeglądy na wartościach zastępczych** (przed otrzymaniem klucza):
 
 **/qa** na stosie lokalnym, 375 i 1280 px, konta syntetyczne: harmonogram zamknął aukcję i wysłał e-maile, baner nieopłaconej
 wygranej, blok zwycięzcy, strona powrotu, komunikaty po nieudanym „Pay”, widok sprzedawcy, admina i gościa. Webhook wywołany z
@@ -264,7 +276,7 @@ efektu. Wygaszanie po terminie i po blokadzie kupującego.
 | /review | kontener Stripe CLI działał jako root i bez limitu pamięci | użytkownik 65534, 128 MB (`022b4a9`) | start kontenera z kluczem zastępczym |
 
 **/review** (cały diff E6, jeden recenzent, autor kodu, bez osobnego przebiegu adwersarza): bez potwierdzonych defektów w logice
-płatności. Zapisany jako niekompletny z powodu braku żywej płatności. **/cso** (diff wobec E5, częściowy: tylko statyczny, bez
+płatności. Zapisany jako niekompletny, bo żywa płatność była możliwa dopiero później. **/cso** (diff wobec E5, częściowy: tylko statyczny, bez
 skanerów i historii gita): 0 ustaleń.
 
 Wynik na końcowym kodzie: backend unit 210/210, e2e 373/373 (dwa shardy: 169 i 204), frontend 149/149, lint i typecheck czyste.
