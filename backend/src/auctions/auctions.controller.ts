@@ -21,6 +21,7 @@ import { UserThrottlerGuard } from '../common/auth/user-throttler.guard.js';
 import { Roles } from '../common/auth/roles.decorator.js';
 import { IdParamDto } from '../common/http/admin.dto.js';
 import type { Page } from '../common/http/pagination.js';
+import { USER_THROTTLER } from '../common/security.constants.js';
 import { PHOTO_FIELD, PHOTO_LIMIT, PHOTO_MAX_BYTES, UPLOAD_LIMIT } from './auctions.constants.js';
 import { CatalogQueryDto, CreateAuctionDto, UpdateAuctionDto } from './auctions.dto.js';
 import { AuctionsService } from './auctions.service.js';
@@ -83,7 +84,7 @@ export class AuctionsController {
   }
 
   @Roles('BREEDER')
-  @Throttle({ default: { limit: UPLOAD_LIMIT.limit, ttl: UPLOAD_LIMIT.ttlMs } })
+  @Throttle({ [USER_THROTTLER]: { limit: UPLOAD_LIMIT.limit, ttl: UPLOAD_LIMIT.ttlMs } })
   @UseGuards(UserThrottlerGuard)
   @UseInterceptors(UploadSlotInterceptor, photosInterceptor)
   @Post(':id/photos')
