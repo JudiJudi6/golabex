@@ -59,7 +59,7 @@ export function SiteHeader() {
         aria-label="Main"
         className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 whitespace-nowrap px-4 py-3 text-sm sm:gap-x-4 sm:text-base"
       >
-        <Link href="/" className="mr-auto text-xl font-semibold text-primary">
+        <Link href="/" className="mr-auto flex min-h-11 items-center text-xl font-semibold text-primary">
           GołąbEx
         </Link>
         <div className="flex max-w-full items-center gap-3 overflow-x-auto sm:gap-4">

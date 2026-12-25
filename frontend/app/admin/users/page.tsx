@@ -212,7 +212,7 @@ function UsersContent() {
                       <StatusBadge tone={STATUS_TONES[user.status]}>{USER_STATUS_LABELS[user.status]}</StatusBadge>
                     </td>
                     <td className={TD}>{user.mfaEnabled ? 'On' : 'Off'}</td>
-                    <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(user.createdAt)}</td>
+                    <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>{formatDateTime(user.createdAt)}</td>
                     <td className={TD}>
                       {user.role === 'ADMIN' ? (
                         <span>

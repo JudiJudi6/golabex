@@ -210,9 +210,9 @@ function ApplicationsContent() {
                       <span className="block break-all text-sm text-muted">{application.applicant.email}</span>
                     </td>
                     <td className={`${TD} max-w-48 break-words`}>{application.farmName}</td>
-                    <td className={`${TD} break-all font-mono text-sm`}>{application.registryNumber}</td>
+                    <td className={`${TD} break-all font-mono text-sm/6`}>{application.registryNumber}</td>
                     <td className={`${TD} break-words`}>{application.region}</td>
-                    <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(application.createdAt)}</td>
+                    <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>{formatDateTime(application.createdAt)}</td>
                     <td className={TD}>
                       {application.status === 'PENDING' ? (
                         <Button

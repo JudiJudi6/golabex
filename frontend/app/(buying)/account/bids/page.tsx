@@ -36,7 +36,7 @@ function BidRow({ bid }: { bid: OwnBid }) {
       <td className={TD}>
         <StatusBadge tone={result.tone}>{result.label}</StatusBadge>
       </td>
-      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>{formatDateTime(bid.createdAt)}</td>
+      <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>{formatDateTime(bid.createdAt)}</td>
     </tr>
   );
 }

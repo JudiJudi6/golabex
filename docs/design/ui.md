@@ -161,7 +161,7 @@ Pierwsze łączenie jest ciche, ostrzeżenie dopiero po 5 s (DB7).
 | `bid.placed` w trakcie pisania | gdy wpisana kwota < nowe minimum: ostrzeżenie pod polem, wartość nienadpisana |
 
 **Ja w historii.** „You” wszędzie, gdzie `bidderAlias === myAlias` (także w zdarzeniach WS). `bid.placed` z innym
-aliasem, gdy widz prowadził: „You've been outbid. Minimum is now X” jako `alert`, bez przenoszenia focusu (DB3).
+aliasem, gdy widz prowadził: „You've been outbid. The price is now X” jako `alert`, bez przenoszenia focusu (DB3).
 
 ## 8. Płatność i stany po zakończeniu (DES-7, DES-8, DES-14)
 

@@ -37,7 +37,7 @@ function AuctionRow({ auction, nowMs }: { auction: OwnAuction; nowMs: number }) 
       </td>
       <td className={`${TD} whitespace-nowrap tabular-nums`}>{formatPln(auction.currentPrice)}</td>
       <td className={`${TD} tabular-nums`}>{auction.bidCount}</td>
-      <td className={`${TD} whitespace-nowrap text-sm tabular-nums`}>
+      <td className={`${TD} whitespace-nowrap text-sm/6 tabular-nums`}>
         {auction.endsAt === null ? 'Not published' : formatDateTime(auction.endsAt)}
       </td>
       <td className={TD}>
