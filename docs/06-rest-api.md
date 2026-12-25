@@ -188,7 +188,7 @@ zmiany stanu, ze zdarzeniem `HIGH` w dzienniku.
 | POST | `/auctions/:id/block` | `{ reason }` (5-500 znaków, widzi go sprzedawca) | `200 { id, status, blockedReason }` (także gdy już zablokowana, bez skutków) / `409 AUCTION_NOT_BLOCKABLE` / `404` |
 | POST | `/auctions/:id/unblock` | - | `200 { id, status, blockedReason }` (także gdy nie jest zablokowana) / `409 UNBLOCK_AFTER_END`, `SELLER_NOT_ACTIVE` / `404` |
 | GET | `/reports` | `?status&page` (`status`: `OPEN`, `DISMISSED`, `ACTION_TAKEN`) | `200 { items: [{ id, createdAt, reason, details, status, resolutionNote, auction: { id, title, status }, reporter: { id, displayName }, resolvedBy: { id, displayName } \| null }], page, pageSize, total }` (od najnowszych) |
-| POST | `/reports/:id/resolve` | `{ action: DISMISS\|BLOCK_AUCTION, note }` (`note` 5-500 znaków; przy `BLOCK_AUCTION` to powód widoczny dla sprzedawcy) | `200` element listy / `409 REPORT_NOT_OPEN`, `AUCTION_NOT_BLOCKABLE` / `404` |
+| POST | `/reports/:id/resolve` | `{ action, note }` (`action`: `DISMISS`, `BLOCK_AUCTION`; `note` 5-500 znaków; przy `BLOCK_AUCTION` to powód widoczny dla sprzedawcy) | `200` element listy / `409 REPORT_NOT_OPEN`, `AUCTION_NOT_BLOCKABLE` / `404` |
 | GET | `/security-events` | `?type&severity&userId&from&to&page` (`from`, `to`: ISO 8601 ze strefą) | `200 { items: [{ id, createdAt, type, severity, user: { id, displayName } \| null, ip, requestId, details }], page, pageSize, total }` (od najnowszych) |
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
