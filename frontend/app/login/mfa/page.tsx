@@ -6,6 +6,7 @@ import { AuthCard, Button, FailureNotice, TextField } from '@/components/ui';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { safeNextPath } from '@/lib/next-path';
+import { landingPath } from '@/lib/payments';
 import { useSubmit } from '@/lib/use-submit';
 
 function MfaForm() {
@@ -16,7 +17,9 @@ function MfaForm() {
   const { pending, failure, errors, submit } = useSubmit(
     ({ code }) => api.post('/auth/mfa/verify', { code: code ?? '' }),
     () => {
-      void reload().then(() => router.replace(next));
+      void reload()
+        .then((me) => landingPath(next, me))
+        .then((target) => router.replace(target));
     },
   );
 

@@ -40,6 +40,7 @@ const AUCTION: AuctionDetail = {
   isOwner: false,
   isLeading: true,
   myAlias: 'Bidder 1',
+  myPayment: null,
 };
 
 const EVENT: BidPlacedEvent = {

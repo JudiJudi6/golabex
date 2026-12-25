@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import { type RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CancelAction, PublishAction } from '@/components/auction-actions';
 import { bidCountText } from '@/components/auction-card';
 import { AuctionStatusBadge } from '@/components/auction-photo';
@@ -11,9 +11,10 @@ import { BidPanel } from '@/components/bid-panel';
 import { Gallery } from '@/components/gallery';
 import { Button, ButtonLink, Notice, StatusBadge } from '@/components/ui';
 import { AuctionFailure } from '@/components/unavailable';
+import { WinnerBlock } from '@/components/winner-block';
 import type { ApiFailure } from '@/lib/api-client';
 import { formatTimeLeft } from '@/lib/auction-time';
-import { type AuctionDetail, BREED_LABELS, editLock, SEX_LABELS } from '@/lib/auctions';
+import { type AuctionDetail, BREED_LABELS, editLock, SEX_LABELS, type VisibleStatus } from '@/lib/auctions';
 import { useAuth } from '@/lib/auth-context';
 import { auctionPhase, type AuctionPhase, bidAccess, type PlacedBid, withBidEvent, withPlacedBid } from '@/lib/bidding';
 import { formatClock, formatDateTime } from '@/lib/format';
@@ -26,6 +27,12 @@ import { useNow } from '@/lib/use-now';
 import { useOnScreen } from '@/lib/use-on-screen';
 
 const EXTENSION_NOTE_MS = 5000;
+
+const SALE_TEXT: Partial<Record<VisibleStatus, string>> = {
+  AWAITING_PAYMENT: "Sold. Waiting for the buyer's payment.",
+  PAID: 'Sold. The buyer has paid.',
+  UNPAID: "The buyer didn't pay in time. You can list this pigeon again.",
+};
 
 type PageNotice = DoneNotice<'conflict'>;
 
@@ -83,6 +90,10 @@ function OwnerBlock({ auction, nowMs, onDone, onConflict }: OwnerProps) {
   }
   if (auction.status === 'CANCELLED') {
     return <p className="text-sm text-muted">You cancelled this auction.</p>;
+  }
+  const sale = SALE_TEXT[auction.status];
+  if (sale !== undefined) {
+    return <p>{sale}</p>;
   }
   const lock = editLock(auction, nowMs);
   if (lock === 'HAS_BIDS') {
@@ -166,6 +177,13 @@ function useAuctionRoom(id: string) {
   const [announcement, setAnnouncement] = useState('');
   const lastPhase = useRef(phase);
 
+  const reloadAfterEnd = useCallback(async () => {
+    const payment = (await reload())?.myPayment;
+    if (payment?.status === 'PENDING') {
+      setAnnouncement(`You won. Pay ${formatPln(payment.amount)} by ${formatDateTime(payment.dueAt)}.`);
+    }
+  }, [reload]);
+
   const connection = useLiveAuction(id, active, {
     onJoined: () => {
       void reload();
@@ -185,7 +203,7 @@ function useAuctionRoom(id: string) {
       }
       update(event.serverNow, (current) => withBidEvent(current, event));
     },
-    onChanged: () => void reload(),
+    onChanged: () => void reloadAfterEnd(),
   });
 
   useEffect(() => {
@@ -210,9 +228,9 @@ function useAuctionRoom(id: string) {
     } else if (previous === 'ending' && phase === 'closing') {
       setAnnouncement('Auction is closing.');
     } else if (previous === 'closing' && phase === 'over' && active) {
-      void reload();
+      void reloadAfterEnd();
     }
-  }, [phase, active, extendedTo, reload]);
+  }, [phase, active, extendedTo, reloadAfterEnd]);
 
   return { ...auction, history, now, phase, connection, extendedTo, announcement, announce: setAnnouncement, published };
 }
@@ -222,6 +240,7 @@ function AuctionPage({ id }: { id: string }) {
   const { detail, failure, reload, replace, update, refreshPhotosOnce, ...room } = useAuctionRoom(id);
   const { history, now, phase, connection, extendedTo, announcement, announce, published } = room;
   const [notice, setNotice] = useDoneNotice<'conflict'>(`/auctions/${encodeURIComponent(id)}`);
+  const cancelled = useSearchParams().get('checkout') === 'cancelled';
   const amountInput = useRef<HTMLInputElement>(null);
   const [bidForm, setBidForm] = useState<HTMLElement | null>(null);
   const bidFormVisible = useOnScreen(bidForm);
@@ -287,6 +306,15 @@ function AuctionPage({ id }: { id: string }) {
           )}
           <LiveNote phase={phase} connection={connection} extendedTo={extendedTo} />
           <p className="text-sm text-muted tabular-nums">{bidCountText(detail.bidCount, live ? 'No bids yet' : 'No bids')}</p>
+          {detail.myPayment === null ? null : (
+            <WinnerBlock
+              auctionId={detail.id}
+              payment={detail.myPayment}
+              nowMs={now}
+              cancelled={cancelled}
+              onStale={() => void reload()}
+            />
+          )}
           <BidPanel auction={detail} access={access} phase={phase} formRef={setBidForm} inputRef={amountInput} onPlaced={onPlaced} reload={reload} />
           {owner ? (
             <div className="border-t border-border pt-3">

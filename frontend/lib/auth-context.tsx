@@ -15,7 +15,7 @@ export type Me = {
 type AuthState = {
   status: 'loading' | 'guest' | 'user';
   me: Me | null;
-  reload: () => Promise<void>;
+  reload: () => Promise<Me | null>;
   logout: () => Promise<void>;
 };
 
@@ -27,11 +27,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(async () => {
     try {
-      setMe(await api.get<Me>('/auth/me'));
+      const current = await api.get<Me>('/auth/me');
+      setMe(current);
       setStatus('user');
+      return current;
     } catch {
       setMe(null);
       setStatus('guest');
+      return null;
     }
   }, []);
 

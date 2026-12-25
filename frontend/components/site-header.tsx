@@ -4,12 +4,15 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { MFA_SETUP_PATH } from '@/lib/auth-routing';
+import { WON_PATH } from '@/lib/payments';
 
 type NavLink = { href: string; label: string; active: (pathname: string) => boolean };
 
+const BUYING_PATHS = ['/account/bids', WON_PATH];
 const BROWSE: NavLink = { href: '/', label: 'Browse', active: (pathname) => pathname === '/' };
-const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') && pathname !== '/account/bids' };
+const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') && !BUYING_PATHS.includes(pathname) };
 const MY_BIDS: NavLink = { href: '/account/bids', label: 'My bids', active: (pathname) => pathname === '/account/bids' };
+const WON: NavLink = { href: WON_PATH, label: 'Won', active: (pathname) => pathname === WON_PATH };
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
   { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
@@ -19,6 +22,7 @@ const ADMIN_LINKS: NavLink[] = [
 const BREEDER_LINKS: NavLink[] = [
   BROWSE,
   MY_BIDS,
+  WON,
   { href: '/breeder/auctions', label: 'My auctions', active: (pathname) => pathname.startsWith('/breeder/auctions') },
   ACCOUNT,
 ];
@@ -27,7 +31,7 @@ const GUEST_LINKS: NavLink[] = [
   { href: '/login', label: 'Log in', active: (pathname) => pathname === '/login' },
   { href: '/register', label: 'Register', active: (pathname) => pathname === '/register' },
 ];
-const MEMBER_LINKS: NavLink[] = [BROWSE, MY_BIDS, ACCOUNT];
+const MEMBER_LINKS: NavLink[] = [BROWSE, MY_BIDS, WON, ACCOUNT];
 const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA', active: () => true }];
 
 export function SiteHeader() {

@@ -61,10 +61,15 @@ describe('displayStatus', () => {
     expect(displayStatus({ status: 'ACTIVE', endsAt: inMs(0) }, NOW)).toEqual({ label: 'Ended', tone: 'neutral' });
   });
 
-  it('never reveals the payment state publicly', () => {
-    for (const status of ['ENDED', 'AWAITING_PAYMENT', 'PAID', 'UNPAID'] as const) {
-      expect(displayStatus({ status, endsAt: inMs(-1000) }, NOW)).toEqual({ label: 'Ended', tone: 'neutral' });
-    }
+  it('shows the public status of a sold auction as Ended', () => {
+    expect(displayStatus({ status: 'ENDED', endsAt: inMs(-1000) }, NOW)).toEqual({ label: 'Ended', tone: 'neutral' });
+  });
+
+  it('names the payment state the server sends to the seller, the winner and administrators', () => {
+    const label = (status: 'AWAITING_PAYMENT' | 'PAID' | 'UNPAID') => displayStatus({ status, endsAt: inMs(-1000) }, NOW);
+    expect(label('AWAITING_PAYMENT')).toEqual({ label: 'Awaiting payment', tone: 'warning' });
+    expect(label('PAID')).toEqual({ label: 'Paid', tone: 'success' });
+    expect(label('UNPAID')).toEqual({ label: 'Unpaid', tone: 'danger' });
   });
 
   it('labels the remaining statuses with text, not only color', () => {

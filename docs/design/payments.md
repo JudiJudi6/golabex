@@ -179,7 +179,7 @@ Klient Stripe: wersja API przypięta w kodzie, timeout 10 s, jedno ponowienie z 
 - [x] **T7 (P1)** odczyt: `GET /account/won`, `myPayment`, `payment` w „moje aukcje”. Testy: V03, VX08.
 - [x] **T8 (P2)** `seed-dev`: część płatności. Test: VX03.
 - [x] **T9 (P1)** `/plan-design-review` ekranów płatności.
-- [ ] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu (§14, DP1-DP13).
+- [x] **T10 (P1)** frontend: „Pay now”, baner, `/account/won`, stany po zakończeniu (§14, DP1-DP13).
 - [ ] **T11 (P1)** `/qa`, `/review`, `/cso`, `/design-review`, dokumentacja.
 
 Kolejność sekwencyjna: T1 → T2, T3 → T4 → T5 → T6 dotykają tego samego modułu `payments`. T8 po T1. Do T3 nie trzeba klucza
@@ -292,7 +292,7 @@ Kolejność uwagi: ile, do kiedy, przycisk. Historia ofert zostaje pod blokiem.
 | baner | nic (bez migania) | nic | nic: to przypomnienie, stan jest na `/account/won` | baner |
 | „Pay” | „Opening Stripe…”, przycisk zablokowany | - | 14.4, przycisk wraca | przejście na `checkout.stripe.com` |
 | `/account/won` | 3 wiersze szkieletu | „You haven't won an auction yet.” + „Browse auctions” | `ListFailure` | lista, licznik „3 auctions” |
-| powrót z sukcesem | „Payment processing. This usually takes a few seconds.” | parametr obcy: bez komunikatu | po 60 s: „Still processing. This page updates when Stripe confirms. Reference: <paymentId>.” + „Check again” | „Payment received. You paid <kwota>.”, lista odświeżona, parametr znika z adresu |
+| powrót z sukcesem | „Payment processing. This usually takes a few seconds.” | parametr obcy: bez komunikatu | po 60 s: „Still processing. Stripe hasn't confirmed the payment yet. Reference: <paymentId>.” + „Check again”; płatność wygasła: „The payment window closed before Stripe confirmed the payment. Reference: …” | „Payment received. You paid <kwota>.”, lista odświeżona |
 | powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can try again until <termin>.” |
 
 Zwycięzca wg `myPayment.status`: `PENDING` przed terminem → blok zapłaty; `PENDING` po terminie albo `EXPIRED` → „The payment
