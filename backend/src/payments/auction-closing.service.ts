@@ -4,6 +4,7 @@ import { AfterCommit } from '../common/after-commit.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { CLOSING_BATCH_SIZE, PAYMENT_WINDOW_MS } from './payments.constants.js';
+import { SaleEmailsService } from './sale-emails.service.js';
 
 type ExpiredAuction = { currentPrice: number; highestBidderId: string | null; now: Date };
 
@@ -17,6 +18,7 @@ export class AuctionClosingService {
     private readonly prisma: PrismaService,
     private readonly afterCommit: AfterCommit,
     private readonly realtime: RealtimeService,
+    private readonly emails: SaleEmailsService,
   ) {}
 
   async closeExpired(): Promise<void> {
@@ -62,6 +64,7 @@ export class AuctionClosingService {
     this.afterCommit.run('auction-ended-broadcast', () =>
       this.realtime.auctionEnded({ auctionId, status: publicStatus(closed.status), finalPrice: closed.finalPrice }),
     );
+    this.afterCommit.run('auction-closed-emails', () => this.emails.auctionClosed(auctionId));
     return true;
   }
 }
