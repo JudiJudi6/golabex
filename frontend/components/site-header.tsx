@@ -8,7 +8,8 @@ import { MFA_SETUP_PATH } from '@/lib/auth-routing';
 type NavLink = { href: string; label: string; active: (pathname: string) => boolean };
 
 const BROWSE: NavLink = { href: '/', label: 'Browse', active: (pathname) => pathname === '/' };
-const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') };
+const ACCOUNT: NavLink = { href: '/account', label: 'Account', active: (pathname) => pathname.startsWith('/account') && pathname !== '/account/bids' };
+const MY_BIDS: NavLink = { href: '/account/bids', label: 'My bids', active: (pathname) => pathname === '/account/bids' };
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/users', label: 'Users', active: (pathname) => pathname.startsWith('/admin/users') },
   { href: '/admin/applications', label: 'Applications', active: (pathname) => pathname.startsWith('/admin/applications') },
@@ -17,6 +18,7 @@ const ADMIN_LINKS: NavLink[] = [
 ];
 const BREEDER_LINKS: NavLink[] = [
   BROWSE,
+  MY_BIDS,
   { href: '/breeder/auctions', label: 'My auctions', active: (pathname) => pathname.startsWith('/breeder/auctions') },
   ACCOUNT,
 ];
@@ -25,7 +27,7 @@ const GUEST_LINKS: NavLink[] = [
   { href: '/login', label: 'Log in', active: (pathname) => pathname === '/login' },
   { href: '/register', label: 'Register', active: (pathname) => pathname === '/register' },
 ];
-const MEMBER_LINKS: NavLink[] = [BROWSE, ACCOUNT];
+const MEMBER_LINKS: NavLink[] = [BROWSE, MY_BIDS, ACCOUNT];
 const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA', active: () => true }];
 
 export function SiteHeader() {

@@ -109,6 +109,7 @@ export type AuctionDetail = AuctionSummary & {
   photos: Photo[];
   isOwner: boolean | null;
   isLeading: boolean | null;
+  myAlias: string | null;
 };
 
 export type OwnAuction = AuctionSummary & { payment: null };

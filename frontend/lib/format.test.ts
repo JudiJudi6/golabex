@@ -1,4 +1,4 @@
-import { formatDateTime } from './format';
+import { formatBidTime, formatDateTime } from './format';
 import { listQuery, pageCount, parsePage, pickAllowed, searchTerm } from './list-query';
 
 describe('formatDateTime', () => {
@@ -8,6 +8,14 @@ describe('formatDateTime', () => {
 
   it('converts to the requested zone instead of showing UTC time', () => {
     expect(formatDateTime('2026-12-24T23:30:00.000Z', 'Europe/Warsaw')).toBe('25 Dec 2026, 00:30 CET');
+  });
+});
+
+describe('formatBidTime', () => {
+  it('shows only the clock for a bid placed today and adds the day for an older one', () => {
+    const now = Date.parse('2026-12-24T23:30:00.000Z');
+    expect(formatBidTime('2026-12-24T14:05:09.000Z', now, 'UTC')).toBe('14:05:09');
+    expect(formatBidTime('2026-12-24T14:05:09.000Z', now, 'Europe/Warsaw')).toBe('24 Dec, 15:05:09');
   });
 });
 

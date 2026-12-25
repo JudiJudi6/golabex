@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
@@ -36,7 +36,7 @@ export function ButtonLink({ variant = 'primary', ...props }: ButtonLinkProps) {
   );
 }
 
-type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string };
+type TextFieldProps = ComponentProps<'input'> & { label: string; error?: string; hint?: string };
 
 export function TextField({ label, error, hint, className = '', ...props }: TextFieldProps) {
   const id = useId();

@@ -1,6 +1,6 @@
 import { clockOffset, formatTimeLeft } from './auction-time';
 import { displayStatus, editLock, lockReason } from './auctions';
-import { formatPln, parsePln } from './money';
+import { formatPln, parsePln, plnInput } from './money';
 import { describeRevision, titleFromHistory } from './revisions';
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
@@ -20,6 +20,12 @@ describe('money', () => {
     expect(parsePln(' 250 ')).toBe(25_000);
     expect(parsePln('0.29')).toBe(29);
     expect(parsePln('999999.99')).toBe(99_999_999);
+  });
+
+  it('fills an amount field with text that parses back to the same amount', () => {
+    for (const grosze of [200, 637, 125_000, 99_999_999]) {
+      expect(parsePln(plnInput(grosze))).toBe(grosze);
+    }
   });
 
   it('rejects anything that is not a plain amount with at most 2 decimals', () => {

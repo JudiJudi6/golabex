@@ -17,6 +17,16 @@
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --radius-field: 6px;
   --radius-card: 10px;
+  --animate-bid-flash: bid-flash 600ms ease-out;
+
+  @keyframes bid-flash {
+    from {
+      background-color: rgb(107 74 166 / 0.1);
+    }
+    to {
+      background-color: transparent;
+    }
+  }
 }
 
 html {

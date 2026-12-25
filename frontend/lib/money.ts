@@ -9,6 +9,10 @@ export function formatPln(grosze: number): string {
   return `${GROUPING.format(whole)}.${rest} PLN`;
 }
 
+export function plnInput(grosze: number): string {
+  return formatPln(grosze).replace(' PLN', '').replaceAll(',', '');
+}
+
 export function parsePln(text: string): number | null {
   const match = AMOUNT_PATTERN.exec(text.trim());
   if (match === null) {
