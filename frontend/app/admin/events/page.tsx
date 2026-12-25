@@ -22,6 +22,7 @@ import { usePagedList } from '@/lib/use-paged-list';
 import { formValues } from '@/lib/use-submit';
 
 const BASE = '/admin/events';
+const API_PATH = '/admin/security-events';
 const COLUMNS = 5;
 const SEVERITY_TONES: Readonly<Record<Severity, BadgeTone>> = { INFO: 'neutral', WARN: 'warning', HIGH: 'danger' };
 const TYPE_OPTIONS = [{ value: '', label: 'Any type' }, ...SECURITY_EVENT_TYPES.map((type) => ({ value: type, label: type }))];
@@ -107,7 +108,7 @@ function EventRow({ event, onUser }: { event: SecurityEvent; onUser: (userId: st
             type="button"
             aria-label={`Show only events of ${user.displayName}`}
             onClick={() => onUser(user.id)}
-            className="min-h-11 break-words text-left text-primary underline underline-offset-4 hover:text-primary-hover"
+            className="-my-2.5 break-words py-2.5 text-left text-primary underline underline-offset-4 hover:text-primary-hover"
           >
             {user.displayName}
           </button>
@@ -125,8 +126,7 @@ function EventsContent() {
   const params = useSearchParams();
   const router = useRouter();
   const filters = readEventFilters((name) => params.get(name));
-  const path = `${BASE}${listQuery(filters)}`;
-  const list = usePagedList<SecurityEvent>(path);
+  const list = usePagedList<SecurityEvent>(`${API_PATH}${listQuery(filters)}`);
   const data = list.data;
   const filtered = listQuery({ ...filters, page: 1 }) !== '';
   const userName = data?.items.find((event) => event.user?.id === filters.userId)?.user?.displayName ?? 'the selected user';
@@ -160,8 +160,8 @@ function EventsContent() {
               <tr>
                 <th scope="col" className={TH}>When</th>
                 <th scope="col" className={TH}>Event</th>
-                <th scope="col" className={TH}>User</th>
-                <th scope="col" className={TH}>IP</th>
+                <th scope="col" className={`${TH} min-w-36`}>User</th>
+                <th scope="col" className={`${TH} min-w-36`}>IP</th>
                 <th scope="col" className={`${TH} w-2/5`}>Details</th>
               </tr>
             </thead>

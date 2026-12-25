@@ -115,7 +115,7 @@ export function TextArea({ label, error, hint, maxLength, onChange, ...props }: 
         <p id={`${id}-hint`} className={hint === undefined ? 'hidden' : ''}>
           {hint}
         </p>
-        <p id={`${id}-count`} className="ml-auto tabular-nums">
+        <p id={`${id}-count`} className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
           {length} / {maxLength}
         </p>
       </div>
