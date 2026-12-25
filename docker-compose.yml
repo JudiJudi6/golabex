@@ -129,13 +129,15 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
     tmpfs:
       - /tmp
-      - /root/.config
     environment:
+      HOME: /tmp
       STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
     command: ["listen", "--forward-to", "http://caddy:8080/api/v1/payments/stripe/webhook"]
     networks: [edge]
+    mem_limit: 128m
 
 networks:
   edge: {}
