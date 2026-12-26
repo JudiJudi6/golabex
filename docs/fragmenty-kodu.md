@@ -76,6 +76,9 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
 | F49 | blokada i odblokowanie aukcji | `backend/src/auctions/auction-moderation.service.ts`, `block-auctions.ts` | E7 |
 | F50 | zgłoszenie i jedna decyzja o nim | `backend/src/reports/reports.service.ts` | E7 |
+| F53 | dolny próg czasu odpowiedzi | `backend/src/common/http/response-floor.ts`, `backend/src/auth/auth.controller.ts` | E8 |
+| F54 | poprzednia sesja Stripe zamknięta przed nową | `backend/src/payments/checkout.service.ts` | E8 |
+| F55 | ponowne sprawdzenie konta przed założeniem sesji | `backend/src/auth/auth.service.ts` | E8 |
 
 ## Wpisy
 
@@ -284,14 +287,14 @@ reset hasła, polityka haseł) w `14-plan-implementacji.md`, oprócz F25-F27 (dz
 
 ### F08 - Argon2id, semafor i weryfikacja z atrapą
 
-**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L60`, `backend/src/auth/auth.service.ts:L98-L102`
+**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L31`, `backend/src/common/semaphore.ts:L3-L31`, `backend/src/auth/auth.service.ts:L102-L106`
 
 ```ts
-if (user === null) {
-  await this.passwords.verifyAgainstDummy(dto.password);
-  await this.events.recordAggregated('LOGIN_FAILED', 'INFO', context);
-  throw new ApiError('INVALID_CREDENTIALS');
-}
+    if (user === null) {
+      await this.passwords.verifyAgainstDummy(dto.password);
+      await this.events.recordAggregated('LOGIN_FAILED', 'INFO', context);
+      throw new ApiError('INVALID_CREDENTIALS');
+    }
 ```
 
 **Co robi:** hasła są hashowane Argon2id (m=19456 KiB, t=2, p=1, parametry OWASP). Przy starcie modułu powstaje
@@ -299,7 +302,7 @@ hash losowego ciągu; logowanie na nieistniejący e-mail weryfikuje hasło wzgl�
 Argon2id. `Semaphore` ogranicza równoległe hashowanie i długość kolejki; przepełnienie kończy się `503 SERVICE_BUSY`.
 Przy udanym logowaniu `needsRehash` podnosi parametry starego hasha.
 
-**Dlaczego ważne:** czas odpowiedzi nie zdradza, czy konto istnieje (P22, A07, D5); kosztowna funkcja hasha nie
+**Dlaczego ważne:** obie ścieżki logowania mają podobny koszt (P22, A07, D5; resztę różnicy zakrywa dolny próg czasu, F53); kosztowna funkcja hasha nie
 staje się sposobem na zajęcie całego CPU serwera zalewem logowań (A06, T dostępności).
 
 **Mechanizm biblioteki:** `argon2` (binding do referencyjnej implementacji C) zapisuje w hashu algorytm,
@@ -308,7 +311,7 @@ psuje starych haseł. Liczenie odbywa się w puli wątków libuv, dlatego bez se
 w puli i blokowało inne operacje I/O.
 
 **Test:** `backend/src/auth/passwords.service.spec.ts`: V17 (parametry, rehash), semafor (`SERVICE_BUSY`);
-pomiar czasu V14: PLAN.
+pomiar czasu V14: `12` §3.9.
 
 ### F09 - Ciasteczka sesji
 
@@ -453,19 +456,21 @@ aktualny fragment: F34.
 
 ### F26 - Agregacja zdarzeń bezpieczeństwa per IP
 
-**Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L75-L122`
+**Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L98-L147`
 
 ```ts
-const key = `${type}|${context.ip ?? ''}`;
-const current = this.windows.get(key);
-if (current !== undefined && now - current.startedAt < SECURITY_EVENT_WINDOW_MS) {
-  current.count += 1;
-  return;
-}
+    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}`;
+    const key = `${type}|${source}`;
+    const now = Date.now();
+    const current = this.windows.get(key);
+    if (current !== undefined && now - current.startedAt < SECURITY_EVENT_WINDOW_MS) {
+      current.count += 1;
+      return;
+    }
 ```
 
-**Co robi:** `ORIGIN_REJECTED`, `ACCESS_DENIED` (zły podpis) i `LOGIN_FAILED` dla nieznanego e-maila zapisują
-pierwsze zdarzenie z danego IP od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
+**Co robi:** `ORIGIN_REJECTED`, zły podpis webhooka i `LOGIN_FAILED` dla nieznanego e-maila są liczone per IP (dla IPv6 per /64), a `ACCESS_DENIED`
+per użytkownik i powód. Pierwsze zdarzenie zapisuje się od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
 wiersz podsumowania z `count`, jeśli było ich więcej niż jedno. Zamknięcie aplikacji zapisuje otwarte okna.
 
 **Dlaczego ważne:** zalew odrzuconych żądań nie zamienia się w zalew zapisów do bazy (A09, A06), a dziennik nadal
@@ -475,20 +480,20 @@ pokazuje pierwszy sygnał bez opóźnienia i skalę ataku w podsumowaniu (D15, R
 Nest `beforeApplicationShutdown` wykonuje się przed `onApplicationShutdown` Prismy, więc podsumowania zdążą się
 zapisać przed rozłączeniem bazy.
 
-**Test:** `backend/test/security-events.e2e-spec.ts`: VE18.
+**Test:** `backend/test/security-events.e2e-spec.ts`: VE18; `backend/test/roles.e2e-spec.ts`: VE50; `backend/src/common/http/client-key.spec.ts`: VE49.
 
 ### F27 - Praca po commicie (`AfterCommit.run`)
 
 **Plik i wiersze:** `backend/src/common/after-commit.ts:L11-L34`
 
 ```ts
-run(task: string, work: () => void | Promise<void>): void {
-  const execution = Promise.resolve()
-    .then(work)
-    .catch((error: unknown) => this.report(task, error));
-  this.pending.add(execution);
-  void execution.finally(() => this.pending.delete(execution));
-}
+  run(task: string, work: () => void | Promise<unknown>): void {
+    const execution = Promise.resolve()
+      .then(async () => void (await work()))
+      .catch((error: unknown) => this.report(task, error));
+    this.pending.add(execution);
+    void execution.finally(() => this.pending.delete(execution));
+  }
 ```
 
 **Co robi:** jedyna droga uruchomienia pracy po zatwierdzeniu transakcji (wysyłka e-maila). Zadanie startuje po
@@ -506,18 +511,29 @@ wywołania asynchroniczne bez obsługi.
 
 ### F28 - Limity wysyłki e-maili per odbiorca i dzienny budżet
 
-**Plik i wiersze:** `backend/src/mail/mail.service.ts:L30-L61`, `backend/src/mail/mail.constants.ts:L10-L16`
+**Plik i wiersze:** `backend/src/mail/mail.service.ts:L49-L77`, `backend/src/mail/mail.constants.ts:L11`
 
 ```ts
-const key = `${template}|${to.toLowerCase()}`;
-const recent = this.recentSends.get(key) ?? [];
-if (recent.length >= MAIL_LIMITS_PER_HOUR[template]) {
-  return false;
-}
+    const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
+    const bulk = BULK_TEMPLATES.has(template);
+    const { dailyBudget } = this.config.mail;
+    if (budgeted && this.dailyCount.count >= dailyBudget) {
+      return false;
+    }
+    if (bulk && this.dailyCount.bulk >= Math.floor(dailyBudget * BULK_BUDGET_SHARE)) {
+      return false;
+    }
+    this.prune(now);
+    const key = `${template}|${to.toLowerCase()}`;
+    const recent = this.recentSends.get(key) ?? [];
+    if (recent.length >= MAIL_LIMITS_PER_HOUR[template]) {
+      return false;
+    }
 ```
 
 **Co robi:** każdy szablon ma limit na odbiorcę na godzinę (weryfikacja 3, reset 3, zmiana hasła 3, próba
-rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. Wiadomość ponad limit nie wychodzi i zapisuje
+rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. E-maile, które obcy może wywołać masowo
+(weryfikacja, próba rejestracji, przebicie), mają dostęp tylko do połowy budżetu (D48, P78). Wiadomość ponad limit nie wychodzi i zapisuje
 `EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED`.
 
 **Dlaczego ważne:** formularze publiczne (rejestracja, reset, ponowna weryfikacja) nie stają się narzędziem do
@@ -526,7 +542,7 @@ zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, 
 **Mechanizm biblioteki:** brak; wysyłka przez `fetch` bez SDK (R1 w `design/auth.md`), z limitem czasu
 `AbortSignal.timeout`.
 
-**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE14 (ponowna
+**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE47 (rezerwa), VE14 (ponowna
 próba i `EMAIL_FAILED` bez tokenu), V19.
 
 ### F29 - Token z fragmentu URL i formularze czytane przy wysłaniu
@@ -1081,7 +1097,11 @@ D9, D14, D27, P04.
 
 ### F17 - Upload: sygnatura bajtów i przekodowanie
 
-**Plik i wiersze:** `backend/src/auctions/image.ts:L16-L33`
+**Plik i wiersze:** `backend/src/auctions/image.ts:L8`, `L19-L40`
+
+```ts
+const transcoding = new Semaphore(1, UPLOAD_CONCURRENCY);
+```
 
 ```ts
 export function hasImageSignature(buffer: Buffer): boolean {
@@ -1092,6 +1112,10 @@ export async function toWebp(buffer: Buffer): Promise<Buffer | null> {
   if (!hasImageSignature(buffer)) {
     return null;
   }
+  return transcoding.run(() => transcode(buffer));
+}
+
+async function transcode(buffer: Buffer): Promise<Buffer | null> {
   try {
     return await sharp(buffer, { limitInputPixels: PHOTO_MAX_INPUT_PIXELS, failOn: 'error' })
       .rotate()
@@ -1106,6 +1130,7 @@ export async function toWebp(buffer: Buffer): Promise<Buffer | null> {
 
 **Co robi:** sprawdza pierwsze bajty pliku (JPEG, PNG, WebP), potem dekoduje obraz i zapisuje go od nowa jako WebP
 o boku do 2048 px. Do storage trafia wyłącznie wynik `sharp`, nigdy bajty od klienta. Każdy błąd dekodowania to odmowa.
+Semafor przetwarza jeden obraz naraz, bo dwa największe dopuszczalne obrazy przekraczały razem limit pamięci kontenera (D49).
 
 **Dlaczego ważne:** `Content-Type` i rozszerzenie ustawia klient (P19, CWE-434). Przekodowanie usuwa dane doklejone do
 obrazu i metadane, w tym GPS miejsca gołębnika (T24). Limit 25 Mpx zatrzymuje bombę dekompresyjną (P36, T28). D11.
@@ -1113,7 +1138,7 @@ obrazu i metadane, w tym GPS miejsca gołębnika (T24). Limit 25 Mpx zatrzymuje 
 **Mechanizm biblioteki:** `sharp` domyślnie nie przepisuje EXIF; `.rotate()` bez argumentu stosuje orientację z EXIF, zanim
 ta zniknie. `failOn: 'error'` odrzuca uszkodzone pliki zamiast zgadywać brakujące piksele.
 
-**Test:** V29, V30, V31 w `backend/src/auctions/image.spec.ts` i `backend/test/photos.e2e-spec.ts`.
+**Test:** V29, V30, V31, VE48 w `backend/src/auctions/image.spec.ts` i `backend/test/photos.e2e-spec.ts`.
 
 ### F43 - Miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika
 
@@ -1220,14 +1245,14 @@ bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6. Stan płatności u
 
 ### F46 - Zdjęcia: wszystko albo nic, storage poza transakcją
 
-**Plik i wiersze:** `backend/src/auctions/photos.service.ts:L27-L51`
+**Plik i wiersze:** `backend/src/auctions/photos.service.ts:L32-L51`
 
 ```ts
-    await this.prisma.$transaction((tx) => this.assertRoom(tx, auctionId, user.id, files.length));
+    await lockingTransaction(this.prisma, (tx) => this.assertRoom(tx, auctionId, user.id, files.length));
     const images = await this.transcode(files);
     const storageKeys = await this.uploadAll(auctionId, images);
     try {
-      await this.prisma.$transaction(async (tx) => {
+      await lockingTransaction(this.prisma, async (tx) => {
         const position = await this.assertRoom(tx, auctionId, user.id, storageKeys.length);
         const created = await Promise.all(
           storageKeys.map((storageKey, index) =>
@@ -1388,11 +1413,18 @@ obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
 
 ### F21 - Checkout z kwotą z bazy
 
-**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L25-L53`, `L82-L96`
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L27-L62`, `L111-L125`
 
 ```ts
   async start(user: AuthUser, auctionId: string): Promise<{ url: string }> {
-    const prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    let prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    if ('previous' in prepared) {
+      await this.closePrevious(prepared.previous);
+      prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    }
+    if ('previous' in prepared) {
+      throw new ApiError('SERVICE_BUSY');
+    }
     if ('url' in prepared) {
       return prepared;
     }
@@ -1441,7 +1473,7 @@ obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
 ```
 
 **Co robi:** klient podaje tylko id aukcji. Serwer blokuje konto, aukcję i płatność, sprawdza kupującego i stan, zapisuje próbę
-(`currentAttempt`) i dopiero po commicie woła Stripe. Wynik zapisuje się tylko wtedy, gdy próba jest nadal otwarta.
+(`currentAttempt`) i dopiero po commicie woła Stripe. Wcześniejsza sesja, której kończy się czas, jest najpierw zamykana w Stripe (F54). Wynik zapisuje się tylko wtedy, gdy próba jest nadal otwarta.
 
 **Dlaczego ważne:** kwota z żądania to podatność (P15), a cudza płatność to IDOR: sprzedawca i obcy dostają 404 (P04). Wywołanie Stripe poza
 transakcją nie trzyma blokad (P39). Jeśli w tym czasie płatność wygasła albo kupujący został zablokowany, `store` wygasza świeżą
@@ -1678,7 +1710,7 @@ Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Aut
 
 ### F24 - Alerty `HIGH` z odczytu dziennika
 
-**Plik i wiersze:** `backend/src/security-events/security-alerts.service.ts:L20-L52`; harmonogram: `backend/src/scheduler/scheduler.service.ts:L23`
+**Plik i wiersze:** `backend/src/security-events/security-alerts.service.ts:L20-L55`; harmonogram: `backend/src/scheduler/scheduler.service.ts:L23`
 
 ```ts
   async sendPending(): Promise<void> {
@@ -1706,18 +1738,21 @@ Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Aut
     if (first === undefined || last === undefined) {
       return;
     }
-    await this.mail.send({
+    const delivered = await this.mail.send({
       to: this.config.mail.securityAlertEmail,
       template: 'security-alert',
       data: { type, count: events.length, firstAt: first.createdAt, lastAt: last.createdAt, requestId: last.requestId },
     });
+    if (!delivered) {
+      return;
+    }
     this.alertedAt.set(type, now);
     events.forEach(({ id }) => this.reported.add(id));
   }
 ```
 
 **Co robi:** co 30 s czyta zatwierdzone zdarzenia `HIGH` z ostatnich 15 minut i na każdy typ wysyła najwyżej jeden e-mail na 10 minut, z liczbą
-zdarzeń. Zdarzenie jest oznaczane jako zgłoszone dopiero po udanej wysyłce, więc błąd poczty kończy się ponowieniem.
+zdarzeń. Zdarzenie jest oznaczane jako zgłoszone dopiero po przyjęciu e-maila przez dostawcę, więc błąd poczty kończy się ponowieniem w następnym przebiegu (D48).
 
 **Dlaczego ważne:** dziennik, którego nikt nie czyta, nie wykrywa ataku (A09, CWE-778). Wysyłka w miejscu zapisu zgłaszałaby zdarzenia z
 wycofanych transakcji i pomijała te z CLI (P71, D41). E-mail nie zawiera IP, danych użytkownika ani `details`, a dzienny budżet poczty go nie
@@ -1892,3 +1927,108 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 **Mechanizm biblioteki:** Prisma zgłasza naruszenie unikalności jako `P2002`; częściowy indeks unikalny (tylko `OPEN`) powstaje w migracji SQL.
 
 **Test:** VE41, VE42 i V02 w `backend/test/reports.e2e-spec.ts`.
+
+## Wpisy E8
+
+Zakresy wierszy według gałęzi `feat/e8-hardening`. Autor: do ustalenia przy podziale prac.
+
+### F53 - Dolny próg czasu odpowiedzi
+
+**Plik i wiersze:** `backend/src/common/http/response-floor.ts:L3-L29`, `backend/src/auth/auth.controller.ts:L36`, `L53`, `L66`, `L129`
+
+```ts
+export const RESPONSE_FLOOR_MS = 300;
+
+async function holdUntilFloor(startedAt: number): Promise<void> {
+  const remaining = startedAt + RESPONSE_FLOOR_MS - performance.now();
+  if (remaining > 0) {
+    await delay(remaining);
+  }
+}
+
+export async function withResponseFloor<T>(work: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  try {
+    return await work();
+  } finally {
+    await holdUntilFloor(startedAt);
+  }
+}
+
+export async function withFailureFloor<T>(work: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  try {
+    return await work();
+  } catch (error) {
+    await holdUntilFloor(startedAt);
+    throw error;
+  }
+}
+```
+
+**Co robi:** rejestracja, prośba o reset i ponowne wysłanie weryfikacji odpowiadają nie wcześniej niż 300 ms od startu, także przy błędzie. Logowanie
+czeka tak samo tylko przy niepowodzeniu.
+
+**Dlaczego ważne:** identyczna treść odpowiedzi nie wystarcza. Przed zmianą sam czas `forgot-password` rozróżniał istniejące i nieistniejące konto w
+99,8% porównań (A07, CWE-208, P22, P49, D45). Pod dużym obciążeniem praca może przekroczyć próg (SD27).
+
+**Test:** V14 w `backend/src/common/http/response-floor.spec.ts` i `backend/test/auth.e2e-spec.ts`; pomiar: `12` §3.9.
+
+### F54 - Poprzednia sesja Stripe zamknięta przed nową
+
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L97-L109`
+
+```ts
+  private async closePrevious({ attemptId, stripeSessionId }: PreviousSession): Promise<void> {
+    const state = await this.stripe.expireSession(stripeSessionId);
+    if (state === 'complete') {
+      throw new ApiError('PAYMENT_PROCESSING');
+    }
+    if (state === 'unavailable') {
+      throw new ApiError('PAYMENT_PROVIDER_UNAVAILABLE');
+    }
+    await this.prisma.paymentCheckoutSession.updateMany({
+      where: { id: attemptId, status: 'OPEN' },
+      data: { status: 'EXPIRED' },
+    });
+  }
+```
+
+**Co robi:** zanim powstanie następna sesja, poprzednia jest zamykana w Stripe. Opłacona daje 409 `PAYMENT_PROCESSING`, brak odpowiedzi 503, a dopiero
+potwierdzone zamknięcie pozwala zapisać `EXPIRED` i założyć nową.
+
+**Dlaczego ważne:** bez tego kupujący, którego webhook się spóźnił, mógł zapłacić drugi raz albo jego opłacona aukcja kończyła jako nieopłacona
+(A06, CWE-367, P75, D46). Wywołanie Stripe odbywa się poza transakcją, więc nie trzyma blokady wiersza (P39).
+
+**Test:** VE09 w `backend/test/checkout.e2e-spec.ts`.
+
+### F55 - Ponowne sprawdzenie konta przed założeniem sesji
+
+**Plik i wiersze:** `backend/src/auth/auth.service.ts:L136-L149`
+
+```ts
+    const session = await this.prisma.$transaction(async (tx) => {
+      const [account] = await tx.$queryRaw<{ unchanged: boolean }[]>`
+        SELECT password_hash = ${user.passwordHash} AND status = 'ACTIVE' AND NOT mfa_enabled AS unchanged
+        FROM users WHERE id = ${user.id}::uuid
+        FOR UPDATE`;
+      if (account?.unchanged !== true) {
+        throw new ApiError('INVALID_CREDENTIALS');
+      }
+      await this.lockout.reset(tx, user.id);
+      if (rehashed !== null) {
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash: rehashed } });
+      }
+      return this.sessions.create(user.id, context, tx);
+    });
+```
+
+**Co robi:** tuż przed założeniem sesji blokuje wiersz konta i sprawdza, czy hash hasła, status i brak MFA są takie same jak przy sprawdzaniu hasła.
+
+**Dlaczego ważne:** Argon2id trwa dziesiątki milisekund, a pod obciążeniem czeka w kolejce. Reset hasła albo blokada konta w tym czasie unieważnia
+wszystkie sesje, ale bez tego sprawdzenia chwilę później powstałaby nowa, na stare hasło (A07, CWE-367, P76, D47).
+
+**Mechanizm bazy:** `FOR UPDATE` szereguje logowanie z resetem i blokadą: albo tamta zmiana jest już widoczna i logowanie odpada, albo czeka i
+unieważnia świeżą sesję.
+
+**Test:** VE46 w `backend/test/auth.e2e-spec.ts`.

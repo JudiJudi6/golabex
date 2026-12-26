@@ -94,7 +94,8 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
 
 ## 6. Ekrany auth (DES-9)
 
-- Login: `EMAIL_NOT_VERIFIED` z akcją „Resend verification e-mail”; 401 zawsze ten sam tekst (D30); 429 z czasem.
+- Login: 401 zawsze ten sam tekst (D30, D47), a pod nim rozwijana podpowiedź „Just registered? Confirm your email first” z ponownym wysłaniem linku; 429 z
+  czasem. Nieudane wylogowanie zostawia użytkownika zalogowanego i pokazuje błąd w nagłówku.
 - `/login/mfa`: pole 6 cyfr `autocomplete="one-time-code"`, przełącznik „Use a recovery code”
   (`xxxxx-xxxxx-xxxxx-xxxxx`); wygasłe wyzwanie → `/login` z „Session timed out, sign in again”.
 - Rejestracja: ekran „Check your inbox” identyczny dla nowego i istniejącego adresu, z ponownym wysłaniem.

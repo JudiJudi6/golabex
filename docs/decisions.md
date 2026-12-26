@@ -93,7 +93,8 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
    tokenu to jedno warunkowe `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` z kontrolą liczby
    wierszy (ENG-3). Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request`),
    bez nowej zależności (CEO-11).
-5. Wylogowanie unieważnia sesję w bazie. Zmiana i reset hasła unieważniają wszystkie sesje użytkownika.
+5. Wylogowanie unieważnia sesję w bazie. Reset hasła unieważnia wszystkie sesje użytkownika, zmiana hasła wszystkie poza
+   bieżącą (użytkownik właśnie podał w niej stare hasło).
 6. O MFA sesji decyduje `sessions.mfa` z bazy, czytane przez guard przy każdym żądaniu (`request.user.mfa`), więc po
    `mfa/enable` bieżąca sesja od razu ma dostęp do tras admina (ENG-29). Regułę „admin bez MFA → 403 `MFA_REQUIRED`”
    egzekwuje `RolesGuard` od E3 (poprawka E2: zamiast osobnego `MfaGuard`, D6 p.8).
@@ -143,7 +144,8 @@ ochrony; zapisane w `13-dlug-bezpieczenstwa.md` jako opcja wzmocnienia).
    starcie) i nie może zawierać części lokalnej e-maila użytkownika (bez rozróżniania wielkości liter), gdy ta ma co
    najmniej 4 znaki; krótsza nie jest sprawdzana, bo odrzucałaby zwykłe hasła (uściślenie z przeglądu E1, R4).
 3. Weryfikacja przy logowaniu w czasie stałym względem istnienia konta: gdy konta nie ma, i tak liczymy
-   Argon2id na stałym, fałszywym hashu (brak wycieku istnienia konta przez czas odpowiedzi).
+   Argon2id na stałym, fałszywym hashu. Samo to nie wystarcza: pomiar w E8 pokazał różnicę z pracy w bazie, więc nieudane
+   odpowiedzi mają dolny próg czasu (D45).
 
 **Odrzucone.** bcrypt (limit 72 bajtów, OWASP wskazuje Argon2id jako pierwszy wybór); reguły złożoności
 (NIST 800-63B odradza); sprawdzanie w Have I Been Pwned (dodatkowa zależność zewnętrzna i decyzja „co gdy API nie
@@ -363,7 +365,7 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
 **Uzupełnienie (przegląd E6, 2026-12-25).**
 1. Sesja żyje 35 min, nie 30. Stripe liczy minimum 30 min od chwili utworzenia sesji u siebie, a my zapisujemy
    `expires_at` wcześniej, więc „dokładnie 30” byłoby odrzucane przy każdym opóźnieniu i przy każdym ponowieniu.
-2. Próba bez `stripe_session_id` jest ponawiana (ten sam klucz i parametry), dopóki zostało jej co najmniej 31 min.
+2. (Zmienione w D46: próba z adresem jest zastępowana dopiero po zamknięciu jej w Stripe.) Próba bez `stripe_session_id` jest ponawiana (ten sam klucz i parametry), dopóki zostało jej co najmniej 31 min.
    Potem dostaje `EXPIRED` i powstaje nowa. Ewentualna sesja po stronie Stripe jest nieszkodliwa: jej adres nie
    trafił do kupującego.
 3. Kolejność: otwarta sesja z adresem wraca zawsze; dopiero przed założeniem nowej sprawdzamy, czy do `due_at` zostało
@@ -552,7 +554,8 @@ Fonty przez `next/font` (pliki serwowane z własnej domeny, bez CDN).
 4. Operacje wieloetapowe (oferta, zamknięcie aukcji, webhook) w transakcji; błąd = rollback całości. Odrzucenie
    z powodu reguły nie jest wyjątkiem z wnętrza callbacku: transakcja zwraca obiekt wyniku, wyjątek HTTP powstaje po
    niej, a zapisy ścieżki odrzucenia (licznik prób, `locked_until`, zdarzenia) są commitowane osobno (ENG-4).
-   Błędy blokad: P2028 i 55P03 → 503 `SERVICE_BUSY` z `Retry-After`, 40P01 → jedno ponowienie, potem 503 (ENG-15).
+   Błędy blokad: P2028 i 55P03 → 503 `SERVICE_BUSY` z `Retry-After` na każdej trasie (globalny filtr, D49 p.7), 40P01 → jedno
+   ponowienie w `lockingTransaction`, potem 503 (ENG-15).
 5. Wywołania zewnętrzne z timeoutem; błąd e-maila nie wycofuje oferty (e-mail wysyłany po commicie), błąd
    zapisu zdarzenia bezpieczeństwa jest logowany, a operacja chroniona (np. logowanie) kończy się odmową.
 6. `process.on('unhandledRejection')` loguje i kończy proces (Docker go podniesie), zamiast działać
@@ -610,7 +613,8 @@ zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią
 logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
 Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
 oraz dzienny budżet całkowity z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`),
-żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14).
+żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 e-maile, które da się wywołać masowo, mają dostęp
+tylko do połowy budżetu.
 Treść e-maili: szablony tekstowe + prosty HTML budowany z escapowanych wartości; linki budowane wyłącznie
 z `APP_ORIGIN` (nigdy z nagłówka `Host`, CWE-640 / host header injection w resecie hasła).
 Rejestracja istniejącego e-maila wysyła e-mail „ktoś próbował założyć konto”, odpowiedź API identyczna (D30).
@@ -721,7 +725,7 @@ zapytania i tak zniknęłaby przed zamknięciem. Kwota płatności to `current_p
 
 Konto ma status `PENDING_VERIFICATION`, `ACTIVE` albo `BLOCKED`. Zablokowanie przez admina unieważnia wszystkie
 sesje i działa natychmiast (D3 p. 3). Zablokowany nie zaloguje się (ten sam ogólny komunikat co przy złym haśle).
-Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzenie dopiero po poprawnym haśle.
+Niepotwierdzony e-mail: ten sam ogólny błąd (zmienione w D47; osobny komunikat zdradzał, czy adres był wolny).
 
 **Uzupełnienie (przegląd 2026-12-23).**
 1. `forgot-password` działa także dla konta `PENDING_VERIFICATION`; udany reset ustawia `ACTIVE`,
@@ -747,9 +751,10 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
 **Decyzja.**
 1. Rejestracja, „zapomniałem hasła”, ponowne wysłanie weryfikacji: zawsze ta sama odpowiedź `202` niezależnie od
    istnienia konta; różnica idzie wyłącznie e-mailem do właściciela adresu.
-2. Logowanie: zawsze `Invalid email or password` (zły e-mail, złe hasło, zablokowane konto); czas stały (D5 p. 3).
+2. Logowanie: zawsze `Invalid email or password` (zły e-mail, złe hasło, konto zablokowane albo niepotwierdzone, D47); dolny próg
+   czasu odpowiedzi (D45).
 3. Limity (`@nestjs/throttler`, pamięć procesu, IP brane z `X-Forwarded-For` ustawianego **tylko** przez Caddy,
-   `trust proxy` = 1 hop): globalnie 100 żądań/min/IP; `/auth/login`, `/auth/mfa/verify` 5/min/IP;
+   `trust proxy` = 1 hop, dla IPv6 prefiks /64, D49): domyślnie 100 żądań/min na trasę i IP; `/auth/login`, `/auth/mfa/verify` 5/min/IP;
    rejestracja i reset 3/min/IP; oferty 10/min/użytkownik; upload 20/h/użytkownik; zgłoszenia 10/dzień. Limity per
    użytkownik liczy `UserThrottlerGuard` po uwierzytelnieniu (D14), więc dwóch użytkowników za jednym IP ma osobne
    limity ofert (ENG-9). Testy e2e nie wyłączają throttlera: magazyn limitów resetowany między testami, osobne testy
@@ -758,8 +763,8 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
    do właściciela, zdarzenie `WARN`. Blokada czasowa, nie stała (nie robimy z niej narzędzia DoS na cudze konta).
    Okno liczone od `users.failed_login_window_start`: gdy starsze niż 15 min, licznik startuje od zera; inkrementacja
    jednym `UPDATE … RETURNING` (ENG-3, ENG-25). Porażki MFA liczą się do tego samego licznika.
-5. Rejestracja na istniejący e-mail też liczy Argon2id hasła, a e-maile nie są wysyłane przed odpowiedzią, więc czas
-   odpowiedzi nie zdradza istnienia konta; pozostała różnica (zapis do bazy) opisana w `09` (ENG-10).
+5. Rejestracja na istniejący e-mail też liczy Argon2id hasła, a e-maile nie są wysyłane przed odpowiedzią. Pozostałą różnicę
+   (zapis do bazy) zakrywa dolny próg czasu odpowiedzi (D45, ENG-10).
 
 **OWASP.** A07 (CWE-307, CWE-204), API4:2023, API6:2023.
 
@@ -784,7 +789,8 @@ staje się nieważna, gdy szkic leży kilka dni, i oznacza czas wybrany przez kl
    `ACTIVE`, `AWAITING_PAYMENT`.
 6. Widoczność rozstrzyga jedna czysta funkcja `canViewAuction(auction, viewer)` (DRAFT tylko właściciel; BLOCKED
    i CANCELLED właściciel i admin; reszta publicznie), używana przez szczegóły, historię ofert, podpisywanie zdjęć,
-   WS `join`, checkout i katalog (ENG-19).
+   WS `join`, checkout i katalog (ENG-19). Wyjątek: `GET /account/bids` i `GET /account/won` pokazują licytującemu i zwycięzcy tytuł i
+   status ich własnej aukcji także po blokadzie lub anulowaniu, bez zdjęć i opisu; inaczej wpis znikałby bez wyjaśnienia.
 7. Publikacja najpierw blokuje wiersz sprzedawcy (`SELECT status FROM users … FOR SHARE`) i odmawia 401, gdy konto
    nie jest `ACTIVE` (/review E4). Guard sprawdza konto przed transakcją, a blokada konta (D29, D34) przełącza tylko
    aukcje `ACTIVE`. Bez wspólnej blokady szkic opublikowany w trakcie blokady konta zostawał aktywną aukcją
@@ -1119,3 +1125,113 @@ wewnętrzną (kolejna treść, która może wyciec do sprzedawcy przez pomyłkę
 **Weryfikacja.** VE38-VE42, VE44.
 
 **OWASP.** A01, A06, A09.
+
+---
+
+## D45 - Dolny próg czasu odpowiedzi zamiast „prawie stałego" czasu -> PRZYJĘTE (2026-12-26, pomiar E8)
+
+**Problem.** D5 p.3 i D30 p.5 zakładały, że atrapa Argon2id i e-mail po odpowiedzi wystarczą, żeby czas nie zdradzał istnienia
+konta. Pomiar (V14, `12` §3.9) pokazał, że nie: `forgot-password` 14,8 ms dla istniejącego i 4,4 ms dla nieistniejącego adresu
+(jedna próba rozróżnia je w 99,8% przypadków), rejestracja 31 i 44 ms (91%), nieudane logowanie 33 i 28 ms (69%). Różnicę robi praca
+w bazie: transakcja, blokada wiersza, zapis zdarzenia.
+
+**Decyzja.**
+1. `register`, `resend-verification` i `forgot-password` odpowiadają nie wcześniej niż 300 ms od startu, także przy błędzie
+   (`withResponseFloor`, `common/http/response-floor.ts`).
+2. `login` trzyma tak samo tylko **nieudane** odpowiedzi (`withFailureFloor`). Udane logowanie samo mówi, że konto istnieje,
+   więc opóźnianie go niczego nie chroni.
+3. Atrapa Argon2id zostaje. Bez niej praca dla nieistniejącego konta byłaby dużo krótsza i pod obciążeniem różnica wychodziłaby
+   ponad próg.
+4. Próg to stała w kodzie, około 7 razy większa niż najwolniejsza mediana z pomiaru. Żądanie czekające kosztuje jeden
+   timer, a limity per IP (D30 p.3) działają przed nim.
+
+**Ograniczenie (SD27).** Gdy sama praca trwa dłużej niż próg (kolejka Argon2id przy ataku, wolna baza), różnica znów jest widoczna.
+
+**Odrzucone.** Losowe opóźnienie (uśrednia się po kilkudziesięciu próbach); wykonywanie całej pracy po odpowiedzi (`202` mimo
+niedziałającej bazy, a logowania i tak nie da się tak zrobić); sztuczne zapisy do bazy dla nieistniejących kont (zaśmiecają dziennik i
+trzeba je utrzymywać zgodne z prawdziwą ścieżką).
+
+**Weryfikacja.** V14.
+
+**OWASP.** A07 (CWE-208, CWE-204).
+
+---
+
+## D46 - Nowa sesja Stripe dopiero po potwierdzeniu, że poprzednia jest zamknięta -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Problem.** Gdy poprzedniej sesji zostawało najwyżej 60 s, checkout oznaczał ją w bazie jako `EXPIRED` i tworzył następną, nie pytając
+Stripe. Jeśli kupujący zapłacił poprzednią, a webhook się spóźnił, mógł zapłacić drugi raz. Jeśli nie zapłacił drugi raz,
+wygaszanie pytało już tylko o nową sesję i opłacona aukcja kończyła jako `UNPAID`.
+
+**Decyzja.** (uzupełnia D12)
+1. Przed utworzeniem następnej sesji `CheckoutService` wygasza poprzednią w Stripe, poza transakcją. `expired` → zapis `EXPIRED` i nowa
+   sesja. `complete` → 409 `PAYMENT_PROCESSING`, bez nowej sesji. Brak odpowiedzi → 503 `PAYMENT_PROVIDER_UNAVAILABLE`.
+2. Niezmiennik: `EXPIRED` przy próbie z `stripe_session_id` znaczy, że zamknięcie potwierdził Stripe. Dlatego wygaszanie płatności może
+   pytać tylko o próby `OPEN`.
+3. Próba bez `stripe_session_id` jest zastępowana od razu: jej adresu nikt nie dostał, więc nikt jej nie opłaci.
+
+**Odrzucone.** Pytanie Stripe tylko przy wygaszaniu płatności (naprawia `UNPAID`, zostawia podwójną zapłatę); wywołanie Stripe w
+transakcji (blokada wiersza na czas żądania do cudzego serwera).
+
+**Weryfikacja.** VE09. **OWASP.** A06 (CWE-367, CWE-841), A10.
+
+---
+
+## D47 - Odzyskiwanie i zakładanie konta bez wycieku i bez blokowania cudzego konta -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Decyzja.** (zmienia D29 p.1, D30 p.1-2; uzupełnia D33)
+1. **Logowanie na niepotwierdzone konto daje zwykłe 401 `INVALID_CREDENTIALS`.** Wcześniej 403 `EMAIL_NOT_VERIFIED` po poprawnym haśle
+   zdradzało istnienie konta: atakujący rejestrował cudzy adres z własnym hasłem i logował się nim. 403 znaczyło „adres był wolny",
+   401 „konto już było". Kod znika z rejestru, zdarzenie `LOGIN_FAILED` ma `reason: pending`. Ekran logowania przy każdym 401 podpowiada
+   potwierdzenie adresu.
+2. **Nowy link nie unieważnia poprzednich.** Wcześniej cztery prośby o reset dla cudzego adresu unieważniały ostatni dostarczony link, a
+   czwarty e-mail zatrzymywał limit 3/h, więc obcy człowiek mógł trwale odciąć właściciela od odzyskania konta. Linki wygasają po
+   30 min (reset) i 24 h (weryfikacja); użycie jednego unieważnia wszystkie tego samego rodzaju.
+3. **Sesja z hasła powstaje po ponownym sprawdzeniu konta pod blokadą wiersza.** Hash hasła, status `ACTIVE` i brak MFA muszą być takie
+   same jak przy weryfikacji. Bez tego logowanie czekające w kolejce Argon2id przeżywało reset hasła. Zapis przeliczonego hasha
+   jest warunkowy względem starego.
+4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd.
+
+**Ograniczenie (SD43).** Właściciel adresu, który kliknie link weryfikacyjny do konta założonego przez kogoś innego, aktywuje konto z
+hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA.
+
+**Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
+
+**Weryfikacja.** V13, V18, VE45, VE46. **OWASP.** A07 (CWE-204, CWE-640, CWE-367).
+
+---
+
+## D48 - Budżet e-maili z rezerwą i alert zgłoszony dopiero po dostarczeniu -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Problem.** Rejestracje z obcych adresów zużywały wspólny budżet dzienny i do północy UTC uciszały e-maile o zmianie hasła, wyłączeniu MFA
+i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wtedy, gdy `MailService` zapisał `EMAIL_FAILED`.
+
+**Decyzja.** (zmienia D22, uzupełnia D41)
+1. `verify-email`, `registration-attempt` i `outbid` (można je wywołać masowo) mogą zużyć najwyżej połowę budżetu. Druga połowa zostaje dla
+   e-maili o bezpieczeństwie konta i sprzedaży.
+2. `MailService.send` zwraca, czy e-mail został przyjęty przez dostawcę. Alert, który nie wyszedł, wraca w następnym przebiegu (30 s),
+   dopóki zdarzenie mieści się w oknie 15 min.
+
+**Ograniczenie (SD44).** Atakujący nadal może wyczerpać połowę na rejestracje, więc do północy UTC nowe konta nie dostaną linku.
+Zobaczy to administrator (`EMAIL_SUPPRESSED`).
+
+**Weryfikacja.** VE43, VE47. **OWASP.** A09, A07; API4:2023.
+
+---
+
+## D49 - Drobne utwardzenia po niezależnym przeglądzie -> PRZYJĘTE (2026-12-26)
+
+1. **Jeden obraz naraz** (przywraca D25): `toWebp` przechodzi przez semafor 1. Dwa obrazy 25 Mpx RGBA 16 bit zajmowały razem 571 MB przy
+   limicie kontenera 512 MB. Dwa równoległe uploady (D11) zostają, ale obrabiają obrazy po kolei.
+2. **Klucz limitów dla IPv6 to prefiks /64**: jeden abonent dostaje zwykle całe /64, więc pełny adres nie ogranicza nikogo. Dotyczy
+   throttlera, WebSocket i agregacji zdarzeń. W dzienniku zostaje pełny adres.
+3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika i powód na minutę, potem podsumowanie):
+   dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika.
+4. **`APP_ORIGIN` w produkcji musi być `https`**, inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
+5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch` (`frontend/proxy.ts` bez wyjątków).
+6. **`next` po logowaniu jest parsowany przez `URL`**, a nie porównywany z listą prefiksów: `/..//evil.host/` przechodziło listę i po
+   normalizacji wskazywało obcy host.
+7. **Zajęta baza to 503, nie 500**: filtr błędów mapuje przekroczenie czasu blokady i puli na `SERVICE_BUSY` dla każdej trasy. Zapisy aukcji
+   i zdjęć używają `lockingTransaction` jak oferty i płatności.
+
+**Weryfikacja.** VE48-VE51, V34, P34, VX06. **OWASP.** A01 (CWE-601), A02, A09, A10; API4:2023.

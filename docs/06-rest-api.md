@@ -39,7 +39,6 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="FORBIDDEN"></a>`FORBIDDEN` | 403 | rola nie pozwala na typ operacji; admin na sobie albo na innym adminie | komunikat inline, ponowne pobranie `/me` |
 | <a id="MFA_REQUIRED"></a>`MFA_REQUIRED` | 403 | użytkownik z rolą `ADMIN` i sesją bez MFA na trasie innej niż `/auth/me`, `/auth/logout`, `/account/mfa/setup`, `/account/mfa/enable` (reguła w `RolesGuard`, od E3, D6 p.8, D34) | `/account/security?setup=required` |
 | <a id="ORIGIN_REJECTED"></a>`ORIGIN_REJECTED` | 403 | „Origin header missing or not equal to the application origin” | błąd ogólny z `requestId` |
-| <a id="EMAIL_NOT_VERIFIED"></a>`EMAIL_NOT_VERIFIED` | 403 | poprawne hasło, e-mail niepotwierdzony | akcja „Resend verification e-mail” |
 | <a id="NOT_FOUND"></a>`NOT_FOUND` | 404 | zasób nie istnieje albo nie należy do użytkownika / jest dla niego niewidoczny (D14) | nakładka niedostępności |
 | <a id="CONFLICT"></a>`CONFLICT` | 409 | naruszenie ograniczenia unikalności bez bardziej szczegółowego kodu (P2002) | komunikat ogólny |
 | <a id="BID_TOO_LOW"></a>`BID_TOO_LOW` | 409 | kwota poniżej minimum; `details.minNextBid` | pole ustawione na nowe minimum, bez auto-wysłania |
@@ -63,6 +62,7 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
 | <a id="MFA_NOT_ENABLED"></a>`MFA_NOT_ENABLED` | 409 | `mfa/disable` przy wyłączonym MFA | widok „MFA off” |
 | <a id="PAYMENT_NOT_PENDING"></a>`PAYMENT_NOT_PENDING` | 409 | płatność opłacona albo wygasła | „Payment window closed on <data>” |
+| <a id="PAYMENT_PROCESSING"></a>`PAYMENT_PROCESSING` | 409 | poprzednia sesja Stripe jest opłacona, webhook jeszcze nie dotarł (D46) | „We're confirming your payment. Don't pay again.” |
 | <a id="PAYMENT_WINDOW_CLOSING"></a>`PAYMENT_WINDOW_CLOSING` | 409 | do terminu płatności < 35 min, nowa sesja Stripe niemożliwa (ENG-6); `details.dueAt` | komunikat z terminem |
 | <a id="UNBLOCK_AFTER_END"></a>`UNBLOCK_AFTER_END` | 409 | odblokowanie aukcji po `ends_at` | komunikat |
 | <a id="PAYLOAD_TOO_LARGE"></a>`PAYLOAD_TOO_LARGE` | 413 | ciało ponad limit (100 KB JSON, 5 MB plik, 26 MB żądanie uploadu) | komunikat z limitem |
@@ -84,7 +84,7 @@ Uprawnienia w tabelach: **P** publiczny (`@Public()`), **U** dowolny zalogowany,
 | POST | `/register` | P | `{ email, displayName, password }` | `202 { message }` zawsze ta sama | 3/min/IP |
 | POST | `/verify-email` | P | `{ token }` | `204` / `400 INVALID_TOKEN` | 10/min/IP |
 | POST | `/resend-verification` | P | `{ email }` | `202` zawsze | 3/min/IP |
-| POST | `/login` | P | `{ email, password }` | `200 { mfaRequired: boolean }` + ciasteczka sesji albo wyzwania MFA / `401 INVALID_CREDENTIALS` / `403 EMAIL_NOT_VERIFIED` | 5/min/IP + blokada konta |
+| POST | `/login` | P | `{ email, password }` | `200 { mfaRequired: boolean }` + ciasteczka sesji albo wyzwania MFA / `401 INVALID_CREDENTIALS` (także konto niepotwierdzone, D47) | 5/min/IP + blokada konta |
 | POST | `/mfa/verify` | P (ciasteczko wyzwania) | `{ code }` (6 cyfr albo kod zapasowy `xxxxx-xxxxx-xxxxx-xxxxx`) | `200 { user }` + ciasteczka sesji / `401` / `400` (kod spoza formatu, bez liczenia) | 5/min/IP + atomowa blokada konta (D33) |
 | POST | `/refresh` | P (ciasteczko refresh) | - | `204` + nowe ciasteczka / `401` | 30/min/IP |
 | POST | `/logout` | U | - | `204`, ciasteczka wyczyszczone, sesja unieważniona / `401` (klient odświeża sesję i ponawia, VX14) | - |
@@ -138,7 +138,7 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` / `404` (cudza aukcja albo zdjęcie innej aukcji) / `409` jak wyżej |
 | POST | `/:id/bids` | B | `{ amount }` | `201 { bid, auction: { currentPrice, bidCount, endsAt, minNextBid }, myAlias, serverNow }` / `409 BID_TOO_LOW`, `BID_TOO_HIGH`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, `ALREADY_LEADING` / `404` (`DRAFT`, niewidoczna) / `503 SERVICE_BUSY` |
 | POST | `/:id/reports` | B | `{ reason, details? }` (`reason`: `FAKE_RING`, `FRAUD`, `INAPPROPRIATE_CONTENT`, `OTHER`; `details` 10-1000 znaków, wymagane przy `OTHER`) | `201 { id, status, createdAt }` / `409 REPORT_OPEN`, `OWN_AUCTION` / `404` (niewidoczna) / `429` (10/dobę/użytkownik) |
-| POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
+| POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING`, `PAYMENT_PROCESSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
 
 `GET /`, `GET /:id` i `GET /:id/bids` to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →

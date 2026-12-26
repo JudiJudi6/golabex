@@ -83,8 +83,8 @@ D30. Zagrożenia: T01-T07, T31, T33, T35.
 2. Konto `BLOCKED` → 400 `INVALID_TOKEN`, nic się nie zmienia (ta sama odpowiedź co zły token).
 3. `UPDATE users SET status = 'ACTIVE', email_verified_at = now() WHERE id = $u AND status = 'PENDING_VERIFICATION'`
    + `EMAIL_VERIFIED` w tej samej transakcji; konto już `ACTIVE` → token zużyty, 204 bez zmian.
-4. `resend-verification { email }`: zawsze 202; tylko dla konta `PENDING_VERIFICATION` nowy token (poprzednie
-   nieużyte unieważnione) i e-mail `verify-email` (`runAfterCommit`, limit 3/h).
+4. `resend-verification { email }`: zawsze 202; tylko dla konta `PENDING_VERIFICATION` nowy token i e-mail `verify-email`
+   (`runAfterCommit`, limit 3/h). Wcześniejsze linki działają do swojego terminu; użycie jednego unieważnia wszystkie (D47).
 
 **Token we fragmencie URL** (ENG-20): `#token=…` nie trafia do żadnego żądania HTTP (ani do logu Caddy, ani do
 nagłówka `Referer`). Strona `/verify-email` czyta `location.hash`, usuwa go z paska adresu (`history.replaceState`)
@@ -93,11 +93,11 @@ i wysyła token `POST`em. To samo dla `/reset-password#token=…`.
 ### 4.2. Logowanie
 1. Throttling 5/min/IP. Wyszukanie użytkownika po e-mailu (`citext`).
 2. Brak użytkownika → `argon2.verify(DUMMY_HASH, password)` → 401 `INVALID_CREDENTIALS` (zdarzenie agregowane per IP).
-3. `locked_until > now()` → weryfikacja i tak liczona (czas stały) → 401 + zdarzenie `LOGIN_LOCKED`.
+3. `locked_until > now()` → weryfikacja i tak liczona → 401 + zdarzenie `LOGIN_LOCKED`.
 4. Złe hasło → licznik w oknie 15 min (reguła 3.1); przy 5 → `locked_until = now() + 15 min`, e-mail do właściciela
    (1/h), zdarzenie `ACCOUNT_LOCKED` (`WARN`) → 401. Zapisy commitowane przed odpowiedzią (3.2).
-5. Status `BLOCKED` → 401 (ten sam komunikat). Status `PENDING_VERIFICATION` → 403 `EMAIL_NOT_VERIFIED`
-   (tylko po poprawnym haśle, więc nie zdradza istnienia konta).
+5. Status `BLOCKED` albo `PENDING_VERIFICATION` → 401 (ten sam komunikat, D47), w dzienniku `reason: blocked` albo `pending`.
+   Każda nieudana odpowiedź wychodzi nie wcześniej niż 300 ms od startu (D45).
 6. Sukces: jeśli hash ma stare parametry → rehash. Konto bez MFA: reset licznika i okna. **Konto z MFA: licznik
    bez zmian**, zeruje go dopiero udane `mfa/verify` (4.3 p.6, M2); inaczej znajomość hasła dawałaby nowe 5 prób
    kodu co 15 min.
@@ -150,7 +150,7 @@ JWT (alg, iss, aud, exp) → `sessions` po `sid` (nieunieważniona, niewygasła,
 
 ### 4.7. Reset hasła
 `forgot-password`: zawsze 202; jeśli konto `ACTIVE` **albo `PENDING_VERIFICATION`** (ENG-11) → token `RESET_PASSWORD`
-(poprzednie nieużyte unieważnione), e-mail (`runAfterCommit`, limit 3/h) z `${APP_ORIGIN}/reset-password#token=…`.
+(wcześniejsze linki działają do swojego terminu, D47), e-mail (`runAfterCommit`, limit 3/h) z `${APP_ORIGIN}/reset-password#token=…`.
 `reset-password`: warunkowe zużycie tokenu → konto `BLOCKED` → 400 `INVALID_TOKEN` bez zmian (R3) → nowe hasło
 (polityka) → dla konta `PENDING_VERIFICATION` także `status = ACTIVE` i `email_verified_at = now()` (warunkowy `UPDATE …
 WHERE status = 'PENDING_VERIFICATION'`) → unieważnienie wszystkich sesji → reset licznika blokady → e-mail
@@ -273,7 +273,7 @@ Doprecyzowania wobec projektu, wszystkie w obrębie decyzji D3, D15, D19, D22, D
 6. **Lista 10k** (SecLists `10k-most-common.txt`, MIT, sha256 w `10-komponenty-i-cve.md`) ma tylko 10 haseł
    o długości ≥ 12, więc przy minimum 12 znaków chroni głównie przed popularnymi frazami w różnej wielkości liter.
    Uczciwe ograniczenie, opisane w `13-dlug-bezpieczenstwa.md`.
-7. **Bez pomiaru V14**: atrapa hasha i semafor są w kodzie, pomiar median czasu logowania jeszcze niewykonany.
+7. **Pomiar V14 wykonany w E8**: sama atrapa hasha nie wystarczała, dodany dolny próg czasu (D45, `12` §3.9).
 8. **Alert e-mail o zdarzeniu `HIGH` (D15 p.5) nie powstał w E1**: `REFRESH_TOKEN_REUSE` jest zapisywany w dzienniku,
    powiadomienie administratora działa od E7 (D41, `SecurityAlertsService`).
 9. **Frontend (poprawki po /qa)**: formularze są niekontrolowane, wartości czytane z `FormData` w chwili wysłania

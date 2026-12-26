@@ -85,9 +85,9 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   bo sprawdzały tylko pojedyncze żądanie, a nie stan po wygaśnięciu tokenu.
 - **Audyt `/cso`** (diff względem E0a): statyczny, bez potwierdzonych podatności. Model aplikacji i powierzchnia
   ataku ocenione; sekrety, zależności i OWASP częściowo (skanery wymagają hosta Linux, przegląd sekwencyjny bez
-  niezależnego agenta). Kanały czasowe opisane jako dług (SD27).
-- **Ograniczenia:** pomiar czasu odpowiedzi (V14, P49) nie wykonany; alert e-mail o zdarzeniu `HIGH` dopiero
-  w E7 (zrobiony); build frontendu zależy od Google Fonts (SD27-SD29).
+  niezależnego agenta). Kanał czasowy zmierzony i zakryty dolnym progiem odpowiedzi (D45); ograniczenie pod obciążeniem: SD27.
+- **Ograniczenia:** próg czasu odpowiedzi nie chroni, gdy praca trwa dłużej niż on (SD27); build frontendu zależy od Google Fonts
+  (SD29).
 
 ### E2 MFA (2026-12-24, ZROBIONE)
 
