@@ -97,6 +97,8 @@ function checkFragments(report, commit) {
     }
     count += 1;
   }
+  const captions = report.match(/^\*\*Kod \d+\./gm)?.length ?? 0;
+  if (count !== captions) throw new Error(`${captions} code captions, but only ${count} fragments could be checked`);
   console.log(`${count} code fragments match ${commit}`);
 }
 

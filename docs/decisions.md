@@ -1432,14 +1432,15 @@ Pliku binarnego nie da się też sensownie przejrzeć w diffie.
 2. Narzędzia działają w kontenerach bez sieci (`--network none`): pandoc, mermaid-cli i PlantUML z obrazów przypiętych po digest, LibreOffice
    z obrazu budowanego z `docs/report/Dockerfile`. Aplikacja i `package.json` nie dostają żadnej nowej zależności.
 3. Raport wskazuje jeden opisywany commit. Skrypt porównuje każdy fragment kodu z plikiem w tym commicie i sprawdza, czy istnieje każdy
-   wskazany plik i wiersz; przy różnicy kończy się błędem. Odnośniki do kodu prowadzą do tego commita, więc nie przesuną się po zmianach.
+   wskazany plik i wiersz; przy różnicy, a także gdy podpisu „Kod N.” nie da się powiązać z fragmentem, kończy się błędem. Odnośniki do kodu prowadzą do tego commita, więc nie przesuną się po zmianach.
 4. Diagramy powstają z tych samych bloków Mermaid i PlantUML, które są w dokumentach `02`, `03`, `05` i `11`.
 5. LibreOffice służy do policzenia stron spisu treści i do kontroli wyglądu. Zespół może dalej edytować plik w Wordzie; po takiej edycji
    aktualizuje spis treści, a zmianę merytoryczną wpisuje też do `raport.md`.
 
 **Ograniczenia.** Numery stron liczy LibreOffice, więc w Wordzie mogą różnić się o jedną stronę do czasu aktualizacji spisu. Zmiana wprowadzona
 tylko w Wordzie ginie przy następnym generowaniu. Pakiety w obrazie LibreOffice pochodzą z repozytorium Debiana z dnia budowy, bez przypięcia
-wersji; obraz nie trafia do aplikacji.
+wersji; obraz nie trafia do aplikacji. Skrypt uruchamiano tylko na Windows z Docker Desktop: na Linuksie użytkownik `nobody` z obrazu LibreOffice
+może nie mieć prawa zapisu w katalogu roboczym.
 
 **Odrzucone.** Ręczne pisanie w Wordzie (rozjazd z kodem, brak diffu); pakiet npm `docx` (nowa zależność w lockfile i druga kopia treści w kodzie);
 instalacja pandoc i LibreOffice na komputerze każdego członka zespołu (różne wersje, różny wynik).
