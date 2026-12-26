@@ -76,6 +76,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
 | F49 | blokada i odblokowanie aukcji | `backend/src/auctions/auction-moderation.service.ts`, `block-auctions.ts` | E7 |
 | F50 | zgłoszenie i jedna decyzja o nim | `backend/src/reports/reports.service.ts` | E7 |
+| F52 | produkcja: jedna domena, TLS, HSTS i odmowa startu | `docker-compose.prod.yml`, `caddy/Caddyfile` | E8 |
 
 ## Wpisy
 
@@ -231,8 +232,8 @@ V36 (trigger dla właściciela).
 
 ### F07 - Utwardzenie kontenerów i segmentacja sieci
 
-**Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L132-L138` (sieci),
-`caddy/Caddyfile:L1-L36`, `backend/Dockerfile:L19-L27`
+**Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L147-L153` (sieci),
+`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L19-L27`
 
 ```yaml
 x-hardening: &hardening
@@ -1892,3 +1893,42 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 **Mechanizm biblioteki:** Prisma zgłasza naruszenie unikalności jako `P2002`; częściowy indeks unikalny (tylko `OPEN`) powstaje w migracji SQL.
 
 **Test:** VE41, VE42 i V02 w `backend/test/reports.e2e-spec.ts`.
+
+### F52 - Produkcja: jedna domena, TLS, HSTS i odmowa startu bez konfiguracji
+
+**Plik i wiersze:** `docker-compose.prod.yml:L8-L17`, `:L49-L67`, `caddy/Caddyfile:L8-L10`
+
+```yaml
+  caddy:
+    environment:
+      CADDY_SITE_ADDRESS: ${APP_DOMAIN:?set the public domain without scheme}
+    ports: !override
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+```
+
+```yaml
+  backend:
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: https://${APP_DOMAIN:?set the public domain without scheme}
+      MAIL_TRANSPORT: resend
+```
+
+```
+{$CADDY_SITE_ADDRESS::8080} {
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+```
+
+**Co robi:** jedna zmienna `APP_DOMAIN` daje adres witryny Caddy i `APP_ORIGIN` z `https://`. `${…:?}` zatrzymuje Compose, gdy zmiennej brakuje.
+`!override` zastępuje lokalny port zamiast dopisywać kolejne. HSTS idzie tylko w odpowiedziach po HTTPS.
+
+**Dlaczego ważne:** nie da się przez pomyłkę uruchomić produkcji po HTTP, ze Swaggerem albo z Mailpit, nawet z lokalnym `.env` (A02, CWE-1188).
+TLS i HSTS chronią ciasteczka i hasła przed podsłuchem i degradacją do HTTP (T25, A04, CWE-319). D44.
+
+**Mechanizm biblioteki:** gdy adresem witryny jest domena, Caddy sam zdobywa i odnawia certyfikat, przekierowuje port 80 na HTTPS i domyślnie
+przyjmuje tylko TLS 1.2 i 1.3. HSTS nie dodaje sam. Przeglądarka pamięta HSTS przez rok i potem w ogóle nie wysyła żądania po HTTP;
+pierwsza wizyta w życiu nie jest chroniona, bo nie ma `preload`.
+
+**Test:** VX27 ręcznie 2026-12-26 (`11` §10).

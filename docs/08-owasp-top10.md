@@ -54,13 +54,13 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 | 4 | Swagger tylko poza produkcją | C | D20 | ZROBIONE | `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39 |
 | 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
 | 6 | kontenery: non-root, read-only, `cap_drop: ALL`, `no-new-privileges`, limity | C | D25 | ZROBIONE | `docker-compose.yml` (`x-hardening`), Dockerfile; V44 ręcznie |
-| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | ZROBIONE | `docker-compose.yml` (`networks`); VX12 ręcznie |
+| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | ZROBIONE | `docker-compose.yml` (`networks`), `docker-compose.prod.yml` (tylko 80 i 443); VX12, VX27 ręcznie |
 | 8 | najmniejsze uprawnienia w bazie (migrator vs app) | C | D16 | ZROBIONE | `db/init/01-roles.sh`, migracja `grants`; `backend/test/database-roles.e2e-spec.ts` VX11 |
 | 9 | `trust proxy` = 1 (IP tylko z nagłówka ustawionego przez Caddy) | C | D30 | ZROBIONE | `backend/src/app.setup.ts`; `clientIp` w logu sprawdzony ręcznie 2026-12-23 |
 | 10 | brak kont domyślnych, seed dev zablokowany w produkcji | P | D13 | ZROBIONE | `backend/src/cli/create-admin.ts`, `dev-seed.service.ts` (odmowa poza `development`/`test`); `dev-seed.service.spec.ts` VX03, `admin-cli.e2e-spec.ts` VE27; P31 |
 | 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | ZROBIONE | `backend/Dockerfile`, `frontend/Dockerfile` (standalone, `pnpm deploy --prod`) |
 | 12 | XXE (CWE-611, CWE-776) | - | - | NIE DOTYCZY | aplikacja nie przyjmuje ani nie parsuje XML; SVG odrzucane przy uploadzie |
-| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API; skan nagłówków Caddy w E8) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
+| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API automatycznie; Caddy ręcznie w VX27) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
 
 ## A03:2025 - Software Supply Chain Failures
 
@@ -92,10 +92,10 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 3 | sekret TOTP: AES-256-GCM, losowy IV, tag uwierzytelniający | K | D6 | ZROBIONE | `backend/src/auth/mfa.crypto.ts` (`encryptSecret`, `decryptSecret`: `aes-256-gcm`, IV 12 B z `randomBytes`, tag 16 B, bajt wersji formatu), klucz 32 B z `MFA_ENCRYPTION_KEY` walidowany przy starcie (`app-config.ts`); `backend/src/auth/mfa.crypto.spec.ts` V21 ×3, `app-config.spec.ts` VX01, `backend/test/mfa.e2e-spec.ts` VE12 (w bazie tylko szyfrogram sekretu oczekującego) |
 | 4 | JWT: HS256 przypięty, sekret ≥ 256 bitów, `iss`/`aud` | K | D3 | ZROBIONE | `backend/src/auth/auth.module.ts` (`algorithms: ['HS256']`, `issuer`, `audience`), długość sekretu w `app-config.ts`; `backend/test/auth.e2e-spec.ts` V07 |
 | 5 | porównania sekretów w czasie stałym (`timingSafeEqual`) | K | - | PLAN | |
-| 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2 | PLAN | `11-scenariusz-wdrozenia.md` |
+| 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2, D44 | ZROBIONE (uruchomione lokalnie z CA Caddy; Let's Encrypt niesprawdzony) | `docker-compose.prod.yml`, `caddy/Caddyfile` (`@https`); VX27 ręcznie, F52 |
 | 7 | `Cache-Control: no-store` dla odpowiedzi z danymi użytkownika | C | - | ZROBIONE | `security-headers.ts`; `backend/test/http-baseline.e2e-spec.ts` V41 |
 | 8 | brak przechowywania danych kart (Stripe Checkout) | P | D12 | ZROBIONE | karta wpisywana tylko na `checkout.stripe.com`; u nas `payments` z kwotą, statusem i `stripe_payment_intent`; `backend/src/payments/stripe.gateway.ts` (`createSession`), `frontend/lib/payments.ts` (`checkoutAddress`), VX24 |
-| 9 | szyfrowanie danych w spoczynku (dysk, backupy) | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
+| 9 | szyfrowanie danych w spoczynku (dysk, backupy) | C | - | PLAN (dysk); polecenie kopii szyfrowanej `age` sprawdzone | `11-scenariusz-wdrozenia.md` §7.2; VX27 |
 | 10 | kryptografia postkwantowa | - | - | DŁUG | poza zakresem projektu; zależna od TLS Caddy/Go i bibliotek |
 | 11 | rozdział kluczy: klucz HMAC kodów zapasowych wyprowadzony HKDF-SHA-256 z `MFA_ENCRYPTION_KEY` z osobną etykietą | K | D6 p.4 | ZROBIONE | `backend/src/auth/mfa.crypto.ts` (`deriveRecoveryCodeKey`), `auth.constants.ts` (`RECOVERY_CODE_KEY_INFO = 'golabex-recovery-codes'`); `backend/src/auth/mfa.crypto.spec.ts` VE28 (klucz pochodny ≠ klucz szyfrowania) |
 | 12 | ochrona sekretu MFA przed odczytem bazy, nie przed zapisem | - | D6 | DŁUG | SD33 w `13-dlug-bezpieczenstwa.md` |
@@ -197,7 +197,7 @@ w końcówce aukcji przejdzie niezauważony.
 | 5 | alert e-mail dla zdarzeń `HIGH` z ograniczeniem częstotliwości | K | D15, D41 | ZROBIONE (ograniczenia: SD42) | `backend/src/security-events/security-alerts.service.ts` (F24), `scheduler.service.ts`; VE43; P71 |
 | 6 | panel admina z filtrami dziennika | K | D15 | ZROBIONE | `backend/src/security-events/security-log.service.ts`, `admin-security-events.controller.ts`, `frontend/app/admin/events/page.tsx`; `backend/test/security-log.e2e-spec.ts` VX26, V02 |
 | 7 | `requestId` w logach i odpowiedziach błędów (korelacja) | K | D19 | ZROBIONE | `request-id.ts`, `logger.options.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34, D17 |
-| 8 | retencja 90 dni | C | D15 | PLAN | |
+| 8 | retencja 90 dni | C | D15, D44 | ZROBIONE (skrypt; harmonogram na serwerze: SD16) | `db/maintenance/retention.sql`; VX27 ręcznie; `11` §7.2 |
 | 9 | centralny system logów (Loki/ELK), SIEM | - | - | DŁUG | scenariusz wdrożenia |
 
 ## A10:2025 - Mishandling of Exceptional Conditions

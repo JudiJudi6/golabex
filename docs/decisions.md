@@ -1134,8 +1134,8 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
 2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
    Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
 3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. Produkcja bez HTTPS nie jest
-   możliwa do skonfigurowania: `http://…`, port albo ścieżka w `APP_DOMAIN` dają zły `APP_ORIGIN`, backend odmawia startu (D19), a
-   Caddy czeka na zdrowy backend.
+   możliwa do skonfigurowania: `http://…` albo ścieżka w `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy
+   backend.
 4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
    warstwą jest `parseConfig` (D19), który sprawdza też format.
 5. **Jeden `Caddyfile`** dla obu środowisk. Z nazwą domeny Caddy sam pobiera certyfikat (ACME), przekierowuje HTTP → HTTPS (308) i przyjmuje
