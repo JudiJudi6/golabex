@@ -1296,8 +1296,8 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
 6. Użycie linku zaczyna się od blokady wiersza konta, więc dwa linki użyte naraz czekają na siebie, zamiast się zakleszczyć.
 
 **Ograniczenie (SD43).** Właściciel adresu, który kliknie link weryfikacyjny do konta założonego przez kogoś innego, aktywuje konto z
-hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin` i `--reset-mfa`
-dotyczą administratorów, więc dla kupującego zostaje ręczna zmiana w bazie). Podpowiedź na ekranie logowania („potwierdź adres”) może
+hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin --reset-mfa` działa dla
+każdego konta). Podpowiedź na ekranie logowania („potwierdź adres”) może
 do takiego kliknięcia zachęcić.
 
 **Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
@@ -1349,3 +1349,33 @@ administrator (`EMAIL_SUPPRESSED`).
    mówi operatorowi, czy zawiodła blokada, zakleszczenie czy pula.
 
 **Weryfikacja.** VE48-VE51, V34, P34, VX06. **OWASP.** A01 (CWE-601), A02, A09, A10; API4:2023.
+
+## D50 - Obrazy uruchomieniowe bez menedżerów pakietów -> PRZYJĘTE (2026-12-26, E8)
+
+**Problem.** Obraz bazowy `node:24-alpine` zawiera npm, npx, corepack i yarn. Aplikacja ich nie uruchamia, a Trivy znajduje w pakietach
+npm 29 znanych podatności na obraz (`10` §4.3). Są też gotowym narzędziem dla kogoś, kto wykona kod w kontenerze backendu: ten kontener ma
+wyjście do internetu, a `/tmp` jest zapisywalne. Obraz `migrate` powstawał z etapu budowania, więc miał dodatkowo pnpm, jego magazyn
+i pamięć podręczną oraz kod źródłowy.
+
+**Decyzja.**
+1. Ostatnie etapy obu Dockerfile usuwają `/usr/local/lib/node_modules`, `/opt/yarn-*` i polecenia `npm`, `npx`, `corepack`, `yarn`, `yarnpkg`.
+   Obraz bazowy i jego digest zostają te same co w etapie budowania.
+2. `migrate` ma własny etap z tej samej okrojonej bazy. Kopiuje z etapu budowania tylko `node_modules`, `package.json`, `prisma.config.ts`
+   i katalog `prisma`. Polecenie `prisma migrate deploy` nie potrzebuje menedżera pakietów, bo silniki Prismy są już w `node_modules`.
+3. Powłoka i busybox zostają: korzystają z nich `HEALTHCHECK` (`wget`), skrypt startowy obrazu Node i skrypt `.bin/prisma`.
+4. CI po zbudowaniu każdego obrazu sprawdza, że nie ma w nim tych poleceń i że proces nie działa jako root.
+
+**Ograniczenia.** Usunięcie w późniejszej warstwie nie zmniejsza obrazu: pliki zostają w warstwie bazowej, ale działający kontener ich nie widzi
+i nie może ich odzyskać. Atakujący, który wykonuje kod w Node, nadal może pobrać pliki przez `fetch`; decyzja usuwa gotowe narzędzia i podatny
+kod, a nie samą możliwość. CLI Prismy w `migrate` zachowuje ostrzeżenia z SD31.
+
+**Odrzucone.** Czysty Alpine ze skopiowanym plikiem `node` (drugi obraz z osobnym digestem i ręczne pilnowanie zgodności `libstdc++` i musl z
+wersją Node; oszczędza kilkadziesiąt MB); spłaszczenie przez `FROM scratch` i `COPY / /` (gubi zmienne i skrypt startowy obrazu, a
+backend i frontend przestają współdzielić warstwy); obraz distroless (glibc: inne binaria `sharp` i `argon2`, brak `wget` do healthchecku);
+usunięcie busyboksa (psuje punkt 3).
+
+**Weryfikacja.** VX28; Trivy przed i po w `10` §4.3.
+
+**OWASP.** A02 (CWE-1188), A03 (CWE-1395, CWE-1104).
+
+---

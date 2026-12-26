@@ -29,7 +29,7 @@ wersja odczytana z programu uruchomionego w tym obrazie. W lockfile jest 858 wpi
 
 | Komponent | Wersja | Digest obrazu (sha256) | Rola | Uwagi |
 |---|---|---|---|---|
-| Node.js (`node:24-alpine`) | 24.24.0, Alpine 3.25.1, OpenSSL 3.5.10, undici 7.30.4 | `deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f` | runtime backendu i frontu | linia LTS; obraz zawiera też npm 11.21.3 i corepack, których w działaniu nie używamy (§4.3) |
+| Node.js (`node:24-alpine`) | 24.24.0, Alpine 3.25.1, OpenSSL 3.5.10, undici 7.30.4 | `deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f` | runtime backendu i frontu | linia LTS; npm, npx, corepack i yarn z obrazu bazowego są usunięte z naszych obrazów uruchomieniowych (D50, §4.3) |
 | pnpm | 12.30.1 (`packageManager`) | - | menedżer pakietów | lockfile, blokada skryptów instalacyjnych, `minimumReleaseAge` (D21) |
 | PostgreSQL (`postgres:18-alpine`) | 18.7, Alpine 3.25.1 | `8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5` | baza danych | najnowsza wersja linii 18; `PGDATA` obrazu 18 to `/var/lib/postgresql/18/docker`, wolumen pod `/var/lib/postgresql` (ENG-33); obraz zawiera `gosu` 1.20 (§4.3) |
 | Caddy (`caddy:2-alpine`) | 2.11.9 (Go 1.27.3), Alpine 3.24.4 | `003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` | reverse proxy | D2; najnowsze wydanie Caddy, ale zbudowane starszym Go (§3.1) |
@@ -111,15 +111,24 @@ Nową akcję przypinamy po SHA z `gh api repos/<właściciel>/<repo>/git/ref/tag
 Data sprawdzenia wszystkich wierszy: **2026-12-26**. Zakresy wersji pochodzą z podanego źródła, nasza wersja z §2.
 `DOTYCZY` oznacza, że podatny kod jest w używanej wersji i nasza konfiguracja go używa.
 
-### 3.1. Dotyczące nas
+### 3.1. Dotyczące nas: Caddy
 
-| CVE | Komponent | Opis i zakres | Ocena |
+Lokalnie Caddy słucha zwykłego HTTP na `127.0.0.1`. W produkcji (`docker-compose.prod.yml`, D44) jest dostępny z internetu, kończy TLS i sam
+pobiera certyfikat (ACME). Dlatego oceniamy oba środowiska osobno. Źródła: podane ostrzeżenie, kod Caddy 2.11.9 i bibliotek w wersjach z jego
+`go.mod` (certmagic 0.25.6, acmez 3.1.7) oraz biblioteki Go 1.27.3. Awarii nie odtwarzaliśmy.
+
+| CVE | Opis i wersje naprawione | Lokalnie | Produkcja |
 |---|---|---|---|
-| [CVE-2026-97054](https://pkg.go.dev/vuln/GO-2026-6859) | biblioteka standardowa Go w Caddy 2.11.9 (Go 1.27.3; poprawka w 1.26.11 i 1.27.4) | wyścig w `net/http`: serwer HTTP/1 z limitem ciała (`MaxBytesReader`) może się zatrzymać, gdy czyta ciało żądania równolegle z zapisem nagłówków odpowiedzi | **DOTYCZY** (dostępność, bez wpływu na poufność i integralność). `caddy/Caddyfile` ustawia `request_body max_size` przed `reverse_proxy`, a Caddy 2.11.9 realizuje ten limit przez `http.MaxBytesReader` (`modules/caddyhttp/requestbody/requestbody.go`). Ocena wynika z kodu i konfiguracji; awarii nie odtwarzaliśmy. **ZAAKCEPTOWANE do wydania nowego obrazu** (SD31): nowszego obrazu nie ma; limitu nie usuwamy (ENG-17). Skutek ogranicza `restart: unless-stopped`; port jest wystawiony tylko na `127.0.0.1` |
-| [CVE-2026-97044](https://pkg.go.dev/vuln/GO-2026-7051) | `golang.org/x/net` 0.60.0 i biblioteka standardowa Go w Caddy (poprawka: x/net 0.64.0) | nadmierne użycie CPU przy zamianie długiej nazwy hosta Unicode na ASCII | **DOTYCZY, ostrożnie**: nie ustaliliśmy, czy nazwa hosta z żądania dochodzi w Caddy do tej zamiany, więc nie wykluczamy wpływu na dostępność. **ZAAKCEPTOWANE do wydania nowego obrazu** (SD31) |
+| [CVE-2026-97054](https://pkg.go.dev/vuln/GO-2026-6859) | wyścig w `net/http`: serwer HTTP/1 z limitem ciała (`MaxBytesReader`) może się zatrzymać, gdy czyta ciało równolegle z zapisem nagłówków odpowiedzi; Go 1.26.11, 1.27.4 | **DOTYCZY**: `caddy/Caddyfile` ustawia `request_body max_size` przed `reverse_proxy`, a Caddy realizuje limit przez `http.MaxBytesReader` (`requestbody.go`); port tylko na `127.0.0.1` | **DOTYCZY**, z internetu i bez logowania: HTTP/1.1 jest włączone obok HTTP/2. Skutek: przerwa do restartu kontenera |
+| [CVE-2026-97044](https://pkg.go.dev/vuln/GO-2026-7051) | nadmierne użycie CPU przy zamianie długiej nazwy hosta Unicode na ASCII; Go 1.26.12, 1.27.5, `golang.org/x/net` 0.64.0 | **DOTYCZY, ostrożnie**: `net/http` zamienia nazwę hosta, wysyłając żądanie do backendu. Serwer Go odrzuca niedozwolone znaki w nagłówku `Host`, ale nie sprawdziliśmy wszystkich dróg | **DOTYCZY**: certmagic zamienia nazwę z powitania TLS (SNI) przy wyborze certyfikatu, czyli zanim zadziała jakikolwiek limit aplikacji (`handshake.go`, `getNameFromClientHello`) |
 
-**Zalecana naprawa:** podmienić digest `caddy:2-alpine`, gdy pojawi się obraz zbudowany Go ≥ 1.27.5 z `golang.org/x/net` ≥ 0.64.0
-(sprawdzenie: `caddy build-info`). Jeżeli przed wdrożeniem publicznym takiego obrazu nie będzie, zbudować Caddy samodzielnie z tymi wersjami.
+Obie podatności wpływają tylko na dostępność. Lokalnie **ZAAKCEPTOWANE do wydania nowego obrazu** (SD31). **W produkcji trzeba je usunąć przed
+wdrożeniem publicznym.** `restart: unless-stopped` oraz limity CPU i pamięci skracają skutki, ale ich nie usuwają. Limitu ciała nie zdejmujemy (ENG-17).
+
+**Zalecana naprawa:** podmienić digest `caddy:2-alpine` w obu plikach compose, gdy pojawi się obraz zbudowany Go ≥ 1.27.5 z
+`golang.org/x/net` ≥ 0.64.0 (sprawdzenie: `caddy build-info`). Stan na 2026-12-26: takiego obrazu nie ma. Tag nadal wskazuje nasz digest, najnowsze
+wydanie to 2.11.9, a definicja obrazu w Docker Official Images nie zmieniła się od 2026-11-05. Jeżeli przed wdrożeniem nic się nie zmieni, trzeba
+zbudować Caddy 2.11.9 samodzielnie z tymi wersjami (osobna decyzja, bo to kolejny obraz do aktualizowania).
 
 ### 3.2. Frontend: Next.js i React
 
@@ -217,7 +226,7 @@ potwierdzono 2026-12-25 w https://docs.stripe.com/currencies; nasz zakres 200-99
 | `deepmerge-ts` 7.1.5, `effect` 3.20.0 | [CVE-2026-40345](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [CVE-2026-121707](https://github.com/advisories/GHSA-7589-6fvf-x4pw) | `@prisma/config` | **NIE DOTYCZY UŻYCIA**: przetwarzają nasz `backend/prisma.config.ts` podczas migracji, bez danych użytkownika |
 | `glob` 10.5.0 i 13.0.7, `minimatch` 9.0.9 i 10.2.6 | [CVE-2026-118773](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), [CVE-2026-137196](https://github.com/advisories/GHSA-qxr8-q827-836c), [CVE-2026-118764](https://github.com/advisories/GHSA-g3hv-75wg-m249), [CVE-2026-140006](https://github.com/advisories/GHSA-c859-jr93-m5j4) | `jest`, `eslint`, `typescript-eslint` | **NIE DOTYCZY UŻYCIA**: tylko testy i lint na naszych wzorcach |
 
-W obrazie `golabex-backend` nie ma żadnego z tych pakietów (Trivy i przegląd `node_modules`). Są w obrazie `golabex-migrate`,
+W obrazie backendu nie ma żadnego z tych pakietów (Trivy i przegląd `node_modules`). Są w obrazie `migrate`,
 który wykonuje migracje i kończy działanie. Aktualizacja CLI Prismy jest wstrzymana (§2.2): **ZAAKCEPTOWANE** (SD31).
 
 ### 4.3. Trivy: obrazy
@@ -226,8 +235,10 @@ Liczby to unikalne identyfikatory. Trivy liczy każdy pakiet osobno, więc jego 
 
 | Obraz | Pakiety systemowe | Programy i pakiety npm |
 |---|---|---|
-| `node:24-alpine`, `golabex-backend`, `golabex-frontend` | 4 (busybox) | 29, wszystkie w npm 11.21.3 z obrazu bazowego; 0 w zależnościach aplikacji |
-| `golabex-migrate` | 4 (busybox) | 34: 29 z npm i ostrzeżenia z §4.2 (część identyfikatorów wspólna) |
+| `node:24-alpine` | 4 (busybox) | 29, wszystkie w npm 11.21.3 |
+| backend | 4 (busybox) | przed D50: 29 (383 pakiety), po: **0** (237 pakietów) |
+| frontend | 4 (busybox) | przed D50: 29 (162 pakiety), po: **0** (16 pakietów) |
+| `migrate` | 4 (busybox) | przed D50: 34 (1129 pakietów), po: **9** (728 pakietów), tylko ostrzeżenia z §4.2 |
 | `postgres:18-alpine` | 5 (busybox, krb5) | 66 w `gosu` 1.20 (Go 1.24.6), w tym 1 krytyczne: CVE-2025-68121 |
 | `caddy:2-alpine` | 19 (OpenSSL 12, busybox 6, zlib 1) | 15 w programie `caddy` |
 | `axllent/mailpit` | 4 (busybox) | 0 |
@@ -235,19 +246,34 @@ Liczby to unikalne identyfikatory. Trivy liczy każdy pakiet osobno, więc jego 
 
 | Znalezisko | Ocena |
 |---|---|
-| npm w obrazach Node (`tar` 7.5.22: 23, oraz `glob`, `minimatch`, `promzard`, `postcss-selector-parser`) | **NIE DOTYCZY UŻYCIA**: kontenery uruchamiają `node dist/main.js`, `node frontend/server.js` i CLI Prismy, nigdy npm; `USER node`, system plików tylko do odczytu. Zalecenie: usunąć npm i corepack z końcowych etapów obu Dockerfile |
+| npm w obrazie bazowym Node (`tar` 7.5.22: 23, oraz `glob`, `minimatch`, `promzard`, `postcss-selector-parser`) | **USUNIĘTE** z obrazów uruchomieniowych (D50, VX28). Npm zostaje w etapie budowania, gdzie instaluje pnpm, a nie npm |
 | `gosu` w PostgreSQL | **NIE DOTYCZY UŻYCIA**: skrypt startowy wywołuje `gosu` tylko przy starcie jako root, a `docker-compose.yml` ustawia `user: postgres`; błędy dotyczą głównie sieci i TLS, których `gosu` nie używa |
 | krb5 w PostgreSQL (CVE-2026-155441) | **NIE DOTYCZY UŻYCIA**: błąd w `kadmind`, którego nie uruchamiamy |
 | busybox (CVE-2026-124747, CVE-2026-38753, CVE-2026-38755, CVE-2025-60876; w Caddy też CVE-2026-140044 i CVE-2026-38754) | **NIE DOTYCZY UŻYCIA**: błędy w `wget`, `awk`, `ash` i `httpd`; danych użytkownika do nich nie przekazujemy, a `wget` w `HEALTHCHECK` ma stały adres lokalny |
-| OpenSSL i zlib w obrazie Caddy | **NIE DOTYCZY UŻYCIA**: `caddy` to statyczny program Go, który nie ładuje tych bibliotek |
-| Caddy: CVE-2026-97054, CVE-2026-97044 | **DOTYCZY** (§3.1) |
-| Caddy: CVE-2026-97047, CVE-2026-97048 | **NIE DOTYCZY UŻYCIA**: wymagają złośliwej odpowiedzi serwera za proxy albo parsowania formularza; Caddy 2.11.9 parsuje tylko `Content-Type` odpowiedzi (`reverseproxy/streaming.go`), a za nim stoją wyłącznie nasze kontenery |
-| Caddy: CVE-2026-97049, 97050, 97053, 78661, 97045, 116585, 116586, 116587, 116591, 128085, GO-2026-5932 | **NIE DOTYCZY UŻYCIA**: dotyczą multipart, dekodowania JSON, klienta przez proxy HTTPS, parsera HTML, JOSE, zstd, OpenTelemetry i OpenPGP; `caddy/Caddyfile` ma tylko nagłówki, limity ciała i `reverse_proxy`, bez API administracyjnego, ACME, szablonów, kompresji i śledzenia |
 | Stripe CLI: osiem identyfikatorów biblioteki standardowej Go i `golang.org/x` | **ZAAKCEPTOWANE**: narzędzie tylko dev, z profilem `stripe`, bez wystawionego portu, z kluczem testowym; wersja 1.57.0 jest najnowsza |
+
+**Pozostałe znaleziska w obrazie Caddy**, osobno dla obu środowisk (zasady jak w §3.1):
+
+| Identyfikatory | Czego dotyczą | Lokalnie | Produkcja |
+|---|---|---|---|
+| OpenSSL (12), zlib (1) | biblioteki systemowe | **NIE DOTYCZY UŻYCIA**: `caddy` to statyczny program Go i ich nie ładuje | tak samo: TLS i ACME obsługuje `crypto/tls` z Go, nie OpenSSL |
+| [CVE-2026-97050](https://pkg.go.dev/vuln/GO-2026-7038) | dekodowanie złośliwego JSON (`encoding/json`) | **NIE DOTYCZY UŻYCIA**: Caddy nie dekoduje JSON z żądań, `admin off` | kod **jest używany**: klient ACME dekoduje odpowiedzi urzędu certyfikacji (`acmez/acme/http.go`). **ZAAKCEPTOWANE**: nadawcą jest tylko urząd (domyślnie Let's Encrypt) przez sprawdzony TLS |
+| [CVE-2026-97053](https://pkg.go.dev/vuln/GO-2026-7049) | klient HTTPS skonfigurowany z proxy `https://` | **NIE DOTYCZY UŻYCIA**: brak klienta HTTPS | klient HTTPS **jest używany** (ACME), ale compose nie ustawia żadnego proxy: **NIE DOTYCZY UŻYCIA** |
+| [CVE-2026-116585](https://github.com/go-jose/go-jose/security/advisories/GHSA-4w3g-jfj2-cw2q), [CVE-2026-116586](https://github.com/go-jose/go-jose/security/advisories/GHSA-vvm8-gf78-28g4), [CVE-2026-116587](https://github.com/go-jose/go-jose/security/advisories/GHSA-mgcc-cww5-fp2q) | `go-jose` 3.0.5 (JWE, JWK, JSON) | **NIE DOTYCZY UŻYCIA** | **NIE DOTYCZY UŻYCIA**: klient ACME podpisuje własnym kodem (`acmez/acme/jws.go`), bez `go-jose`. Biblioteka przychodzi ze `smallstep/certificates`, używanym przez wewnętrzny CA i serwer ACME Caddy, których z publiczną domeną nie włączamy |
+| [CVE-2026-97048](https://pkg.go.dev/vuln/GO-2026-7037), [CVE-2026-97049](https://pkg.go.dev/vuln/GO-2026-7039) | parsowanie formularzy, multipart i `httputil.ReverseProxy` | **NIE DOTYCZY UŻYCIA**: Caddy przekazuje ciała bez parsowania i ma własne proxy; parsuje tylko `Content-Type` odpowiedzi z naszych kontenerów | tak samo |
+| [CVE-2026-97047](https://pkg.go.dev/vuln/GO-2026-7052) | bardzo wiele trailerów od serwera za proxy | **NIE DOTYCZY UŻYCIA**: za Caddy stoją tylko nasze kontenery | tak samo, także przy HTTP/2 |
+| [CVE-2026-116591](https://github.com/klauspost/compress/security/advisories/GHSA-fpmh-frq8-7rj8) | dekompresja zstd | **NIE DOTYCZY UŻYCIA**: brak `encode`, ciał nie dekompresujemy | tak samo |
+| [CVE-2026-78661](https://pkg.go.dev/vuln/GO-2026-6860), [CVE-2026-97045](https://pkg.go.dev/vuln/GO-2026-6866), [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932) | parser HTML, OpenPGP | **NIE DOTYCZY UŻYCIA**: kod Caddy, certmagic i acmez ich nie importuje | tak samo |
+| [CVE-2026-128085](https://github.com/open-telemetry/opentelemetry-go/security/advisories/GHSA-q7gw-24fr-5p69) | atrybuty OpenTelemetry | **NIE DOTYCZY UŻYCIA**: brak dyrektywy `tracing` | tak samo |
+
+Źródła spoza Trivy (OSV dla wszystkich modułów z `caddy build-info` i repozytoria producentów) dodały: `go-chi/chi` 5.4.0
+([GO-2026-6824](https://pkg.go.dev/vuln/GO-2026-6824)), OpenTelemetry ([CVE-2026-128086](https://pkg.go.dev/vuln/GO-2026-6975)) i pięć ostrzeżeń `go-jose` 4.1.6 z
+2026-10-30 (poprawka w 4.1.7). W obu środowiskach **NIE DOTYCZY UŻYCIA**: `chi` jest importowany tylko przez serwer ACME, reszta jak w tabeli.
+Wyjątek to próba z lokalnym CA Caddy (VX27): wtedy działa kod `smallstep`, ale przetwarza tylko własne certyfikaty.
 
 ### 4.4. Ograniczenia analizy
 
 - Trivy nie zna wersji Caddy w obrazie (program zgłasza `(devel)`), a globalna baza GHSA nie miała najnowszych ostrzeżeń Next.js.
   Dlatego ostrzeżenia Caddy, Mailpit, Stripe CLI i Next.js sprawdziliśmy w repozytoriach producentów.
 - Oceny `NIE DOTYCZY UŻYCIA` i §3.1 wynikają z przeglądu kodu i konfiguracji, nie z prób ataku.
-- Skanowane obrazy `golabex-*` zbudowano lokalnie 2026-12-25. Po każdej przebudowie i przed oddaniem skan trzeba powtórzyć.
+- Obrazy backendu, frontendu i migracji zbudowano lokalnie 2026-12-26 z commita `bc82c48` i ze zmianą D50. Po każdej przebudowie i przed oddaniem skan trzeba powtórzyć.

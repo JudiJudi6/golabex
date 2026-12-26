@@ -81,6 +81,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F53 | dolny próg czasu odpowiedzi | `backend/src/common/http/response-floor.ts`, `backend/src/auth/auth.controller.ts` | E8 |
 | F54 | poprzednia sesja Stripe zamknięta przed nową | `backend/src/payments/checkout.service.ts` | E8 |
 | F55 | ponowne sprawdzenie konta przed założeniem sesji | `backend/src/auth/auth.service.ts` | E8 |
+| F56 | obraz uruchomieniowy bez menedżerów pakietów | `backend/Dockerfile` | E8 |
 
 ## Wpisy
 
@@ -237,7 +238,7 @@ V36 (trigger dla właściciela).
 ### F07 - Utwardzenie kontenerów i segmentacja sieci
 
 **Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L147-L153` (sieci),
-`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L19-L27`
+`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L26-L35`
 
 ```yaml
 x-hardening: &hardening
@@ -461,7 +462,7 @@ aktualny fragment: F34.
 **Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L98-L147`
 
 ```ts
-    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}`;
+    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}|${subject.route}`;
     const key = `${type}|${source}`;
     const now = Date.now();
     const current = this.windows.get(key);
@@ -472,7 +473,7 @@ aktualny fragment: F34.
 ```
 
 **Co robi:** `ORIGIN_REJECTED`, zły podpis webhooka i `LOGIN_FAILED` dla nieznanego e-maila są liczone per IP (dla IPv6 per /64), a `ACCESS_DENIED`
-per użytkownik i powód. Pierwsze zdarzenie zapisuje się od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
+per użytkownik, powód i trasa. Pierwsze zdarzenie zapisuje się od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
 wiersz podsumowania z `count`, jeśli było ich więcej niż jedno. Zamknięcie aplikacji zapisuje otwarte okna.
 
 **Dlaczego ważne:** zalew odrzuconych żądań nie zamienia się w zalew zapisów do bazy (A09, A06), a dziennik nadal
@@ -513,29 +514,39 @@ wywołania asynchroniczne bez obsługi.
 
 ### F28 - Limity wysyłki e-maili per odbiorca i dzienny budżet
 
-**Plik i wiersze:** `backend/src/mail/mail.service.ts:L49-L77`, `backend/src/mail/mail.constants.ts:L11`
+**Plik i wiersze:** `backend/src/mail/mail.service.ts:L64-L87`, `backend/src/mail/mail.constants.ts:L10-L25`
 
 ```ts
     const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    const bulk = BULK_TEMPLATES.has(template);
     const { dailyBudget } = this.config.mail;
     if (budgeted && this.dailyCount.count >= dailyBudget) {
       return false;
     }
-    if (bulk && this.dailyCount.bulk >= Math.floor(dailyBudget * BULK_BUDGET_SHARE)) {
+    if (pool !== undefined && this.dailyCount.pools[pool] >= Math.floor(dailyBudget * BUDGET_POOL_SHARES[pool])) {
       return false;
     }
     this.prune(now);
-    const key = `${template}|${to.toLowerCase()}`;
-    const recent = this.recentSends.get(key) ?? [];
-    if (recent.length >= MAIL_LIMITS_PER_HOUR[template]) {
+    const key = rateKey(to, template);
+    const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
+    const recent = (this.recentSends.get(key) ?? []).filter((time) => now - time < window);
+    if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
       return false;
     }
+    this.recentSends.set(key, [...recent, now]);
+    if (budgeted) {
+      this.dailyCount.count += 1;
+    }
+    if (pool !== undefined) {
+      this.dailyCount.pools[pool] += 1;
+    }
+    return true;
+  }
 ```
 
 **Co robi:** każdy szablon ma limit na odbiorcę na godzinę (weryfikacja 3, reset 3, zmiana hasła 3, próba
 rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. E-maile, które obcy może wywołać masowo
-(weryfikacja, próba rejestracji, przebicie), mają dostęp tylko do połowy budżetu (D48, P78). Wiadomość ponad limit nie wychodzi i zapisuje
+(weryfikacja, próba rejestracji, przebicie, reset konta niepotwierdzonego), mają dostęp tylko do połowy budżetu, a resety do ćwierci (D48, P78).
+Okno limitu resetów (30 min) jest równe życiu linku, więc odmowa znaczy, że w skrzynce są działające linki (D47 p.5). Wiadomość ponad limit nie wychodzi i zapisuje
 `EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED`.
 
 **Dlaczego ważne:** formularze publiczne (rejestracja, reset, ponowna weryfikacja) nie stają się narzędziem do
@@ -544,7 +555,7 @@ zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, 
 **Mechanizm biblioteki:** brak; wysyłka przez `fetch` bez SDK (R1 w `design/auth.md`), z limitem czasu
 `AbortSignal.timeout`.
 
-**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE47 (rezerwa), VE14 (ponowna
+**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE47 (pule), VE45 (okno resetu), VE43 (nieudana wysyłka nie zużywa limitu), VE14 (ponowna
 próba i `EMAIL_FAILED` bez tokenu), V19.
 
 ### F29 - Token z fragmentu URL i formularze czytane przy wysłaniu
@@ -863,21 +874,25 @@ VE27; binarka ręcznie 2026-12-24 (`12-weryfikacja.md` VE27).
 ### F37 - Frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED`
 
 **Plik i wiersze:** `frontend/lib/auth-routing.ts:L6-L15`, `frontend/components/admin-mfa-gate.tsx:L8-L20`,
-`frontend/lib/api-client.ts:L28`, `:L51-L59`
+`frontend/lib/api-client.ts:L28`, `:L56-L66`
 
 ```ts
-if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
-  const failure = await failureOf(response);
-  if (failure.code !== 'UNAUTHENTICATED' || (!(await refreshOnce()) && !optionalSession)) {
-    throw failure;
-  }
-  response = await send(path, method, body);
-}
+    if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
+      const failure = await failureOf(response);
+      if (failure.code !== 'UNAUTHENTICATED') {
+        throw failure;
+      }
+      const refreshFailure = await refreshOnce();
+      if (refreshFailure !== null && !optionalSession) {
+        throw refreshFailure.status === 401 ? failure : refreshFailure;
+      }
+      response = await send(path, method, body);
+    }
 ```
 
 **Co robi:** po haśle z `mfaRequired` klient przechodzi na `/login/mfa?next=…`; `AdminMfaGate` w głównym layoucie
 przekierowuje admina bez MFA na `/account/security?setup=required` z każdej innej strony. Klient API odświeża sesję
-i powtarza żądanie tylko po kodzie `UNAUTHENTICATED`; `/auth/login`, `/auth/mfa/verify` i `/auth/refresh` nie są
+i powtarza żądanie tylko po kodzie `UNAUTHENTICATED`; odświeżenie zatrzymane przez 429 albo 503 zgłasza ten błąd zamiast udawać brak sesji; `/auth/login`, `/auth/mfa/verify` i `/auth/refresh` nie są
 ponawiane.
 
 **Dlaczego ważne:** jedna próba hasła albo kodu użytkownika to jedna porażka w liczniku blokady, a nie dwie (P57,
@@ -887,7 +902,7 @@ D30). Przekierowanie admina to tylko UX: serwer egzekwuje MFA admina regułą w 
 **Mechanizm biblioteki:** `router.replace` z Next.js App Router zmienia trasę bez nowego wpisu w historii, więc
 przycisk „wstecz” nie wraca na stronę, z której admin został przekierowany.
 
-**Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2; `/qa`
+**Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2, VX14 ×3; `/qa`
 2026-12-24 (C1, C2, C9).
 
 ### F38 - `RolesGuard`: jawne role na każdej trasie, MFA admina z czterema wyjątkami
@@ -1415,7 +1430,7 @@ obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
 
 ### F21 - Checkout z kwotą z bazy
 
-**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L27-L62`, `L111-L125`
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L27-L62`, `L116-L130`
 
 ```ts
   async start(user: AuthUser, auctionId: string): Promise<{ url: string }> {
@@ -1669,7 +1684,7 @@ powstała nowa sesja. Zablokowana aukcja zostaje `BLOCKED`.
 
 ### F48 - Wspólna transakcja z limitem czekania na blokadę
 
-**Plik i wiersze:** `backend/src/prisma/locking-transaction.ts:L7-L26`
+**Plik i wiersze:** `backend/src/prisma/locking-transaction.ts:L6-L22`
 
 ```ts
 export async function lockingTransaction<T>(
@@ -1686,16 +1701,13 @@ export async function lockingTransaction<T>(
     if (isDeadlock(error) && retryDeadlock) {
       return lockingTransaction(prisma, work, false);
     }
-    if (isDeadlock(error) || isDatabaseBusy(error)) {
-      throw new ApiError('SERVICE_BUSY');
-    }
     throw error;
   }
 }
 ```
 
 **Co robi:** oferta, checkout, webhook i wygaszanie używają tej samej funkcji: czekanie na blokadę najwyżej 2 s, jedno ponowienie po
-zakleszczeniu, potem 503 `SERVICE_BUSY`.
+zakleszczeniu. Błąd idzie dalej w oryginalnej postaci, a globalny filtr zamienia go na 503 `SERVICE_BUSY` i zapisuje przyczynę w logu.
 
 **Dlaczego ważne:** bez limitu jedna wisząca transakcja zajęłaby całą pulę połączeń (T27). Stała kolejność blokad (użytkownik → aukcja → płatność →
 sesje, D9) zapobiega zakleszczeniom, a ponowienie jest drugą linią. Webhook odpowiada wtedy 503, więc Stripe wyśle zdarzenie ponownie.
@@ -2099,7 +2111,7 @@ czeka tak samo tylko przy niepowodzeniu.
 
 ### F54 - Poprzednia sesja Stripe zamknięta przed nową
 
-**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L97-L109`
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L102-L114`
 
 ```ts
   private async closePrevious({ attemptId, stripeSessionId }: PreviousSession): Promise<void> {
@@ -2155,3 +2167,21 @@ wszystkie sesje, ale bez tego sprawdzenia chwilę później powstałaby nowa, na
 unieważnia świeżą sesję.
 
 **Test:** VE46 w `backend/test/auth.e2e-spec.ts`.
+
+### F56 - Obraz uruchomieniowy bez menedżerów pakietów
+
+**Plik i wiersze:** `backend/Dockerfile:L13-L24`, `frontend/Dockerfile:L11-L12`
+
+```dockerfile
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
+RUN rm -r /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+```
+
+**Co robi:** z tej okrojonej bazy powstają obrazy backendu i migracji; frontend ma ten sam krok w swoim Dockerfile. `migrate` dostaje z etapu
+budowania tylko `node_modules`, konfigurację Prismy i migracje.
+
+**Dlaczego ważne:** Trivy znajdował 29 podatności w npm, którego nikt nie uruchamia; teraz w pakietach backendu i frontendu jest 0 (A02, A03, D50, P79).
+
+**Mechanizm Dockera:** plik usunięty w późniejszej warstwie zostaje w warstwie bazowej, więc obraz nie maleje, ale kontener go nie widzi.
+
+**Test:** VX28.

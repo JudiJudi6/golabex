@@ -264,7 +264,7 @@ Doprecyzowania wobec projektu, wszystkie w obrębie decyzji D3, D15, D19, D22, D
    przedłuży sesji w nieskończoność.
 2. **`ACCESS_DENIED` dla złego podpisu JWT i `LOGIN_FAILED` agregowane per IP** (mechanizm R2): pierwszy wiersz od
    razu, podsumowanie z licznikiem po oknie 60 s albo przy zamknięciu procesu.
-3. **Limit maila „password changed”: 3/h na odbiorcę** (`MAIL_LIMITS_PER_HOUR`), jak pozostałe maile resetu.
+3. **Limit maila „password changed”: 3/h na odbiorcę** (`MAIL_LIMITS_PER_WINDOW`), jak pozostałe maile resetu.
 4. **Kolejność zamykania**: zdarzenia zagregowane i zadania po commicie spłukiwane w `beforeApplicationShutdown`,
    rozłączenie Prismy w `onApplicationShutdown` (Nest wywołuje haki modułów globalnych w kolejności, która
    rozłączyłaby bazę przed flushem).
