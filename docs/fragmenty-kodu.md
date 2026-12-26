@@ -10,8 +10,8 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
    `09-katalog-podatnosci.md`). Zmiana kodu = aktualizacja zakresu wierszy w tej samej turze.
 2. Format wpisu:
    - **ID i tytuł** (`F01 - Weryfikacja podpisu webhooka Stripe`)
-   - **Plik i wiersze**: `backend/src/payments/stripe-webhook.controller.ts:L12-L40` (po utworzeniu repo:
-     pełny link do GitHuba z hashem commita, żeby wiersze się nie przesunęły)
+   - **Plik i wiersze**: `backend/src/payments/stripe-webhook.controller.ts:L12-L40`; pełne linki do
+     GitHuba z hashem commita są w `raport.md`
    - **Fragment** (najkrótszy, który pokazuje mechanizm)
    - **Co robi**: 2-4 zdania
    - **Dlaczego ważne dla bezpieczeństwa GołąbEx**: zagrożenie (T..), kategoria OWASP, decyzja (D..)
@@ -22,9 +22,9 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
    - **Autor**: członek zespołu (do podziału prac i obrony)
 3. Na koniec wybieramy do raportu ok. 15-20 najważniejszych; reszta zostaje jako materiał na obronę.
 
-## Planowane wpisy
+## Spis wpisów
 
-| ID | Fragment | Plik (docelowo) | Etap |
+| ID | Fragment | Plik | Etap |
 |---|---|---|---|
 | F01 | walidacja konfiguracji przy starcie | `backend/src/config/app-config.ts`, `backend/src/main.ts` | E0 |
 | F02 | globalne guardy i `@Public()` | `backend/src/app.module.ts`, `backend/src/common/auth/*` | E0/E1 |
@@ -85,9 +85,10 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 
 ## Wpisy
 
-Zakresy wierszy według commita `760b26e` na gałęzi `feat/e0a-skeleton`. Po utworzeniu repozytorium GitHub
-zamieniamy je na linki z hashem. Autor wszystkich wpisów E0a: do ustalenia przy podziale prac (obszar osoby C
-w `14-plan-implementacji.md`).
+Zakresy wierszy we wszystkich wpisach zgadzają się z commitem `a3bda1b` (sprawdzone 2026-12-26). Osoby A, B i C to obszary
+z `14-plan-implementacji.md`; kto za który odpowiada, ustala zespół przy podziale prac.
+
+Wpisy E0a to obszar osoby C.
 
 ### F01 - Walidacja konfiguracji przy starcie (fail closed)
 
@@ -262,8 +263,8 @@ prawdziwy IP klienta.
 
 ### F12 - OriginGuard (CSRF)
 
-**Plik i wiersze:** `backend/src/common/auth/origin.guard.ts:L16-L26` (commit `5ef8871`; od E1 odrzucenie zapisuje
-zagregowane `ORIGIN_REJECTED`, F26),
+**Plik i wiersze:** `backend/src/common/auth/origin.guard.ts:L19-L29` (odrzucenie zapisuje zagregowane
+`ORIGIN_REJECTED`, F26),
 `backend/src/common/http/json-only.middleware.ts:L8-L19`
 
 ```ts
@@ -285,8 +286,7 @@ poprawnego `Origin`, ani JSON-a bez preflightu. Trzecia warstwa to `SameSite=Str
 
 ## Wpisy E1
 
-Zakresy wierszy według commita `5ef8871` na gałęzi `feat/e1-auth`. Obszar osoby A (uwierzytelnianie, sesje,
-reset hasła, polityka haseł) w `14-plan-implementacji.md`, oprócz F25-F27 (dziennik zdarzeń: osoba C).
+Obszar osoby A (uwierzytelnianie, sesje, reset hasła, polityka haseł), oprócz F25-F27 (dziennik zdarzeń: osoba C).
 
 ### F08 - Argon2id, semafor i weryfikacja z atrapą
 
@@ -582,11 +582,7 @@ a kontrolowany `<input value>` przy hydratacji nadpisuje DOM stanem Reacta.
 
 ## Wpisy E2
 
-Zakresy wierszy według stanu gałęzi `feat/e2-mfa` po poprawkach z `/review` i `/cso` (D33). Obszar osoby A (uwierzytelnianie, sesje, MFA)
-w `14-plan-implementacji.md`; F36 dotyka też obszaru osoby C (admin). Poprawka D33 z przeglądu `/cso` E2 (blokada
-sprawdzana i zapisywana atomowo w `LockoutService.attempt()`) zmienia `lockout.service.ts`, `auth.service.ts`
-i ścieżki step-up, a przegląd zmienia też `admin-accounts.service.ts` (`resetMfa` odmawia, gdy MFA wyłączone): po
-commicie poprawek F33, F34 i F36 (zakresy i treść) oraz zakresy w `mfa.service.ts` do aktualizacji.
+Obszar osoby A (uwierzytelnianie, sesje, MFA); F36 dotyka też obszaru osoby C (admin). F33, F34 i F36 opisują stan po decyzji D33.
 
 ### F14 - Szyfrowanie sekretu TOTP: AES-256-GCM z bajtem wersji
 
@@ -1064,8 +1060,7 @@ niewidoczna. Znalezione w /review E3. D35, P63.
 
 ## Wpisy E4
 
-Zakresy wierszy według gałęzi `feat/e4-auctions` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar
-osoby B w `14-plan-implementacji.md`).
+Obszar osoby B.
 
 ### F16 - Warunek właściciela w zapytaniu z blokadą wiersza
 
@@ -1292,8 +1287,7 @@ zdjęć, bo drugi sprawdzian działa pod blokadą wiersza. Klucz obiektu tworzy 
 
 ## Wpisy E5
 
-Zakresy wierszy według gałęzi `feat/e5-bidding` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar
-osoby B w `14-plan-implementacji.md`).
+Obszar osoby B.
 
 ### F18 - Oferta w transakcji z blokadą wiersza i czasem odczytanym po blokadzie
 
@@ -1420,8 +1414,7 @@ go nie dotyczy), więc sprawdzenie musi zrobić serwer. Globalne guardy Nest dzi
 
 ## Wpisy E6
 
-Zakresy wierszy według gałęzi `feat/e6-payments` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (F23 i F48
-obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
+F23 i F48: obszar osoby B; pozostałe: osoby C.
 
 ### F21 - Checkout z kwotą z bazy
 
@@ -1714,8 +1707,7 @@ zmienionego ustawienia.
 
 ## Wpisy E7
 
-Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar osoby C w
-`14-plan-implementacji.md`).
+Obszar osoby C.
 
 ### F24 - Alerty `HIGH` z odczytu dziennika
 
@@ -1939,7 +1931,7 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 
 ## Wpisy E0b
 
-Zakresy wierszy według gałęzi `feat/e8-ci-fixes`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
+Obszar osoby C.
 
 ### F51 - CI: minimalne uprawnienia, audyt w dwóch krokach, zakazy we froncie
 
@@ -2028,12 +2020,12 @@ Reguły ESLint odrzucają surowy HTML w każdej z czterech postaci (atrybut, pol
 
 **Mechanizm biblioteki:** `--ignore-workspace` każe pnpm pominąć `pnpm-workspace.yaml`, w którym jest `audit.ignore`.
 
-**Test:** VX05 w `scripts/check-frontend.test.mjs`, VX05 i VX06 w `scripts/eslint-rules.test.mjs`, V45 (polecenia uruchomione lokalnie; pierwszy
-przebieg na GitHubie jeszcze się nie odbył).
+**Test:** VX05 w `scripts/check-frontend.test.mjs`, VX05 i VX06 w `scripts/eslint-rules.test.mjs`, V45 (lokalnie i w CI:
+[przebieg 51970636932](https://github.com/JudiJudi6/golabex/actions/runs/51970636932)).
 
 ## Wpisy E8
 
-Zakresy wierszy według gałęzi `feat/e8-hardening`. Autor: do ustalenia przy podziale prac.
+Etap wspólny; obszar wynika z zabezpieczenia.
 
 ### F52 - Produkcja: jedna domena, TLS, HSTS i odmowa startu bez konfiguracji
 

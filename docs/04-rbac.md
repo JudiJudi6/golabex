@@ -45,7 +45,7 @@ Uprawnienia są nazwane, żeby tabela dała się porównać z kodem (`@Roles(...
 
 Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
 
-## 3. Realizacja w kodzie (plan)
+## 3. Realizacja w kodzie
 
 ```
 Żądanie → IpThrottlerGuard → OriginGuard → JwtAuthGuard → RolesGuard → UserThrottlerGuard → ValidationPipe → Controller → Service
@@ -58,7 +58,7 @@ Legenda: ✔ dozwolone, ✘ jawnie zabronione (test negatywny), - nie dotyczy.
                                                            (D6 p.8, E3)
 ```
 
-| Element | Gdzie (docelowo) | Zasada |
+| Element | Gdzie | Zasada |
 |---|---|---|
 | `@Public()` | `backend/src/common/auth/public.decorator.ts` | jawne oznaczenie wyjątku od deny-by-default |
 | `JwtAuthGuard` | `backend/src/common/auth/jwt-auth.guard.ts` | weryfikacja JWT (alg, iss, aud, exp) + sesja i użytkownik z bazy |
