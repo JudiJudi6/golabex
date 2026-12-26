@@ -216,3 +216,17 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   ekranu dziennika, a `/review` brak ostrzeżenia, że blokady zakończonej aukcji nie da się cofnąć. Wszystkie są poprawione. Ograniczenia:
   `/review` zrobił autor kodu, `/cso` był częściowy i tylko statyczny (0 ustaleń).
 - **Dług:** alert może się powtórzyć po restarcie (SD42), podpisany URL zdjęcia działa do 5 minut po blokadzie (SD38), brak outboxa e-maili (SD04).
+
+### E8 Utwardzenie i weryfikacja (w toku, stan na 2026-12-26)
+
+- **Niezależny przegląd:** po E7 kod przejrzeli dwaj recenzenci, którzy go nie pisali. Znaleźli błędy, których nie wykryły ani testy, ani
+  wcześniejsze przeglądy autora. Najważniejsze: możliwa podwójna zapłata przy spóźnionym webhooku (P75, D46), przekierowanie na obcą stronę po
+  logowaniu (P34), trwałe zablokowanie odzyskania cudzego konta (P74), enumeracja kont przez rejestrację i logowanie (P73) oraz komenda
+  `create-admin`, która nie startowała od E5. Wszystkie są poprawione i mają test (`12` §3.9).
+- **Wniosek o testach:** `create-admin` miał test serwisu, ale nie uruchamianego programu. Od teraz test buduje program i uruchamia go jako
+  osobny proces (VX04).
+- **Pomiar kanału czasowego:** sam czas odpowiedzi `forgot-password` rozróżniał konta w 99,8% porównań, mimo identycznej treści. Dolny próg
+  300 ms sprowadził to do poziomu zgadywania (V14, D45).
+- **Podatności komponentów:** pełna analiza w `10`. Dwie podatności obrazu Caddy (dostępność) nie mają jeszcze poprawionego obrazu (SD31).
+- **Dług:** próg czasu nie chroni pod dużym obciążeniem (SD27), konto założone na cudzy adres można nieświadomie aktywować (SD43), rejestracje
+  mogą zużyć połowę budżetu e-maili (SD44).

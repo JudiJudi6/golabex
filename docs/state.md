@@ -22,30 +22,28 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#8 (do E6 włącznie) scalone do `main`.
-E7 czeka na scalenie w PR #9 (lokalna gałąź `main` jest nieaktualna). Prace E0b i E8 idą równolegle na gałęziach opartych na E7.
-Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo, zamykanie, płatność i wygaszanie,
-zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
-Płatność i wygaszenie sprawdzone na koncie testowym Stripe (`12` §3.7).
-Testy 2026-12-25: backend unit 216, e2e 438, frontend 163; lint i typecheck czyste.
-Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8` oraz starsze
+E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#9 (do E7 włącznie) scalone do `main`.
+E0b i E8 w toku na osobnych gałęziach. Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo,
+zamykanie, płatność i wygaszanie, zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
+Niezależny przegląd całego kodu zrobiony, ustalenia poprawione (`12` §3.9, D45-D49).
+Testy 2026-12-26 na `feat/e8-hardening`: backend unit 247, e2e 457, frontend 170; lint i typecheck czyste.
+Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8`, `qa-e8-admin-1` oraz starsze
 `qa-*`; hasła nie są zapisane w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
 
 ## W toku
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E7 | PR #9 | czeka na scalenie | scala użytkownik |
-| E0b: CI | gałąź `feat/e0b-ci` (worktree) | w toku | przegląd wyniku, potem PR |
-| E8: analiza CVE | gałąź `docs/e8-cve-analysis` (worktree) | w toku | scalenie do `feat/e8-hardening` |
-| E8: `docker-compose.prod.yml`, `11` | gałąź `feat/e8-production-compose` (worktree) | w toku | scalenie do `feat/e8-hardening` |
-| E8: niezależny przegląd kodu (dwa zakresy) | bez gałęzi, tylko odczyt | w toku | poprawki na `feat/e8-hardening` |
+| E0b: CI | gałąź `feat/e0b-ci` (worktree) | w toku | przegląd wyniku, potem osobny PR |
+| E8: `docker-compose.prod.yml`, retencja, `11` | gałąź `feat/e8-production-compose` (worktree) | w toku | scalenie do `feat/e8-hardening` |
+| E8: poprawki po niezależnym przeglądzie, analiza CVE | gałąź `feat/e8-hardening` (niewypchnięta) | zrobione | `/review` i `/cso` całej gałęzi, PR |
 
 ## Następny krok
 
-E0b (CI i łańcuch dostaw), nowa gałąź `feat/e0b-ci` od `main` po scaleniu E7: `.github/workflows/ci.yml` według D21 i wiersza E0b w `14`: akcje przypięte
-po SHA, `permissions: contents: read`, lint, typecheck, unit, e2e z Postgresem i rolami, `pnpm audit`, gitleaks, SBOM CycloneDX, kontrole VX05
-i VX06, Dependabot. Sprawdzenie: zielone CI na PR; wiersze V45, VX05, VX06 w `12` i A03 #1, #4-#6 w `08`. `/review` i `/cso` obowiązkowe.
+1. Scalić `feat/e8-production-compose` do `feat/e8-hardening` (możliwy konflikt w `backend/src/cli/create-admin.ts` i jego testach), pełne testy,
+   `/review` i `/cso` całej gałęzi, PR.
+2. E0b: przejrzeć `feat/e0b-ci`, osobny PR do `main`, zielone CI; wiersze V45, VX05, VX06 w `12` i A03 #1, #4-#6 w `08`.
+3. Reszta E8: przejście całej macierzy `12`, `/qa` całej aplikacji, kosmetyka ze „Znanych problemów”. Potem E9.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -66,7 +64,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Problem | Skutek | Od |
 |---|---|---|
-| Lista CVE w `10-komponenty-i-cve.md` §3 to kandydaci z wiedzy o historii komponentów, niepotwierdzeni w GHSA/NVD | nie można ich cytować w raporcie bez weryfikacji (E8) | 2026-12-23 |
 | Ciasteczka `Secure` na `http://localhost` nie działają w Safari (D3) | lokalnie używać Chrome/Firefox/Edge | 2026-12-23 |
 | Port 5432 na maszynie deweloperskiej zajęty przez lokalną usługę Postgres (Windows) | override z `DEV_DB_PORT=5433` w `.env` (wpisuje użytkownik) | 2026-12-23 |
 | Build obrazu frontendu wymaga dostępu do Google Fonts (`next/font/google`) | bez sieci (awaria DNS) `docker compose build frontend` pada; SD29 | 2026-12-23 |
@@ -74,10 +71,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E3 UI (/qa 2026-12-24, niskie): po zatwierdzeniu lub odrzuceniu wniosku fokus wraca na `body` (wyzwalacz znika z listy); przyczyna odrzucenia w tabeli ucięta (pełna w `title`) | dostępność i wygoda, bez wpływu na bezpieczeństwo; do ewentualnej poprawki przy `/design-review` | 2026-12-24 |
 | E3 UI (/design-review 2026-12-24, kosmetyka): nazwa użytkownika w nagłówku w `muted` wygląda jak nieaktywny link; komórki tabel wyrównane do góry przy przycisku 44 px; e-mail w dialogu przeglądu łamany w środku | wygląd, bez wpływu na bezpieczeństwo; `12` §3.4 | 2026-12-24 |
 | Pełne e2e na Windows padało natywnym błędem Node `0xC0000409` (w Git Bash exit 127) w losowym miejscu; od E4 T7 prawie zawsze: natywny dodatek (`sharp`, wcześniej rzadziej `argon2`) załadowany w kontekście vm jednego pliku Jest psuje proces po zniszczeniu tego kontekstu (bez `sharp` 7/7 zielonych, z `sharp` 1/3) | od E4 T8 każdy plik e2e w świeżym procesie (`maxWorkers: 1`, `workerIdleMemoryLimit: '1MB'` w `backend/test/jest-e2e.config.cjs`; dalej jeden plik naraz na wspólnej bazie): 6/6 pełnych przebiegów zielonych; SD36 | 2026-12-24 |
-| `/review` E4 niepełny: bez osobnych recenzentów (agenci tylko na prośbę użytkownika) i bez porównania z listą zadań planu | przegląd zrobił sam autor kodu; pełny przebieg do rozważenia w E8 | 2026-12-25 |
-| `/review` E5 zrobił sam autor kodu (bez niezależnego recenzenta, skan bramek gstacka nie działa na binarnych PDF/DOCX), a `/cso` E5 był częściowy i bez `--recheck` po poprawce | drugi przebieg do rozważenia w E8 | 2026-12-25 |
-| `/review` E6 zrobił sam autor kodu i jest zapisany jako niekompletny (żywa płatność sprawdzona dopiero po nim); `/cso` E6 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
-| `/review` E7 zrobił sam autor kodu i jest zapisany jako niekompletny; `/cso` E7 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
 | Po anulowaniu płatności komunikat „You can try again until …” powtarza termin podany tuż pod nim (/design-review E6) | kosmetyka | 2026-12-25 |
 | Pierwsza oferta złożona w innej karcie jest w historii „Bidder N” zamiast „You” do odświeżenia (/qa E5, niskie) | kosmetyka | 2026-12-25 |
 | „My auctions”: kolumna „Ends” pokazuje planowany koniec także dla zablokowanej aukcji | kosmetyka | 2026-12-25 |
@@ -92,7 +85,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, PR #2) | 2026-12-23 |
-| E0b CI i łańcuch dostaw | - (repozytorium GitHub już jest: `JudiJudi6/golabex`) | |
+| E0b CI i łańcuch dostaw | W TOKU (gałąź `feat/e0b-ci`) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, PR #3) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
@@ -100,13 +93,14 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
 | E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR #9) | 2026-12-26 |
-| E8 Utwardzenie i weryfikacja | - | |
+| E8 Utwardzenie i weryfikacja | W TOKU (gałąź `feat/e8-hardening`) | |
 | E9 Raport i obrona | - | |
 
 ## Ostatnio zrobione
 
 | Data | Co |
 |---|---|
+| 2026-12-26 | E8: dwa niezależne przeglądy kodu i poprawki (D45-D49, P73-P78, VE45-VE52), pomiar czasu odpowiedzi (V14), skan buildu frontendu (V43), analiza CVE (`10`) |
 | 2026-12-26 | E7 zamknięty (T8): `/qa` (ścieżka API dziennika, układ tabeli), `/design-review`, `/review` (nieodwracalność blokady, DR27), `/cso` (0 ustaleń, częściowy), dokumentacja; zakresy wierszy w `fragmenty-kodu.md` zgodne z kodem |
 | 2026-12-25 | E7 T1-T7: `AuctionModerationService`, moduł `reports`, `SecurityAlertsService`, przegląd dziennika, ekrany `/admin/reports` i `/admin/events`, zgłoszenie aukcji (D41, D42) |
 | 2026-12-25 | E6: próba na koncie testowym Stripe (karta 4242 → `PAID`, wygaszenie sesji), `--events` w kontenerze Stripe CLI |
@@ -121,7 +115,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-24 | E4 T10a-T10d (frontend): `money.ts`, `auction-time.ts`, `auctions.ts`, `revisions.ts`, `catalog-query.ts` z testami; `api-client` z `postForm`/`delete`; CSP `img-src` z originem `SUPABASE_URL` (`lib/csp.ts`, `photoOrigin` odrzuca hosty spoza `[a-z0-9.-]`); `AuctionImage`, `PhotoPlaceholder`, `AuctionCard`; katalog `/` z filtrami w adresie; strona aukcji z galerią, licznikiem wg `serverNow`, blokiem właściciela i dialogami publikacji/anulowania; nawigacja BREEDER i ADMIN (Auctions) |
 | 2026-12-24 | E4 T9: `seed-dev` dodaje siedem aukcji demo `breeder1` (szkic, trzy aktywne, bez ofert, anulowana, zablokowana) z historią zmian, idempotentnie; README; e2e każdy plik w osobnym procesie (SD36, commit `6333b64`) |
 | 2026-12-24 | E4 T8: `GET /account/auctions` (własne, także `DRAFT`, `payment: null`), `GET /admin/auctions` (wszystkie statusy, `q` po tytule/obrączce, okładka tylko dla aukcji widocznych dla admina) i `/:id/revisions`; blokada konta przełącza jego `ACTIVE` na `BLOCKED` w tej samej transakcji (R9, `seller-block.ts`), `blockedAuctions` w `ADMIN_ACTION`; e2e `auction-lists.e2e-spec.ts` ×10 |
-| 2026-12-24 | E4 T7: `POST /auctions/:id/photos` (multipart tylko na tej trasie, `FilesInterceptor` po guardach, `UserThrottlerGuard` 20/h/użytkownik, `UploadSlotInterceptor` 2 naraz, `image.ts`: sygnatura + `sharp` → WebP bez metadanych, 25 Mpx), wszystko albo nic z ponownym liczeniem pod blokadą, `DELETE /:id/photos/:photoId` z usunięciem obiektu po commicie; `sharp` 0.35.6 i `@types/multer` w `10` (multer 2.5.0, libwebp 1.6.0: CVE nie dotyczą wersji); `createApp(…, customize)` do podmiany providerów; e2e 242/242, unit 134/134 |
 
 ## Mapa repo
 
