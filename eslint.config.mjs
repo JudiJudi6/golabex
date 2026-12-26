@@ -30,6 +30,7 @@ const sharedRules = {
 };
 
 export default defineConfig(
+  { linterOptions: { noInlineConfig: true } },
   { ignores: ['**/node_modules/**', '**/dist/**', '**/.next/**', 'backend/src/generated/**', '**/next-env.d.ts'] },
   {
     files: ['**/*.{ts,tsx,mjs,cjs}'],

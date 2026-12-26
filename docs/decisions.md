@@ -1128,6 +1128,53 @@ wewnętrzną (kolejna treść, która może wyciec do sprzedawcy przez pomyłkę
 
 ---
 
+## D43 - CI na GitHub Actions: co blokuje scalenie i jak traktujemy znane podatności narzędzi -> PRZYJĘTE (2026-12-26, etap E0b)
+
+**Problem.** D21 p.5 wymaga `pnpm audit --audit-level=high`. Cztery ostrzeżenia `high` są znane i dotyczą tylko CLI Prismy (SD31), więc
+kontrola albo zawsze świeci na czerwono (i nikt jej nie czyta), albo ktoś ją wyłącza w całości. Drugi problem: samo CI jest celem
+ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z dostępem do repozytorium.
+
+**Decyzja.**
+1. **Audyt w dwóch krokach.** `pnpm audit --prod --ignore-workspace`: zależności produkcyjne, każdy poziom blokuje, a
+   `--ignore-workspace` pomija listę wyjątków, więc wyjątek dla narzędzia nigdy nie zasłoni podatności w produkcji. Potem
+   `pnpm audit --audit-level=high`: całość, `high` i `critical` blokują poza listą `audit.ignore` w `pnpm-workspace.yaml`. Na liście są
+   wyłącznie identyfikatory GHSA (nigdy pakiet ani poziom), każdy z oceną w `10` §4 i terminem w SD31. Log podaje liczbę pominiętych.
+   `moderate` w narzędziach wypisujemy, ale nie blokują (D21 p.5).
+2. `pnpm audit signatures`: podpisy rejestru npm dla wszystkich pakietów z lockfile'a. SBOM CycloneDX z `pnpm sbom`, bez nowego narzędzia.
+3. **Uprawnienia.** `permissions: contents: read` dla całego workflow, `persist-credentials: false`, zdarzenia `pull_request` i `push` na `main`.
+   Żadnych sekretów repozytorium i nigdy `pull_request_target`: PR z forka wykonuje cudzy kod, więc nie może dostać nic wartościowego.
+4. **Tylko akcje z organizacji `actions`**, przypięte po pełnym SHA (tabela w `10` §2.5). gitleaks to obraz po digest, uruchamiany bez sieci i z
+   repozytorium tylko do odczytu. Bez pamięci podręcznej zależności: zatruty cache przenosi się między przebiegami.
+5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę pnpm, a nie tylko inną wersję.
+6. **E2e na bazie z `docker-compose.yml`**, nie na `services:` w workflow: ten sam digest, skrypt ról i utwardzenie, bez drugiej kopii digestu.
+   Hasła losuje `pnpm env:init` na maszynie CI. Dwa shardy to dwie osobne maszyny, każda ze swoim Postgresem.
+   Healthcheck Postgresa pyta po TCP (`-h 127.0.0.1`): w czasie inicjalizacji obraz uruchamia tymczasowy serwer tylko na gnieździe, więc
+   dotychczasowa kontrola zgłaszała gotowość, zanim baza przyjmowała połączenia.
+   E2e nie wychodzi do sieci: `backend/test/block-fetch.ts` zastępuje `fetch` odrzuceniem, a testy podstawiają własne odpowiedzi. Wcześniej
+   testy bez atrapy poczty pytały DNS o `mailpit`; w kontenerze trwało to ponad 2 s na e-mail i 11 testów padało na limicie 5 s.
+7. **VX05 i VX06**: `scripts/check-frontend.mjs` jako część `pnpm lint` odrzuca to, czego ESLint nie widzi: pliki `route.*`, `pages/`,
+   `middleware.*`, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki JavaScript, których reguły ESLint nie obejmują. ESLint
+   dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
+8. gitleaks skanuje całą historię. Jeden fałszywy alarm (sam nagłówek JWT w przykładzie z `06`) jest w `.gitleaksignore` po
+   odcisku commit + plik + reguła + wiersz, a nie jako wyjątek dla pliku lub reguły.
+9. Dependabot: npm, Actions, Dockerfile i compose, raz w tygodniu, `cooldown` 3 dni jak `minimumReleaseAge`. Wersje główne obrazów `node` i `postgres`
+   pominięte: Node jest przypięty w `engines`, a zmiana wersji Postgresa wymaga migracji danych.
+
+**Ograniczenia.** SBOM i audyt obejmują npm, nie pakiety systemowe w obrazach (Trivy i OSV w E8, V45). Dependabot nie widzi digestu gitleaksa w
+poleceniu `docker run`: aktualizacja ręczna. Workflow nie wymusza sam siebie: blokadę scalenia daje dopiero ochrona gałęzi `main`
+z wymaganymi kontrolami, ustawiana przez właściciela repozytorium. Poprawki bezpieczeństwa Dependabota omijają `cooldown`, ale nie
+`minimumReleaseAge`: świeża wersja nadal wymaga procedury wyjątku z D21.
+
+**Odrzucone.** `--audit-level=critical` albo `continue-on-error` (ukrywa też nowe podatności); sam `--prod` (narzędzia budują obraz, więc nowa
+podatność w nich też ma zatrzymać scalenie); `pnpm/action-setup`, `gitleaks-action`, generatory SBOM (kolejne akcje firm trzecich, a
+wystarcza corepack, obraz i pnpm); nadpisanie wersji `mysql2` i `effect` przez `overrides` (inne wersje niż te, z którymi wydano Prismę).
+
+**Weryfikacja.** V45, VX05, VX06.
+
+**OWASP.** A03 (CWE-1395, CWE-1104), A08 (CWE-494, CWE-829), A02 (CWE-798 przez skan sekretów).
+
+---
+
 ## D44 - Produkcja jako nadpisanie compose: jedna domena, TLS i HSTS w Caddy, tylko porty 80/443 -> PRZYJĘTE (2026-12-26, E8)
 
 **Problem.** `docker-compose.yml` jest lokalny: HTTP na `127.0.0.1`, Mailpit bez uwierzytelnienia, certyfikaty w tmpfs, tryb i origin

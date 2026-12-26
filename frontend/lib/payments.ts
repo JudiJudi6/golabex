@@ -45,11 +45,11 @@ export function isPayable({ auctionBlocked, payment }: Pick<WonAuction, 'auction
   return !auctionBlocked && paymentPhase(payment, nowMs) === 'due';
 }
 
-export function closedNote({ status, dueAt }: Pick<SalePayment, 'status' | 'dueAt'>, nowMs: number): string {
+export function closedNote({ status, dueAt }: Pick<SalePayment, 'status' | 'dueAt'>, nowMs: number, timeZone?: string): string {
   if (Date.parse(dueAt) > nowMs) {
     return 'The sale was cancelled before the payment deadline.';
   }
-  const closed = `The payment window closed on ${formatDateTime(dueAt)}.`;
+  const closed = `The payment window closed on ${formatDateTime(dueAt, timeZone)}.`;
   return status === 'EXPIRED' ? `${closed} The sale was cancelled.` : closed;
 }
 

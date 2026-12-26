@@ -70,12 +70,12 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21 | PLAN | E0a: `--frozen-lockfile` w obu Dockerfile; CI w E0b |
+| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21, D43 | ZROBIONE | oba Dockerfile; `.github/actions/setup/action.yml`; pnpm przypięty skrótem sha512 w `packageManager` (pierwszy przebieg na GitHubie jeszcze się nie odbył) |
 | 2 | `minimumReleaseAge` (3 dni) | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`minimumReleaseAge: 4320`, `trustPolicy: no-downgrade`) |
 | 3 | skrypty instalacyjne zablokowane, jawna lista wyjątków | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`strictDepBuilds`, `allowBuilds`); build bez `ERR_PNPM_IGNORED_BUILDS` |
-| 4 | obrazy Dockera po digest, Actions po SHA | C | D21 | PLAN | E0a: obrazy po digest w `docker-compose.yml` i Dockerfile; Actions w E0b |
-| 5 | `pnpm audit`, Dependabot, gitleaks w CI | C | D21 | PLAN | |
-| 6 | SBOM CycloneDX generowany w CI | C | D21 | PLAN | |
+| 4 | obrazy Dockera po digest, Actions po SHA | C | D21, D43 | ZROBIONE | `docker-compose.yml`, oba Dockerfile, `.github/workflows/ci.yml`; lista akcji: `10` §2.5 |
+| 5 | `pnpm audit`, podpisy rejestru, Dependabot, gitleaks w CI | C | D21, D43 | PLAN | kod gotowy: `ci.yml` (`dependencies`, `secrets`), `.github/dependabot.yml`, wyjątki w `pnpm-workspace.yaml` (`audit.ignore`); polecenia sprawdzone lokalnie (V45), pierwszy przebieg na GitHubie jeszcze się nie odbył; F51 |
+| 6 | SBOM CycloneDX generowany w CI | C | D21, D43 | PLAN | kod gotowy: `pnpm sbom` i artefakt `sbom-cyclonedx` w `ci.yml`; plik wygenerowany lokalnie (CycloneDX 1.7, tylko npm), pierwszy przebieg na GitHubie jeszcze się nie odbył |
 | 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | ZROBIONE | `10-komponenty-i-cve.md` §2: wersje z `pnpm-lock.yaml` z rolą każdej zależności, §2.2 lista świadomie niedodanych |
 | 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | ZROBIONE | `10-komponenty-i-cve.md` §3, §4 (2026-12-26): `pnpm audit --prod` bez znalezisk, OSV i Trivy z oceną; dwie podatności w obrazie Caddy zaakceptowane do czasu nowego obrazu (SD31) |
 | 9 | ochrona repo: brak sekretów, chroniona gałąź `main`, PR z przeglądem | C | CLAUDE.md §7 | PLAN | |
@@ -178,7 +178,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 2 | idempotencja zdarzeń (`stripe_events`) i kontrola krzyżowa kwoty | K | D12 | ZROBIONE | `stripe-webhook.service.ts` (`once`, `assess`); `stripe-webhook.e2e-spec.ts` V27, V28; P17, F22 |
 | 3 | mass assignment (CWE-915): `whitelist` + `forbidNonWhitelisted` | K | D17 | ZROBIONE | `app.module.ts` (`whitelist`, `forbidNonWhitelisted`); `backend/test/http-baseline.e2e-spec.ts` D17 |
 | 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | ZROBIONE | `next/font` serwuje fonty z własnej domeny, CSP `font-src 'self'` w `frontend/proxy.ts` + `frontend/lib/csp.ts` |
-| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21 | PLAN | E0a: lockfile, digest obrazów; Actions i PR w E0b |
+| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21, D43 | PLAN | lockfile, digesty i SHA gotowe (A03 #1, #4), CI tylko z `contents: read` i bez sekretów; brakuje ochrony gałęzi `main` z wymaganymi kontrolami (ustawia właściciel repozytorium) |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
 
