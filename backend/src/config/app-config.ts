@@ -29,6 +29,7 @@ export type MailConfig =
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; errors: string[] };
 
 const NODE_ENVS: readonly NodeEnv[] = ['development', 'test', 'production'];
+const PRODUCTION_ORIGIN_PATTERN = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/;
 const MIN_JWT_SECRET_BYTES = 32;
 const MFA_KEY_BYTES = 32;
 const MIN_STORAGE_KEY_LENGTH = 32;
@@ -63,12 +64,8 @@ export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
     fail('APP_ORIGIN', 'must be an origin like https://example.com without path', 'use http://localhost:8080 locally');
   }
 
-  if (nodeEnv === 'production' && appOrigin.startsWith('http://')) {
-    fail('APP_ORIGIN', 'must use https in production', 'set APP_ORIGIN=https://<your domain>');
-  }
-
-  if (nodeEnv === 'production' && /:\d+$/.test(appOrigin)) {
-    fail('APP_ORIGIN', 'must not contain a port in production', 'set APP_DOMAIN to the bare domain');
+  if (nodeEnv === 'production' && appOrigin !== '' && !PRODUCTION_ORIGIN_PATTERN.test(appOrigin)) {
+    fail('APP_ORIGIN', 'must be https:// and one domain name without a port in production', 'set APP_DOMAIN to a lower-case domain, in Punycode if needed');
   }
 
   const databaseUrl = required('DATABASE_URL', 'docker compose builds it from DB_APP_PASSWORD');

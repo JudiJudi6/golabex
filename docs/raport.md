@@ -20,7 +20,7 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | gotowe, zgodność z trasami pilnuje test (VX16) |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | gotowe |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | gotowe (D1-D50) |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | gotowe: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70), E7 (F24, F49, F50; P71, P72), E0b i E8 (F51-F56; P73-P80); zostają linki z hashem commita |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | gotowe: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70), E7 (F24, F49, F50; P71, P72), E0b i E8 (F51-F56; P73-P81); zostają linki z hashem commita |
 | 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | gotowe, statusy przy każdym wierszu; CI (A03, A08) czeka na pierwszy przebieg na GitHubie |
 | 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje i analiza CVE z 2026-12-26 (`pnpm audit`: produkcja 0, 9 ostrzeżeń w narzędziach, ocenione; OSV i Trivy) |
 | 12. Weryfikacja | `12-weryfikacja.md` | gotowe: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25), E7 (V02, V37, VE38-VE44, VX26, `/qa` 2026-12-25), E0b i E8 (V14, V43, VX02, VX04-VX06, VX27, VX28, VE45-VE52) |
@@ -241,7 +241,13 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 - **Kopia i odtworzenie bazy (`11` §7, §10):** pierwsza wersja procedury odtwarzała kopię wprost na działającą bazę, więc ucięty plik zostawiał ją
   bez danych i bez triggera dziennika (P80). Teraz kopia trafia do nowej bazy, a nazwy zamienia się dopiero po udanym odtworzeniu. Próba lokalna:
   uszkodzone kopie nie ruszyły żywej bazy, sesje sprzed odtworzenia dostały 401, a konto zablokowane po wykonaniu kopii zostało zablokowane.
+  Blokady aukcji też powtarza się przed startem, bo harmonogram od razu zamyka zaległe aukcje i zwycięzca mógłby zapłacić za oszustwo.
   Sprawdzone też: aktualizacja (ok. 15 s przerwy), wycofanie, rotacja sekretów i retencja przy równoległych zapisach (najdłuższy 217 ms).
-- **Błąd konfiguracji znaleziony w próbie:** domena z portem `:80` włączała stronę bez szyfrowania. Backend odmawia teraz startu (VE51, D44 p.3).
+- **Błąd konfiguracji znaleziony w próbie:** domena z portem `:80` włączała stronę bez szyfrowania. Backend przyjmuje teraz w produkcji
+  tylko `https://` i jedną nazwę domeny (VE51, D44 p.3).
+- **Nieudana migracja (D44 p.16):** w pierwszej wersji procedury kładła stronę i blokowała wycofanie. Teraz migracja rusza przed podmianą kontenerów, więc przy
+  błędzie stara wersja działa dalej (sprawdzone na osobnym stosie). Każda nowa migracja ma mieć własną transakcję; to zasada, nie automatyczna kontrola.
+- **Wstrzyknięcie polecenia przez e-mail (P81):** procedura odtwarzania kazała wkleić adres konta do polecenia w powłoce roota, a poprawny adres może
+  zawierać `$(…)`. Znalazł to przegląd poprawek, przed jakimkolwiek wdrożeniem. Polecenia przyjmują teraz tylko identyfikatory.
 - **Dług:** próg czasu nie chroni pod dużym obciążeniem (SD27), konto założone na cudzy adres można nieświadomie aktywować (SD43), rejestracje
   mogą zużyć połowę budżetu e-maili (SD44), kopia bazy powstaje raz na dobę i jej brak nikogo nie alarmuje (SD45).

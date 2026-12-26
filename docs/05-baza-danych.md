@@ -6,7 +6,9 @@ Decyzje: D3, D5, D6, D9, D12, D15, D16, D26, D27, D28, D31. Silnik: PostgreSQL 1
 
 **Schemat zamrażamy w E0a**, przed rozdzieleniem torów pracy (ENG-26): pierwsza migracja zawiera wszystkie tabele
 z tego dokumentu, także te używane dopiero w E4-E7. Zmiana schematu po E0a = najpierw ten dokument, potem migracja
-(jedna migracja na PR; przy konflikcie rebase, usunięcie własnej migracji i ponowne `migrate dev`, DX-5).
+(jedna migracja na PR; przy konflikcie rebase, usunięcie własnej migracji i ponowne `migrate dev`, DX-5). **Każda nowa migracja zaczyna się od
+`BEGIN;` i kończy na `COMMIT;`**: Prisma nie cofa pliku, który padł w połowie (D44 p.16). Polecenie, którego nie da się wykonać w transakcji
+(`CREATE INDEX CONCURRENTLY`), jest jedynym w swojej migracji; po jego błędzie trzeba usunąć nieważny indeks.
 
 ## 1. Diagram ER
 

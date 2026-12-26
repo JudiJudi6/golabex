@@ -115,9 +115,10 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts` + `frontend/lib/csp.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
 | 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | ZROBIONE | `backend/src/mail/mail.templates.ts` (`escapeHtml`, linki tylko z `APP_ORIGIN`); `mail.service.spec.ts` |
 | 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | ZROBIONE | `logger.options.ts` (pino JSON, wartości jako pola) |
-| 9 | OS command injection (CWE-78) | - | - | NIE DOTYCZY | brak wywołań powłoki (`child_process`) w kodzie aplikacji; do potwierdzenia testem grep |
+| 9 | OS command injection (CWE-78) w kodzie | - | - | NIE DOTYCZY | brak modułu `child_process` w `backend/src` oraz `frontend/app`, `components` i `lib` (przeszukane 2026-12-26) |
 | 10 | LDAP, XPath, EL/OGNL injection | - | - | NIE DOTYCZY | brak tych interpreterów w stacku |
 | 11 | NoSQL injection | - | - | NIE DOTYCZY | tylko PostgreSQL; pola `jsonb` nie są odpytywane wyrażeniami od klienta |
+| 12 | CWE-78 w procedurach administratora: polecenia przyjmują tylko UUID, nie e-mail ani powód | C | D44 p.14 | ZROBIONE (procedura ręczna) | `11-scenariusz-wdrozenia.md` §7.3, §7.6; P81; VX27 |
 
 ## A06:2025 - Insecure Design
 
@@ -181,7 +182,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21, D43 | PLAN | lockfile, digesty i SHA gotowe (A03 #1, #4), CI tylko z `contents: read` i bez sekretów; brakuje ochrony gałęzi `main` z wymaganymi kontrolami (ustawia właściciel repozytorium); PR może zmienić własne kontrole, chroni przegląd (D43) |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
-| 8 | odtworzenie bazy z kopii: pełny odczyt pliku, odtworzenie do nowej bazy, unieważnione sesje, powtórzone blokady (CWE-354, CWE-613) | C | D44 p.14 | ZROBIONE (procedura ręczna, próba lokalna) | `11-scenariusz-wdrozenia.md` §7.3; P80; VX27; jedna kopia na dobę: SD45 |
+| 8 | odtworzenie bazy z kopii: pełny odczyt pliku, odtworzenie do nowej bazy, unieważnione sesje, powtórzone blokady kont i aukcji (CWE-354, CWE-613) | C | D44 p.14 | ZROBIONE (procedura ręczna, próba lokalna) | `11-scenariusz-wdrozenia.md` §7.3; P80; VX27; jedna kopia na dobę: SD45 |
 
 ## A09:2025 - Security Logging & Alerting Failures
 

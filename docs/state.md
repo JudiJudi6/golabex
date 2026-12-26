@@ -27,7 +27,7 @@ Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, li
 zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
 E0b i E8 zrobione, ale tylko lokalnie: CI, compose produkcyjny, odchudzone obrazy, poprawki po niezależnym przeglądzie, sprawdzona kopia
 i odtworzenie bazy (D43-D50). Nic z nich nie jest wypchnięte, a CI ani razu nie działało na GitHubie.
-Testy 2026-12-26 na `dd83751`: @@TESTS@@
+Testy 2026-12-26 po poprawkach `/review`: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste.
 Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
 `qa-*`; haseł nie ma w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
@@ -36,14 +36,13 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0b i E8 | `feat/e8-restore-fixes` (worktree w `.claude/worktrees/`), zawiera całą `feat/e8-hardening` | kod, dokumentacja, `/qa` gotowe | `/review` i `/cso` całej gałęzi, potem push |
+| E0b i E8 | `feat/e8-hardening` | kod, dokumentacja, `/qa`, `/review` i `/cso` gotowe | push i PR za zgodą użytkownika, pierwszy przebieg CI |
 
 ## Następny krok
 
-1. Dokończyć `/review` i `/cso --diff --base origin/main` całej gałęzi; ustalenia zamknąć poprawką albo decyzją.
-2. Za zgodą użytkownika push (`git push origin HEAD:feat/e8-hardening`) i jeden PR dla E0b + E8. Po pierwszym zielonym CI wiersz V45 w `12`
-   oraz A03 #5, #6 i A08 #5 w `08`. Po scaleniu usunąć worktree i ich gałęzie.
-3. E9: `raport.md` → `.docx`, diagramy do PNG, linki do kodu na GitHubie (hash commita), scenariusz obrony.
+1. Za zgodą użytkownika push (`git push origin feat/e8-hardening`) i jeden PR dla E0b + E8. Po pierwszym zielonym CI wiersz V45 w `12`
+   oraz A03 #5, #6 i A08 #5 w `08`. Po scaleniu usunąć worktree w `.claude/worktrees/` i ich gałęzie.
+2. E9: `raport.md` → `.docx`, diagramy do PNG, linki do kodu na GitHubie (hash commita), scenariusz obrony.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -97,7 +96,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
-| 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, SD45; produkcja odrzuca domenę z portem (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
+| 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, P81, SD45; migracja przed podmianą kontenerów (D44 p.16); produkcja przyjmuje tylko jedną nazwę domeny (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
 | 2026-12-26 | E0b i E8: CI (D43), compose produkcyjny (D44), odchudzone obrazy (D50), druga runda poprawek po przeglądzie (D46-D49), trzy pule budżetu e-maili (D48) |
 | 2026-12-26 | E8: dwa niezależne przeglądy kodu i poprawki (D45-D49, P73-P78, VE45-VE52), pomiar czasu odpowiedzi (V14), skan buildu frontendu (V43), analiza CVE (`10`) |
 | 2026-12-26 | E7 zamknięty (T8): `/qa` (ścieżka API dziennika, układ tabeli), `/design-review`, `/review` (nieodwracalność blokady, DR27), `/cso` (0 ustaleń, częściowy), dokumentacja; zakresy wierszy w `fragmenty-kodu.md` zgodne z kodem |

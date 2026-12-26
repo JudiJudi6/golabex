@@ -85,16 +85,21 @@ describe('parseConfig', () => {
     ]);
   });
 
-  it('VE51 rejects a plain http origin in production', () => {
-    expect(errorsFor({ ...validEnv, NODE_ENV: 'production' })).toContainEqual(
-      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must use https in production/),
-    );
-  });
-
-  it.each(['80', '443', '8443'])('VE51 rejects port %s in the production origin', (port) => {
-    const env = { ...validEnv, NODE_ENV: 'production', APP_ORIGIN: `https://golabex.example:${port}` };
-    expect(errorsFor(env)).toContainEqual(
-      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must not contain a port in production/),
+  it.each([
+    'http://golabex.example',
+    'https://golabex.example:80',
+    'https://golabex.example:443',
+    'https://golabex.example:8443',
+    'https://golabex.example,www.golabex.example',
+    'https://*.golabex.example',
+    'https://*',
+    'https://golabex.example.',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://[::1]',
+  ])('VE51 rejects %s as the production origin', (APP_ORIGIN) => {
+    expect(errorsFor({ ...validEnv, NODE_ENV: 'production', APP_ORIGIN })).toContainEqual(
+      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must be https:\/\/ and one domain name without a port in production/),
     );
   });
 

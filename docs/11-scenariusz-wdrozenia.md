@@ -103,7 +103,7 @@ Cloudflare, `header_up X-Forwarded-For {client_ip}` (backend ufa jednemu hopowi)
 
 | Zmienna | Wartość |
 |---|---|
-| `APP_DOMAIN` | sama domena bez schematu i **bez portu**, np. `golabex.example`; przy innej wartości backend nie wystartuje (D44 p.3) |
+| `APP_DOMAIN` | jedna domena bez schematu i **bez portu**, np. `golabex.example`; małymi literami, polskie znaki w Punycode (`xn--…`). Adres IP, `*`, listę po przecinku, port i ścieżkę backend odrzuca przy starcie (D44 p.3) |
 | `APP_VERSION` | wdrożony tag gita; tag obrazów |
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml`; bez tego samo `docker compose up` uruchomiłoby stos lokalny |
 | `POSTGRES_PASSWORD`, `DB_MIGRATOR_PASSWORD`, `DB_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `MFA_ENCRYPTION_KEY` | generuje `init-env.mjs` |
@@ -261,11 +261,13 @@ INSERT INTO security_events (type, severity, details)
 COMMIT;
 SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM auctions) AS auctions, (SELECT count(*) FROM payments) AS payments;
 SQL
+  rm "$dump"
 )
 ```
 
 Kopia pamięta stan sprzed doby: sesje unieważnione później znów byłyby ważne (refresh token żyje 7 dni), a zablokowane konta aktywne. Dlatego
-unieważnienie jest w tym samym bloku co odtworzenie.
+unieważnienie jest w tym samym bloku co odtworzenie. Odszyfrowany zrzut ma e-maile, skróty haseł i adresy IP, dlatego blok kończy się jego
+usunięciem. Gdy blok padnie wcześniej i nie będzie powtarzany, usuń plik ręcznie.
 
 **Krok 3. Zatrzymanie aplikacji i lista zmian od kopii.** Czas bierz z nazwy pliku kopii:
 
@@ -275,7 +277,7 @@ unieważnienie jest w tym samym bloku co odtworzenie.
   cd /opt/golabex
   docker compose stop caddy backend
   docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 -v since='<RRRR-MM-DD GG:MM:SS+00>' <<'SQL'
-SELECT e.created_at, e.type, e.details->>'action' AS action, u.email, e.details->>'auctionId' AS auction
+SELECT e.created_at, e.type, e.details->>'action' AS action, u.id AS account, u.email, e.details->>'auctionId' AS auction
 FROM security_events e
 LEFT JOIN users u ON u.id = CASE WHEN e.type = 'ADMIN_ACTION' THEN (e.details->>'targetUserId')::uuid ELSE e.user_id END
 WHERE e.created_at >= :'since'
@@ -285,15 +287,26 @@ SQL
 )
 ```
 
+**Do poleceń z kroku 4 wpisuj tylko identyfikatory z kolumn `account` i `auction`, nigdy e-mail ani tytuł.** Wybrał je użytkownik, a poprawny adres
+może zawierać polecenie powłoki (P81).
+
 Gdy starej bazy nie ma (nowa VM) albo mógł ją zmienić włamywacz, źródłem są e-maile wysłane od tego czasu w panelu Resend (zmiana hasła, MFA,
-blokada konta), skrzynka `SECURITY_ALERT_EMAIL` i dziennik incydentów.
+blokada konta, „A moderator blocked your GolabEx auction”), skrzynka `SECURITY_ALERT_EMAIL` i dziennik incydentów. Identyfikatory znajdziesz,
+porównując te e-maile wzrokiem z listą kont i aukcji z kopii:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d golabex_restore <<'SQL'
+SELECT id AS account, email FROM users ORDER BY email;
+SELECT a.id AS auction, a.title, u.email AS seller FROM auctions a JOIN users u ON u.id = a.seller_id WHERE a.status <> 'DRAFT' ORDER BY a.title;
+SQL
+```
 
 **Krok 4. Powtórzenie zmian w `golabex_restore`, zanim ruszy backend.** Dla każdego konta z `block_user`, którego później nie odblokowano:
 
 ```bash
-docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v email=<e-mail> <<'SQL'
+docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v account=<id konta> <<'SQL'
 BEGIN;
-SELECT id FROM users WHERE email = :'email' \gset
+SELECT id FROM users WHERE id = :'account' \gset
 UPDATE users SET status = 'BLOCKED' WHERE id = :'id';
 UPDATE auctions SET status = 'BLOCKED', blocked_reason = 'Seller account blocked'
   WHERE seller_id = :'id' AND status IN ('ACTIVE', 'AWAITING_PAYMENT');
@@ -303,12 +316,28 @@ COMMIT;
 SQL
 ```
 
+Dla każdej aukcji z `block_auction`, której później nie odblokowano:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v auction=<id aukcji> <<'SQL'
+BEGIN;
+SELECT id FROM auctions WHERE id = :'auction' AND status NOT IN ('DRAFT', 'CANCELLED') \gset
+UPDATE auctions SET status = 'BLOCKED', blocked_reason = 'Blocked by moderation' WHERE id = :'id';
+INSERT INTO security_events (type, severity, details)
+  VALUES ('ADMIN_ACTION', 'HIGH', jsonb_build_object('action', 'block_auction', 'actor', 'sql', 'auctionId', :'id'));
+COMMIT;
+SQL
+```
+
+Tego nie można odłożyć do panelu: backend zaraz po starcie zamyka zaległe aukcje, więc zwycięzca mógłby zapłacić za aukcję zablokowaną jako oszustwo.
+Błąd `no rows returned` znaczy, że w kopii tej aukcji nie ma albo jest szkicem: nie jest publiczna, więc nie ma czego blokować.
+
 Dla każdego konta ze zmianą hasła albo MFA (`PASSWORD_*`, `MFA_*`):
 
 ```bash
-docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v email=<e-mail> <<'SQL'
+docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v account=<id konta> <<'SQL'
 BEGIN;
-SELECT id FROM users WHERE email = :'email' \gset
+SELECT id FROM users WHERE id = :'account' \gset
 UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_pending_secret_enc = NULL, mfa_last_step = NULL,
   password_hash = '$argon2id$v=19$m=19456,t=2,p=1$' || rtrim(encode(uuid_send(gen_random_uuid()), 'base64'), '=')
     || '$' || rtrim(encode(sha256(uuid_send(gen_random_uuid())), 'base64'), '=')
@@ -343,20 +372,20 @@ ALTER DATABASE golabex_restore RENAME TO golabex;
 COMMIT;
 SQL
   docker compose up -d --wait
-  rm /home/<konto>/golabex.dump
 )
 ```
 
 Obie nazwy zmieniają się razem albo wcale. Gdy zamiana się nie uda (otwarte połączenie, stara `golabex_old`), usuń przyczynę i wklej blok jeszcze
-raz. Gdy błąd wystąpi po niej, uruchom już tylko `docker compose up -d --wait` i usuń plik zrzutu: ponowne wklejenie zatrzymałoby aplikację.
-Powrót: te same `ALTER DATABASE` w odwrotną stronę. Zaraz po starcie powtórz w panelu blokady pojedynczych aukcji (`block_auction`) i decyzje z
-listy. Po sprawdzeniu aplikacji: `docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_old'`; zostawiona blokuje krok 5
+raz. Gdy błąd wystąpi po niej, uruchom już tylko `docker compose up -d --wait`: ponowne wklejenie zatrzymałoby aplikację.
+Powrót: te same `ALTER DATABASE` w odwrotną stronę. Po starcie powtórz w panelu pozostałe decyzje z listy: wnioski hodowców,
+zgłoszenia, odblokowania kont i aukcji (`unblock_*`). Aukcji po terminie nie da się już odblokować. Po sprawdzeniu aplikacji: `docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_old'`; zostawiona blokuje krok 5
 następnego odtworzenia i nie podlega retencji.
 
 Zrzut zawiera `GRANT`y i trigger, ale nie role i ich hasła, a uprawnienia do samej bazy nadaje krok 2. Na nowej VM najpierw przywróć `.env` (ten sam
 `MFA_ENCRYPTION_KEY`); role i pustą `golabex` założy `db/init` przy pierwszym starcie Postgresa w kroku 2, a krok 3 się pomija. Oferty i rejestracje
 od czasu kopii przepadają (SD45). `age` nie dowodzi, kto zrobił kopię: po włamaniu użyj kopii sprzed włamania. Odtworzenie próbne (kroki 1 i 2) raz w
-miesiącu na osobnej maszynie.
+miesiącu na osobnej maszynie. Po nim, i po każdym porzuconym odtworzeniu, usuń drugą kopię danych osobowych:
+`docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_restore'`.
 
 ### 7.4. Aktualizacja i wycofanie
 
@@ -369,16 +398,37 @@ miesiącu na osobnej maszynie.
   git fetch --tags
   git checkout "$new"
   APP_VERSION="$new" docker compose build
+  APP_VERSION="$new" docker compose run --rm -T --no-deps migrate
   sed -i "s/^APP_VERSION=.*/APP_VERSION=$new/" .env
   docker compose up -d --wait
   docker compose up -d --wait --force-recreate --no-deps caddy
 )
 ```
 
-Bez udanej kopii, checkoutu i budowania `.env` wskazuje stary tag, więc nowa nazwa nigdy nie oznacza starego kodu. Po takim błędzie wróć też do
-plików starej wersji (`git checkout <stary tag>`), bo restart Caddy wczytałby nowy `Caddyfile`. `migrate` wykonuje migracje przed startem
-backendu; nieudana migracja zatrzymuje wdrożenie. Caddy jest odtwarzany osobno, bo Compose nie widzi zmiany treści montowanego `Caddyfile`, a
+Bez udanej kopii, checkoutu, budowania i migracji `.env` wskazuje stary tag, więc nowa nazwa nigdy nie oznacza starego kodu. Po takim błędzie wróć też do
+plików starej wersji (`git checkout <stary tag>`), bo restart Caddy wczytałby nowy `Caddyfile`. Migracja rusza,
+gdy stara wersja jeszcze działa (D44 p.16), więc jej błąd zatrzymuje blok, a strona działa dalej. Tylko przed migracją niezgodną wstecz trzeba
+zatrzymać aplikację (`docker compose stop caddy backend`). Caddy jest odtwarzany osobno, bo Compose nie widzi zmiany treści montowanego `Caddyfile`, a
 `admin off` wyklucza przeładowanie. Przerwa trwa kilkanaście sekund.
+
+**Nieudana migracja.** Przyczyna jest w `docker compose logs --tail 20 postgres`; sama Prisma pokazuje tylko „current transaction is aborted”. Migracja
+ma własne `BEGIN` i `COMMIT` (`05`), więc w bazie nic po niej nie zostaje; wyjątkiem jest `CREATE INDEX CONCURRENTLY`, po którym trzeba usunąć
+nieważny indeks. Migrację trzeba też oznaczyć, bo inaczej `migrate` odmówi pracy (`P3009`) także w starej wersji, przy najbliższym
+`docker compose up`. Ten blok ją oznacza i wraca do starej wersji, także gdy aplikacja była zatrzymana:
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/golabex
+  APP_VERSION=<nowy tag> docker compose run --rm -T --no-deps migrate node_modules/.bin/prisma migrate resolve --rolled-back <nazwa migracji>
+  git checkout <stary tag>
+  docker compose up -d --wait --no-build
+)
+```
+
+Poprawiona migracja wychodzi z następnym tagiem.
+
+**Wycofanie:**
 
 ```bash
 (
@@ -491,12 +541,16 @@ zmianie składu zespołu i po każdym incydencie.
 
 Utracony TOTP (D6 p.11): `docker compose exec backend node dist/cli/create-admin.js --email <e-mail> --reset-mfa`.
 
-Przejęte konto, gdy nie ma drugiego administratora, który zablokuje je w panelu (D13 p.6):
+Przejęte konto, gdy nie ma drugiego administratora, który zablokuje je w panelu (D13 p.6). Najpierw identyfikator, potem blokada:
 
 ```bash
-docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 -v email=<e-mail> <<'SQL'
+docker compose exec -T postgres psql -U postgres -d golabex -c "SELECT id AS account, email FROM users WHERE role = 'ADMIN'"
+```
+
+```bash
+docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 -v account=<id konta> <<'SQL'
 BEGIN;
-SELECT id FROM users WHERE email = :'email' AND role = 'ADMIN' \gset
+SELECT id FROM users WHERE id = :'account' AND role = 'ADMIN' \gset
 UPDATE users SET status = 'BLOCKED' WHERE id = :'id';
 UPDATE sessions SET revoked_at = now(), revoked_reason = 'admin_block' WHERE user_id = :'id' AND revoked_at IS NULL;
 INSERT INTO security_events (type, severity, details)
@@ -505,7 +559,7 @@ COMMIT;
 SQL
 ```
 
-Działa od następnego żądania (D3 p.3). Zły e-mail przerywa skrypt przed zmianą, a zdarzenie `HIGH` wysyła alert (D41). Brak samoobsługi to SD20.
+Działa od następnego żądania (D3 p.3). Zły identyfikator przerywa skrypt przed zmianą, a zdarzenie `HIGH` wysyła alert (D41). Brak samoobsługi to SD20.
 
 ### 7.7. Dostęp administracyjny
 
@@ -560,10 +614,14 @@ skierowane na `127.0.0.1`.
 | Origin | `http://` ta sama domena → 403; WebSocket z własnego originu 101, z obcego 400 |
 | podrobiony `X-Forwarded-For` | ignorowany; logowanie z różnymi wartościami → 429 |
 | brak zmiennej | 16 zmiennych po kolei: Compose kończy się błędem z nazwą |
-| `APP_DOMAIN` z `http://`, ścieżką, samym portem | backend odmawia startu (`CONFIG_INVALID APP_ORIGIN`) |
+| `APP_DOMAIN` z `http://`, ścieżką, samym portem | backend odmawia startu (`CONFIG_INVALID APP_ORIGIN`); port po domenie, lista, `*` i adres IP sprawdza tylko test jednostkowy VE51 |
 | `seed-dev` | odmowa, kod 1 |
 | blokada administratora | aktywna sesja 401, refresh 401, logowanie 401 |
 | wycofanie przy nowszej migracji w bazie | stare obrazy działają |
+| nieudana migracja, przed poprawką | stary backend usunięty przed migracją, strona nie działa; wycofanie też pada (`P3009`), a tabela utworzona przed błędem zostaje w bazie |
+| nieudana migracja, po poprawce (D44 p.16) | stara wersja działa dalej (`health` 200), po migracji z `BEGIN`/`COMMIT` nic nie zostaje; po `migrate resolve` stara wersja wstaje, a poprawiona migracja i aktualizacja przechodzą |
+| polecenia z UUID (§7.3 krok 3 i 4, §7.6) | wykonane na bazie próbnej z kontem o adresie `"$(…)"@evil.example`: blokady i reset działają, adres nigdzie nie trafia do powłoki, zły identyfikator zatrzymuje blok |
+| blokada aukcji powtórzona w `golabex_restore` | po starcie dalej `BLOCKED`; druga zaległa aukcja, bez powtórzonej blokady, od razu dostała zwycięzcę i płatność `PENDING`; szkic i brak aukcji zatrzymują blok bez zmian |
 
 **Procedury z §7** wykonano od czystego startu po ich przepisaniu: bloki wycięte z tego dokumentu, wykonane w bashu w kontenerze Linux (Compose 2.33.0)
 jako root, z inną ścieżką niż `/opt/golabex`, na bazie z 60 000 zdarzeń (zrzut 3,9 MB) i z prawdziwymi sesjami przez API.

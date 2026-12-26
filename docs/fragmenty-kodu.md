@@ -91,7 +91,7 @@ w `14-plan-implementacji.md`).
 
 ### F01 - Walidacja konfiguracji przy starcie (fail closed)
 
-**Plik i wiersze:** `backend/src/config/app-config.ts:L29-L82`, `backend/src/main.ts:L27-L34`
+**Plik i wiersze:** `backend/src/config/app-config.ts:L29-L79`, `backend/src/main.ts:L27-L34`
 
 ```ts
 const jwtAccessSecret = required('JWT_ACCESS_SECRET');
@@ -591,7 +591,7 @@ commicie poprawek F33, F34 i F36 (zakresy i treść) oraz zakresy w `mfa.service
 ### F14 - Szyfrowanie sekretu TOTP: AES-256-GCM z bajtem wersji
 
 **Plik i wiersze:** `backend/src/auth/mfa.crypto.ts:L17-L35`, `backend/src/auth/auth.constants.ts:L19-L21`,
-`backend/src/config/app-config.ts:L84-L88`
+`backend/src/config/app-config.ts:L81-L85`
 
 ```ts
 export function encryptSecret(key: Buffer, secret: string): Uint8Array<ArrayBuffer> {

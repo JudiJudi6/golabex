@@ -1202,8 +1202,9 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
 2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
    Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
 3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. `http://…` albo ścieżka w
-   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. **Port też jest odrzucany** w
-   produkcji: przy `<domena>:80` Caddy podawał stronę po HTTP, bez TLS i HSTS (zmierzone, `11` §10). Zalogować się nie dało (`Origin` z
+   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. W produkcji przechodzi tylko
+   `https://` i jedna nazwa domeny z kropką: lista po przecinku, `*`, adres IP i kropka na końcu dawałyby linki w e-mailach pod zły adres.
+   **Port też jest odrzucany:** przy `<domena>:80` Caddy podawał stronę po HTTP, bez TLS i HSTS (zmierzone, `11` §10). Zalogować się nie dało (`Origin` z
    `http://` → 403, ciasteczka `Secure`), ale formularz wysyłał hasło otwartym tekstem. Chroni to pierwszy start: gdy backend już działa, a
    ktoś odtworzy sam kontener Caddy z innym adresem, backend tego nie zobaczy, więc smoke test z `11` §7.1 sprawdza przekierowanie i HSTS.
 4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
@@ -1229,9 +1230,16 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
     poleceniu, bo `SchedulerService.start()` woła tylko `main.ts`. Przed powtórką chroni test, który uruchamia zbudowany program (VX04).
 14. **Kopię odtwarza się do nowej bazy**, a nazwy zamienia dopiero po pełnym odczycie pliku i udanym `pg_restore --exit-on-error`. Odtwarzanie na
     żywą bazę najpierw kasuje tabele, więc ucięta kopia zostawiała pustą bazę bez triggera i kluczy obcych (P80). Przed startem backendu
-    wszystkie sesje są unieważnione, a blokady, zmiany haseł i MFA od czasu kopii powtórzone: kopia pamięta stan sprzed nich.
+    wszystkie sesje są unieważnione, a blokady kont i aukcji, zmiany haseł i MFA od czasu kopii powtórzone: kopia pamięta stan sprzed nich.
+    Blokad aukcji nie można odłożyć do panelu: harmonogram zamyka zaległe aukcje od razu po starcie, więc zablokowane oszustwo mogłoby
+    znaleźć zwycięzcę i zostać opłacone. **Polecenia utrzymania dostają z bazy tylko UUID**, nigdy e-mail, tytuł ani powód: poprawny
+    adres może zawierać `` ` `` albo `$(…)`, a polecenia wkleja się w powłoce roota (P81).
 15. Polecenia utrzymania to bloki `( set -euo pipefail … )` w `11` §7, nie skrypty: przerywają się na pierwszym błędzie, a czytelnik widzi każdy
     krok. Aktualizacja i wycofanie odtwarzają kontener Caddy, bo Compose nie zauważa zmiany treści montowanego `Caddyfile`.
+16. **Migracja rusza przed podmianą kontenerów**, na działającej starej wersji. `docker compose up` najpierw usuwa stary backend, a dopiero potem
+    czeka na `migrate`, więc nieudana migracja kładła stronę, a wycofanie też się nie udawało: Prisma odmawia pracy (`P3009`), dopóki
+    nieudana migracja nie jest oznaczona. Prisma nie cofa też częściowo wykonanego pliku, więc każda nowa migracja ma własne `BEGIN` i
+    `COMMIT`. Zmierzone na osobnym stosie (`11` §10).
 
 **Odrzucone.** Osobny `Caddyfile` produkcyjny (dwie kopie tras i limitów ciała, które się rozjadą); `APP_ORIGIN` jako osobna zmienna w
 produkcji (rozjazd z domeną albo `http://` po cichu wyłącza HTTPS); Caddy jako root z `NET_BIND_SERVICE` (niepotrzebne: Docker pozwala zwykłym
@@ -1371,7 +1379,7 @@ Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`). Budżet poniżej 4 zatrz
 3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika, powód i trasę na minutę, potem podsumowanie):
    dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika. Trasa to szablon z kodu, więc liczba wierszy
    ma stałą górną granicę, a przegląd wielu tras administratora zostawia każdą z nich w dzienniku.
-4. **`APP_ORIGIN` w produkcji musi być `https` i bez portu** (D44 p.3), inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
+4. **`APP_ORIGIN` w produkcji to `https://` i sama nazwa domeny, bez portu** (D44 p.3), inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
 5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch`. `frontend/proxy.ts` pomija tylko
    `/_next/static/` i dokładnie `/favicon.ico`.
 6. **`next` po logowaniu jest parsowany przez `URL`**, a nie porównywany z listą prefiksów: `/..//evil.host/` przechodziło listę i po
