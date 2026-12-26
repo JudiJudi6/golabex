@@ -23,7 +23,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 ## Gdzie jesteśmy
 
 E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#8 (do E6 włącznie) scalone do `main`.
-E7 jest na lokalnej gałęzi `feat/e7-moderation`, jeszcze niewypchniętej (lokalna gałąź `main` jest nieaktualna).
+E7 czeka na scalenie w PR #9 (lokalna gałąź `main` jest nieaktualna). Prace E0b i E8 idą równolegle na gałęziach opartych na E7.
 Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo, zamykanie, płatność i wygaszanie,
 zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
 Płatność i wygaszenie sprawdzone na koncie testowym Stripe (`12` §3.7).
@@ -35,7 +35,11 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E7: wypchnięcie i PR | `feat/e7-moderation` | gotowe lokalnie | zgoda użytkownika na `git push`, potem PR do `main` |
+| E7 | PR #9 | czeka na scalenie | scala użytkownik |
+| E0b: CI | gałąź `feat/e0b-ci` (worktree) | w toku | przegląd wyniku, potem PR |
+| E8: analiza CVE | gałąź `docs/e8-cve-analysis` (worktree) | w toku | scalenie do `feat/e8-hardening` |
+| E8: `docker-compose.prod.yml`, `11` | gałąź `feat/e8-production-compose` (worktree) | w toku | scalenie do `feat/e8-hardening` |
+| E8: niezależny przegląd kodu (dwa zakresy) | bez gałęzi, tylko odczyt | w toku | poprawki na `feat/e8-hardening` |
 
 ## Następny krok
 
@@ -74,7 +78,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `/review` E5 zrobił sam autor kodu (bez niezależnego recenzenta, skan bramek gstacka nie działa na binarnych PDF/DOCX), a `/cso` E5 był częściowy i bez `--recheck` po poprawce | drugi przebieg do rozważenia w E8 | 2026-12-25 |
 | `/review` E6 zrobił sam autor kodu i jest zapisany jako niekompletny (żywa płatność sprawdzona dopiero po nim); `/cso` E6 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
 | `/review` E7 zrobił sam autor kodu i jest zapisany jako niekompletny; `/cso` E7 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
-| E7 nie sprawdzone w przeglądarce: limit 10 zgłoszeń na dobę, wysłanie blokady aukcji oczekującej na płatność, komunikat `SELLER_NOT_ACTIVE` | pokrywają je testy e2e API; do `/qa` w E8 | 2026-12-25 |
 | Po anulowaniu płatności komunikat „You can try again until …” powtarza termin podany tuż pod nim (/design-review E6) | kosmetyka | 2026-12-25 |
 | Pierwsza oferta złożona w innej karcie jest w historii „Bidder N” zamiast „You” do odświeżenia (/qa E5, niskie) | kosmetyka | 2026-12-25 |
 | „My auctions”: kolumna „Ends” pokazuje planowany koniec także dla zablokowanej aukcji | kosmetyka | 2026-12-25 |
@@ -96,7 +99,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR #6) | 2026-12-25 |
 | E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
-| E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR po zgodzie na push) | 2026-12-26 |
+| E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR #9) | 2026-12-26 |
 | E8 Utwardzenie i weryfikacja | - | |
 | E9 Raport i obrona | - | |
 

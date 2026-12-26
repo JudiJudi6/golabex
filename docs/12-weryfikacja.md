@@ -305,5 +305,8 @@ kodu; zapisany jako niekompletny): 0 krytycznych, 1 informacyjne, poprawione. **
 bez skanerów): 0 ustaleń.
 
 Wynik: backend unit 216/216, e2e 438/438 (dwa shardy: 211 i 227), frontend 163/163, lint i typecheck czyste. Testy backendu uruchomiono przed
-`5bff7c4`, który zmienia tylko frontend. Nie sprawdzono w przeglądarce: limitu 10 zgłoszeń na dobę, wysłania blokady aukcji oczekującej na płatność i
-komunikatu `SELLER_NOT_ACTIVE` (pokrywają je testy e2e API).
+`5bff7c4`, który zmienia tylko frontend.
+
+Dogrywka w przeglądarce (2026-12-26): blokada aukcji `AWAITING_PAYMENT` → aukcja `BLOCKED`, płatność `EXPIRED`, zwycięzca widzi „Cancelled” i dostaje
+e-mail bez powodu, sprzedawca z powodem; jedenaste zgłoszenie w ciągu doby → „You can send 10 reports a day”; odblokowanie aukcji zablokowanego
+sprzedawcy → „The seller's account isn't active, so the auction can't be unblocked.”, aukcja nadal `BLOCKED`. Sprzedaż przygotowano wprost w bazie dev.
