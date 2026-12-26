@@ -1,9 +1,12 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { hash } from 'argon2';
+import { ARGON2_OPTIONS } from '../src/auth/auth.constants.js';
 import { PasswordsService } from '../src/auth/passwords.service.js';
 import { RESPONSE_FLOOR_MS } from '../src/common/http/response-floor.js';
+import { MailService } from '../src/mail/mail.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { type SecurityEventInput, SecurityEventsService } from '../src/security-events/security-events.service.js';
 import {
@@ -38,6 +41,14 @@ describe('Authentication', () => {
   });
 
   const client = () => new Client(app);
+
+  async function issueToken(userId: string, purpose: 'RESET_PASSWORD' | 'VERIFY_EMAIL'): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    await prisma.emailToken.create({
+      data: { userId, purpose, tokenHash: createHash('sha256').update(token).digest(), expiresAt: new Date(Date.now() + 60_000) },
+    });
+    return token;
+  }
 
   async function registerPending(email = uniqueEmail(), password = STRONG_PASSWORD): Promise<{ email: string; token: string }> {
     const response = await client().post('/auth/register', { email, displayName: 'Jan Kowalski', password });
@@ -257,6 +268,66 @@ describe('Authentication', () => {
       const second = await mails.tokenFor(email);
       expect((await client().post('/auth/verify-email', { token: first })).status).toBe(204);
       expect(errorOf(await client().post('/auth/verify-email', { token: second })).code).toBe('INVALID_TOKEN');
+    });
+
+    it('VE45 accepts one of two reset links used at the same moment and never fails with a deadlock', async () => {
+      const user = await createUser(app);
+      for (let round = 0; round < 3; round += 1) {
+        const tokens: string[] = [];
+        for (let i = 0; i < 2; i += 1) {
+          tokens.push(await issueToken(user.id, 'RESET_PASSWORD'));
+        }
+        const responses = await Promise.all(
+          tokens.map((token, i) => client().post('/auth/reset-password', { token, newPassword: `racing pigeon number ${round}${i} over Gdansk` })),
+        );
+        expect(responses.map(({ status }) => status).sort()).toEqual([204, 400]);
+      }
+    });
+
+    it('VE45 accepts one of two verification links used at the same moment', async () => {
+      const user = await createUser(app, 'PENDING_VERIFICATION');
+      for (let round = 0; round < 5; round += 1) {
+        const tokens = [await issueToken(user.id, 'VERIFY_EMAIL'), await issueToken(user.id, 'VERIFY_EMAIL')];
+        const responses = await Promise.all(tokens.map((token) => client().post('/auth/verify-email', { token })));
+        expect(responses.map(({ status }) => status).sort()).toEqual([204, 400]);
+      }
+    });
+
+    it('VE47 counts a reset of an unconfirmed account as a registration email', async () => {
+      const send = jest.spyOn(app.get(MailService), 'send');
+      const pools: unknown[] = [];
+      for (const status of ['PENDING_VERIFICATION', 'ACTIVE'] as const) {
+        const user = await createUser(app, status);
+        await client().post('/auth/forgot-password', { email: user.email });
+        await mails.tokenFor(user.email);
+        pools.push(send.mock.calls.find(([message]) => message.to === user.email)?.[0].budgetPool);
+      }
+      expect(pools).toEqual(['bulk', 'recovery']);
+    });
+
+    it('VE46 does not restore an old password when it changes while the hash is being upgraded', async () => {
+      const user = await createUser(app);
+      const weak = await hash(STRONG_PASSWORD, { ...ARGON2_OPTIONS, memoryCost: 8192 });
+      await prisma.user.update({ where: { id: user.id }, data: { passwordHash: weak, mfaEnabled: true } });
+      const passwords = app.get(PasswordsService);
+      const compute = passwords.hash.bind(passwords);
+      const spy = jest.spyOn(passwords, 'hash').mockImplementationOnce(async (password) => {
+        await prisma.user.update({ where: { id: user.id }, data: { passwordHash: 'changed-meanwhile' } });
+        return compute(password);
+      });
+      expect((await client().post('/auth/login', { email: user.email, password: STRONG_PASSWORD })).status).toBe(200);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).passwordHash).toBe('changed-meanwhile');
+    });
+
+    it('VE49 counts two addresses of one IPv6 network as one client', async () => {
+      const network = `2001:db8:${randomInt(0xffff).toString(16)}:1`;
+      const attempt = (host: string) =>
+        new Client(app, `${network}::${host}`).post('/auth/login', { email: uniqueEmail(), password: STRONG_PASSWORD });
+      for (let i = 0; i < 5; i += 1) {
+        expect((await attempt('1')).status).toBe(401);
+      }
+      expect((await attempt('2')).status).toBe(429);
     });
 
     it('V15 answers the sixth login attempt from one IP within a minute with 429', async () => {

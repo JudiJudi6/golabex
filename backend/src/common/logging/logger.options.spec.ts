@@ -1,10 +1,11 @@
-import { pino } from 'pino';
-import { REDACTED_PATHS } from './logger.options.js';
+import { type LoggerOptions, pino } from 'pino';
+import { loggerOptions } from './logger.options.js';
 
 describe('Log redaction', () => {
   function logged(entry: object): string {
     let output = '';
-    pino({ redact: { paths: REDACTED_PATHS, censor: '[REDACTED]' } }, { write: (line: string) => (output += line) }).info(entry);
+    const { redact } = loggerOptions.pinoHttp as LoggerOptions;
+    pino({ redact }, { write: (line: string) => (output += line) }).info(entry);
     return output;
   }
 

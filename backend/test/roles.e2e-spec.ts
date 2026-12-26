@@ -70,7 +70,7 @@ describe('RolesGuard', () => {
     expect(await denials(buyer.id)).toEqual([{ reason: 'role', route: 'GET /api/v1/e2e-roles/admin', count: 1 }]);
   });
 
-  it('VE50 writes one row per user and reason a minute, however often the user is refused', async () => {
+  it('VE50 writes one row per user, reason and route a minute, however often the user is refused', async () => {
     const [first, second] = [await signedIn('BUYER'), await signedIn('BUYER')];
     for (let i = 0; i < 5; i += 1) {
       expect((await client().get('/e2e-roles/admin', accessCookie(first.session))).status).toBe(403);
@@ -80,6 +80,16 @@ describe('RolesGuard', () => {
     expect(await denials(second.id)).toHaveLength(1);
     await app.get(SecurityEventsService).flush(true);
     expect((await denials(first.id)).map((details) => (details as { count: number }).count)).toEqual([1, 5]);
+  });
+
+  it('VE50 keeps every route in the log when one user tries several in a minute', async () => {
+    const user = await signedIn('BUYER');
+    await client().get('/admin/users', accessCookie(user.session));
+    await client().get('/admin/security-events', accessCookie(user.session));
+    expect((await denials(user.id)).map((details) => (details as { route: string }).route)).toEqual([
+      'GET /api/v1/admin/users',
+      'GET /api/v1/admin/security-events',
+    ]);
   });
 
   it('VE31 denies a route without declared roles to every role', async () => {
@@ -105,10 +115,11 @@ describe('RolesGuard', () => {
     expect(errorOf(disable).code).toBe('MFA_REQUIRED');
     expect((await client().get('/auth/me', accessCookie(admin.session))).status).toBe(200);
     await app.get(SecurityEventsService).flush(true);
-    expect(await denials(admin.id)).toEqual([
-      { reason: 'mfa_required', route: 'GET /api/v1/e2e-roles/admin', count: 1 },
-      expect.objectContaining({ reason: 'mfa_required', count: 4, aggregated: true }),
-    ]);
+    expect(await denials(admin.id)).toEqual(
+      ['GET /api/v1/e2e-roles/admin', 'GET /api/v1/e2e-roles/any', 'PATCH /api/v1/account/profile', 'POST /api/v1/account/mfa/disable'].map(
+        (route) => ({ reason: 'mfa_required', route, count: 1 }),
+      ),
+    );
 
     expect((await enableMfa(admin.session)).status).toBe(200);
     expect((await client().get('/e2e-roles/admin', accessCookie(admin.session))).status).toBe(200);

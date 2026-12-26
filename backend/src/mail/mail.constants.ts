@@ -1,3 +1,4 @@
+import { PASSWORD_RESET_TTL_MS } from '../auth/auth.constants.js';
 import type { MailTemplateName } from './mail.templates.js';
 
 export const MAIL_TIMEOUT_MS = 10_000;
@@ -8,10 +9,21 @@ export const MAILPIT_SENDER = 'no-reply@golabex.local';
 export const RESEND_SEND_URL = 'https://api.resend.com/emails';
 
 export const TEMPLATE_OUTSIDE_DAILY_BUDGET: MailTemplateName = 'security-alert';
-export const BULK_TEMPLATES: ReadonlySet<MailTemplateName> = new Set(['verify-email', 'registration-attempt', 'outbid']);
-export const BULK_BUDGET_SHARE = 0.5;
 
-export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = {
+export type BudgetPool = 'bulk' | 'recovery';
+
+export const BUDGET_POOL_SHARES: Readonly<Record<BudgetPool, number>> = { bulk: 0.5, recovery: 0.25 };
+export const TEMPLATE_BUDGET_POOLS: Readonly<Partial<Record<MailTemplateName, BudgetPool>>> = {
+  'verify-email': 'bulk',
+  'registration-attempt': 'bulk',
+  outbid: 'bulk',
+  'password-reset': 'recovery',
+};
+
+export const TEMPLATE_RATE_WINDOWS_MS: Readonly<Partial<Record<MailTemplateName, number>>> = {
+  'password-reset': PASSWORD_RESET_TTL_MS,
+};
+export const MAIL_LIMITS_PER_WINDOW: Readonly<Record<MailTemplateName, number>> = {
   'verify-email': 3,
   'registration-attempt': 1,
   'password-reset': 3,

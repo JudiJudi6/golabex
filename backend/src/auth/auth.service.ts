@@ -61,6 +61,7 @@ export class AuthService {
   async verifyEmail(token: string, context: RequestContext): Promise<void> {
     const record = await this.findUsableEmailToken(token, 'VERIFY_EMAIL');
     const consumed = await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, record.userId);
       const used = await tx.emailToken.updateMany({ where: { id: record.id, usedAt: null }, data: { usedAt: new Date() } });
       if (used.count === 0) {
         return false;
@@ -209,7 +210,12 @@ export class AuthService {
       return issued;
     });
     this.afterCommit.run('password-reset-email', () =>
-      this.mail.send({ to: user.email, template: 'password-reset', data: { token } }),
+      this.mail.send({
+        to: user.email,
+        template: 'password-reset',
+        data: { token },
+        budgetPool: user.status === 'ACTIVE' ? 'recovery' : 'bulk',
+      }),
     );
   }
 
@@ -218,6 +224,7 @@ export class AuthService {
     assertPasswordPolicy('newPassword', dto.newPassword, record.user.email);
     const passwordHash = await this.passwords.hash(dto.newPassword);
     const reset = await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, record.userId);
       const now = new Date();
       const used = await tx.emailToken.updateMany({ where: { id: record.id, usedAt: null }, data: { usedAt: now } });
       if (used.count === 0) {
@@ -304,6 +311,10 @@ export class AuthService {
       throw new ApiError('INVALID_TOKEN');
     }
     return record;
+  }
+
+  private async lockAccount(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
   }
 
   private async issueEmailToken(

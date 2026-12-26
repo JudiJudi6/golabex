@@ -28,7 +28,7 @@ const REFRESH_PATH = '/auth/refresh';
 const NO_RETRY_PATHS = new Set(['/auth/login', '/auth/mfa/verify', REFRESH_PATH]);
 
 export function createApiClient(deps: ApiClientDeps) {
-  let refreshing: Promise<boolean> | null = null;
+  let refreshing: Promise<ApiFailure | null> | null = null;
 
   async function send(path: string, method: string, body: unknown): Promise<Response> {
     const json = body !== undefined && !(body instanceof FormData);
@@ -40,8 +40,11 @@ export function createApiClient(deps: ApiClientDeps) {
     });
   }
 
-  async function refreshOnce(): Promise<boolean> {
-    const run = async () => (await send(REFRESH_PATH, 'POST', undefined)).ok;
+  async function refreshOnce(): Promise<ApiFailure | null> {
+    const run = async () => {
+      const response = await send(REFRESH_PATH, 'POST', undefined);
+      return response.ok ? null : failureOf(response);
+    };
     refreshing ??= (deps.locks === undefined ? run() : deps.locks.request('gx-refresh', run)).finally(() => {
       refreshing = null;
     });
@@ -52,8 +55,12 @@ export function createApiClient(deps: ApiClientDeps) {
     let response = await send(path, method, body);
     if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
       const failure = await failureOf(response);
-      if (failure.code !== 'UNAUTHENTICATED' || (!(await refreshOnce()) && !optionalSession)) {
+      if (failure.code !== 'UNAUTHENTICATED') {
         throw failure;
+      }
+      const refreshFailure = await refreshOnce();
+      if (refreshFailure !== null && !optionalSession) {
+        throw refreshFailure.status === 401 ? failure : refreshFailure;
       }
       response = await send(path, method, body);
     }

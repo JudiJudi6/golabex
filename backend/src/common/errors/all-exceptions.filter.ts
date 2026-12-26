@@ -40,6 +40,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (ErrorCode[code].status === 500) {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');
     }
+    if (code === 'SERVICE_BUSY' && !(exception instanceof ApiError)) {
+      this.logger.warn({ err: exception, requestId }, 'Database busy');
+    }
     if (ErrorCode[code].status === 503 && !response.hasHeader('Retry-After')) {
       response.setHeader('Retry-After', String(SERVICE_BUSY_RETRY_AFTER_SECONDS));
     }

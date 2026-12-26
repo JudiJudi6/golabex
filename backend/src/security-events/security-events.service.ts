@@ -101,7 +101,7 @@ export class SecurityEventsService implements OnModuleInit, BeforeApplicationShu
     context: RequestContext,
     subject?: AggregatedSubject,
   ): Promise<void> {
-    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}`;
+    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}|${subject.route}`;
     const key = `${type}|${source}`;
     const now = Date.now();
     const current = this.windows.get(key);

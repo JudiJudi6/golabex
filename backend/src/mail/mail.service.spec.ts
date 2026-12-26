@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { type AppConfig, parseConfig } from '../config/app-config.js';
 import type { SecurityEventInput, SecurityEventsService } from '../security-events/security-events.service.js';
+import { PASSWORD_RESET_TTL_MS } from '../auth/auth.constants.js';
 import { MAIL_RETRY_DELAY_MS, MAILPIT_SEND_URL, RESEND_SEND_URL } from './mail.constants.js';
 import { MailService } from './mail.service.js';
 import { escapeHtml } from './mail.templates.js';
@@ -106,16 +107,43 @@ describe('MailService', () => {
     expect(recorded.map((event) => event.type)).toEqual(['EMAIL_SUPPRESSED']);
   });
 
-  it('VE47 keeps half of the daily budget for account and sale emails', async () => {
-    const { mail, fetchMock, recorded } = setup(config({ MAIL_DAILY_BUDGET: '4' }));
-    for (const to of ['a@example.com', 'b@example.com', 'c@example.com']) {
-      await mail.send({ to, template: 'verify-email', data: { token: 'abc' } });
-    }
-    expect(recorded).toEqual([{ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template: 'verify-email' } }]);
-    expect(await mail.send({ to: 'jan@example.com', template: 'mfa-disabled', data: {} })).toBe(true);
-    expect(await mail.send({ to: 'jan@example.com', template: 'password-reset', data: { token: 'abc' } })).toBe(true);
-    expect(await mail.send({ to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } })).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+  it('VE47 stops registrations at half and resets at a quarter of the daily budget and leaves the rest for notices', async () => {
+    const { mail, recorded } = setup(config({ MAIL_DAILY_BUDGET: '8' }));
+    const token = 'abc';
+    const accepted = async (count: number, send: (to: string) => Promise<boolean>) => {
+      const results: boolean[] = [];
+      for (let i = 0; i < count; i += 1) {
+        results.push(await send(`user-${i}@example.com`));
+      }
+      return results.filter(Boolean).length;
+    };
+    expect(await accepted(3, (to) => mail.send({ to, template: 'verify-email', data: { token } }))).toBe(3);
+    expect(await accepted(3, (to) => mail.send({ to, template: 'password-reset', data: { token }, budgetPool: 'bulk' }))).toBe(1);
+    expect(await accepted(4, (to) => mail.send({ to: `active-${to}`, template: 'password-reset', data: { token } }))).toBe(2);
+    expect(await accepted(3, (to) => mail.send({ to, template: 'password-changed', data: { signedOut: 'all' } }))).toBe(2);
+    expect(new Set(recorded.map((event) => event.type))).toEqual(new Set(['EMAIL_SUPPRESSED']));
+  });
+
+  it('VE45 refuses a fourth reset email only while three delivered links still work', async () => {
+    jest.useFakeTimers();
+    const { mail } = setup();
+    const reset = () => mail.send({ to: 'jan@example.com', template: 'password-reset', data: { token: 'abc' } });
+    expect([await reset(), await reset(), await reset(), await reset()]).toEqual([true, true, true, false]);
+    jest.advanceTimersByTime(PASSWORD_RESET_TTL_MS);
+    expect(await reset()).toBe(true);
+  });
+
+  it('VE43 does not count undelivered emails towards the limit of the address', async () => {
+    jest.useFakeTimers();
+    const { mail, fetchMock } = setup();
+    const send = () => mail.send({ to: 'jan@example.com', template: 'account-locked', data: { minutes: 15 } });
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    const failing = send();
+    await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS);
+    expect(await failing).toBe(false);
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    expect(await send()).toBe(true);
+    expect(await send()).toBe(false);
   });
 
   it('VE43 sends security alerts after the daily budget is used and never spends it', async () => {
@@ -140,7 +168,7 @@ describe('MailService', () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
     const sending = mail.send({ to: 'jan@example.com', template: 'verify-email', data: { token: 'secret-token' } });
     await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS);
-    await sending;
+    expect(await sending).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(recorded).toEqual([{ type: 'EMAIL_FAILED', severity: 'WARN', details: { template: 'verify-email' } }]);
   });

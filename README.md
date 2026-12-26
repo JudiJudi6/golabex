@@ -66,7 +66,7 @@ for a second step at `/login/mfa`: a code from the app or one backup code (each 
 towards the same account lockout as wrong passwords (D33). Turning MFA off requires the password and a code.
 
 "Forgot password?" works the same way: the reset link arrives in Mailpit and is valid for 30 minutes. One address gets
-at most 3 verification e-mails and 3 reset e-mails per hour (D22).
+at most 3 verification e-mails per hour and 3 reset e-mails per 30 minutes (D22, D47).
 
 ## Admin account
 

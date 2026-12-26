@@ -2,20 +2,27 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../config/app-config.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import {
-  BULK_BUDGET_SHARE,
-  BULK_TEMPLATES,
-  MAIL_LIMITS_PER_HOUR,
+  BUDGET_POOL_SHARES,
+  type BudgetPool,
+  MAIL_LIMITS_PER_WINDOW,
   MAIL_RATE_WINDOW_MS,
   MAIL_RETRY_DELAY_MS,
   MAIL_TIMEOUT_MS,
   MAILPIT_SEND_URL,
   MAILPIT_SENDER,
   RESEND_SEND_URL,
+  TEMPLATE_BUDGET_POOLS,
   TEMPLATE_OUTSIDE_DAILY_BUDGET,
+  TEMPLATE_RATE_WINDOWS_MS,
 } from './mail.constants.js';
 import { type MailContent, type MailTemplateName, type MailTemplates, renderMail } from './mail.templates.js';
 
-export type MailMessage<K extends MailTemplateName> = { to: string; template: K; data: MailTemplates[K] };
+export type MailMessage<K extends MailTemplateName> = {
+  to: string;
+  template: K;
+  data: MailTemplates[K];
+  budgetPool?: BudgetPool;
+};
 
 type TransportRequest = { url: string; headers: Record<string, string>; body: unknown };
 
@@ -23,7 +30,7 @@ type TransportRequest = { url: string; headers: Record<string, string>; body: un
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly recentSends = new Map<string, number[]>();
-  private dailyCount = { day: '', count: 0, bulk: 0 };
+  private dailyCount = { day: '', count: 0, pools: { bulk: 0, recovery: 0 } };
 
   constructor(
     private readonly config: AppConfig,
@@ -31,49 +38,62 @@ export class MailService {
   ) {}
 
   async send<K extends MailTemplateName>(message: MailMessage<K>): Promise<boolean> {
-    if (!this.admit(message.to, message.template, Date.now())) {
-      await this.events.record({ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template: message.template } });
+    const { to, template, budgetPool = TEMPLATE_BUDGET_POOLS[template] } = message;
+    const admittedAt = Date.now();
+    if (!this.admit(to, template, budgetPool, admittedAt)) {
+      await this.events.record({ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template } });
       return false;
     }
-    const content = renderMail(message.template, message.data, this.config.appOrigin);
+    const content = renderMail(template, message.data, this.config.appOrigin);
     try {
-      await this.deliverWithRetry(message.to, content);
+      await this.deliverWithRetry(to, content);
       return true;
     } catch (error) {
-      this.logger.warn({ template: message.template, reason: describe(error) }, 'Email delivery failed');
-      await this.events.record({ type: 'EMAIL_FAILED', severity: 'WARN', details: { template: message.template } });
+      this.release(to, template, admittedAt);
+      this.logger.warn({ template, reason: describe(error) }, 'Email delivery failed');
+      await this.events.record({ type: 'EMAIL_FAILED', severity: 'WARN', details: { template } });
       return false;
     }
   }
 
-  private admit(to: string, template: MailTemplateName, now: number): boolean {
+  private admit(to: string, template: MailTemplateName, pool: BudgetPool | undefined, now: number): boolean {
     const day = new Date(now).toISOString().slice(0, 10);
     if (this.dailyCount.day !== day) {
-      this.dailyCount = { day, count: 0, bulk: 0 };
+      this.dailyCount = { day, count: 0, pools: { bulk: 0, recovery: 0 } };
     }
     const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    const bulk = BULK_TEMPLATES.has(template);
     const { dailyBudget } = this.config.mail;
     if (budgeted && this.dailyCount.count >= dailyBudget) {
       return false;
     }
-    if (bulk && this.dailyCount.bulk >= Math.floor(dailyBudget * BULK_BUDGET_SHARE)) {
+    if (pool !== undefined && this.dailyCount.pools[pool] >= Math.floor(dailyBudget * BUDGET_POOL_SHARES[pool])) {
       return false;
     }
     this.prune(now);
-    const key = `${template}|${to.toLowerCase()}`;
-    const recent = this.recentSends.get(key) ?? [];
-    if (recent.length >= MAIL_LIMITS_PER_HOUR[template]) {
+    const key = rateKey(to, template);
+    const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
+    const recent = (this.recentSends.get(key) ?? []).filter((time) => now - time < window);
+    if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
       return false;
     }
     this.recentSends.set(key, [...recent, now]);
     if (budgeted) {
       this.dailyCount.count += 1;
     }
-    if (bulk) {
-      this.dailyCount.bulk += 1;
+    if (pool !== undefined) {
+      this.dailyCount.pools[pool] += 1;
     }
     return true;
+  }
+
+  private release(to: string, template: MailTemplateName, admittedAt: number): void {
+    const key = rateKey(to, template);
+    const sends = this.recentSends.get(key) ?? [];
+    const index = sends.indexOf(admittedAt);
+    this.recentSends.set(
+      key,
+      sends.filter((_time, position) => position !== index),
+    );
   }
 
   private prune(now: number): void {
@@ -130,6 +150,10 @@ export class MailService {
       },
     };
   }
+}
+
+function rateKey(to: string, template: MailTemplateName): string {
+  return `${template}|${to.toLowerCase()}`;
 }
 
 function describe(error: unknown): string {

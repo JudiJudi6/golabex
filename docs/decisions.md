@@ -1081,12 +1081,13 @@ więc odwrotna zależność tworzy cykl.
 3. Treść: typ (stała z kodu), liczba, czas pierwszego i ostatniego, `requestId` ostatniego, link do panelu z filtrem. Bez `details`, IP
    i danych użytkownika: skrzynka pocztowa nie jest drugim dziennikiem.
 4. `security-alert` nie zużywa dziennego budżetu e-maili i nie jest przez niego wstrzymywany. Inaczej atakujący najpierw
-   wyczerpałby budżet (np. rejestracjami), a potem działał bez alertu. Własny limit: 10 min na typ i 60/h na skrzynkę.
+   wyczerpałby budżet (np. rejestracjami), a potem działał bez alertu. Własny limit: 10 min na typ i 60 dostarczonych/h na skrzynkę (D48).
 5. Odbiorca: `SECURITY_ALERT_EMAIL` przy `resend` (wymagany), stały adres lokalny przy `mailpit`.
 6. `EMAIL_FAILED` ma poziom `WARN`, więc nieudany alert nie tworzy następnego alertu.
 
 **Ograniczenia (SD42).** Pamięć zgłoszonych id znika przy restarcie: możliwy jeden powtórzony alert z ostatnich 15 min. Przy wielu
-instancjach alerty się powielają. Backend wyłączony ponad 15 min nie zgłosi starszych zdarzeń (zostają w dzienniku).
+instancjach alerty się powielają. Backend albo dostawca poczty niedostępny ponad 15 min oznacza brak alertu o starszych zdarzeniach
+(zostają w dzienniku).
 
 **Odrzucone.** Wysyłka w `record()` (zdarzenia wycofane i z CLI); trigger `NOTIFY` w bazie (drugi mechanizm obok harmonogramu);
 tabela wysłanych alertów (zmiana schematu dla jednego możliwego duplikatu).
@@ -1261,7 +1262,9 @@ wygaszanie pytało już tylko o nową sesję i opłacona aukcja kończyła jako 
    sesja. `complete` → 409 `PAYMENT_PROCESSING`, bez nowej sesji. Brak odpowiedzi → 503 `PAYMENT_PROVIDER_UNAVAILABLE`.
 2. Niezmiennik: `EXPIRED` przy próbie z `stripe_session_id` znaczy, że zamknięcie potwierdził Stripe. Dlatego wygaszanie płatności może
    pytać tylko o próby `OPEN`.
-3. Próba bez `stripe_session_id` jest zastępowana od razu: jej adresu nikt nie dostał, więc nikt jej nie opłaci.
+3. Próba bez `stripe_session_id` jest zastępowana od razu: jej adresu nikt nie dostał, więc nikt jej nie opłaci. Jeśli równoległe
+   żądanie zdąży w tej chwili zapisać jej sesję, zamknięcie nie trafia w żaden wiersz i checkout odpowiada 503 `SERVICE_BUSY` bez nowej
+   sesji. Ponowione żądanie zwróci adres z zapisanej próby.
 
 **Odrzucone.** Pytanie Stripe tylko przy wygaszaniu płatności (naprawia `UNPAID`, zostawia podwójną zapłatę); wywołanie Stripe w
 transakcji (blokada wiersza na czas żądania do cudzego serwera).
@@ -1283,10 +1286,19 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
 3. **Sesja z hasła powstaje po ponownym sprawdzeniu konta pod blokadą wiersza.** Hash hasła, status `ACTIVE` i brak MFA muszą być takie
    same jak przy weryfikacji. Bez tego logowanie czekające w kolejce Argon2id przeżywało reset hasła. Zapis przeliczonego hasha
    jest warunkowy względem starego.
-4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd.
+   Zmiana hasha w trakcie logowania zawsze kończy się 401, także wtedy, gdy zmieniło go równoległe logowanie po zmianie parametrów
+   Argon2id. Ponowna próba się powiedzie.
+4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd. Brak sesji oznacza tylko 401
+   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie.
+5. **Okno limitu e-maili z resetem jest równe życiu linku (30 min).** Przy oknie 60 min trzy obce prośby co godzinę zostawiały właściciela
+   przez pół godziny bez ważnego linku i bez możliwości zamówienia nowego. Teraz odmowa wysyłki znaczy, że w skrzynce są trzy linki,
+   które jeszcze działają. E-mail, którego dostawca nie przyjął, nie zużywa limitu.
+6. Użycie linku zaczyna się od blokady wiersza konta, więc dwa linki użyte naraz czekają na siebie, zamiast się zakleszczyć.
 
 **Ograniczenie (SD43).** Właściciel adresu, który kliknie link weryfikacyjny do konta założonego przez kogoś innego, aktywuje konto z
-hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA.
+hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin` i `--reset-mfa`
+dotyczą administratorów, więc dla kupującego zostaje ręczna zmiana w bazie). Podpowiedź na ekranie logowania („potwierdź adres”) może
+do takiego kliknięcia zachęcić.
 
 **Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
 
@@ -1300,13 +1312,19 @@ hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła 
 i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wtedy, gdy `MailService` zapisał `EMAIL_FAILED`.
 
 **Decyzja.** (zmienia D22, uzupełnia D41)
-1. `verify-email`, `registration-attempt` i `outbid` (można je wywołać masowo) mogą zużyć najwyżej połowę budżetu. Druga połowa zostaje dla
-   e-maili o bezpieczeństwie konta i sprzedaży.
+1. Budżet ma dwie pule z limitem i nienaruszalną resztę. `verify-email`, `registration-attempt` i `outbid` (można je wywołać masowo)
+   zużywają najwyżej 50%, `password-reset` najwyżej 25%. Pozostałe 25% zostaje dla e-maili o bezpieczeństwie konta i sprzedaży.
+   Reset dla konta niepotwierdzonego liczy się do pierwszej puli: takie konta każdy może założyć, więc inaczej jeden klient
+   wyczerpałby rejestracjami i resetami cały budżet w około 90 minut.
 2. `MailService.send` zwraca, czy e-mail został przyjęty przez dostawcę. Alert, który nie wyszedł, wraca w następnym przebiegu (30 s),
-   dopóki zdarzenie mieści się w oknie 15 min.
+   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa limitu 60/h na skrzynkę; inaczej 15 min awarii
+   dostawcy z dwoma typami zdarzeń wyciszałoby alerty na następną godzinę.
 
-**Ograniczenie (SD44).** Atakujący nadal może wyczerpać połowę na rejestracje, więc do północy UTC nowe konta nie dostaną linku.
-Zobaczy to administrator (`EMAIL_SUPPRESSED`).
+**Ograniczenie (SD44).** Atakujący nadal może wyczerpać pierwszą pulę rejestracjami, więc do północy UTC nowe konta nie dostaną linku.
+Pulę resetów może wyczerpać tylko prośbami dla istniejących, potwierdzonych kont (3 na konto na 30 min). Jedno i drugie zobaczy
+administrator (`EMAIL_SUPPRESSED`).
+
+**Odrzucone.** Reset w pierwszej puli dla wszystkich (rejestracje blokowałyby odzyskanie konta).
 
 **Weryfikacja.** VE43, VE47. **OWASP.** A09, A07; API4:2023.
 
@@ -1318,13 +1336,16 @@ Zobaczy to administrator (`EMAIL_SUPPRESSED`).
    limicie kontenera 512 MB. Dwa równoległe uploady (D11) zostają, ale obrabiają obrazy po kolei.
 2. **Klucz limitów dla IPv6 to prefiks /64**: jeden abonent dostaje zwykle całe /64, więc pełny adres nie ogranicza nikogo. Dotyczy
    throttlera, WebSocket i agregacji zdarzeń. W dzienniku zostaje pełny adres.
-3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika i powód na minutę, potem podsumowanie):
-   dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika.
+3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika, powód i trasę na minutę, potem podsumowanie):
+   dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika. Trasa to szablon z kodu, więc liczba wierszy
+   ma stałą górną granicę, a przegląd wielu tras administratora zostawia każdą z nich w dzienniku.
 4. **`APP_ORIGIN` w produkcji musi być `https`**, inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
-5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch` (`frontend/proxy.ts` bez wyjątków).
+5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch`. `frontend/proxy.ts` pomija tylko
+   `/_next/static/` i dokładnie `/favicon.ico`.
 6. **`next` po logowaniu jest parsowany przez `URL`**, a nie porównywany z listą prefiksów: `/..//evil.host/` przechodziło listę i po
    normalizacji wskazywało obcy host.
 7. **Zajęta baza to 503, nie 500**: filtr błędów mapuje przekroczenie czasu blokady i puli na `SERVICE_BUSY` dla każdej trasy. Zapisy aukcji
-   i zdjęć używają `lockingTransaction` jak oferty i płatności.
+   i zdjęć używają `lockingTransaction` jak oferty i płatności. Przyczyna trafia do logu (`warn` z `requestId`), bo sam kod 503 nie
+   mówi operatorowi, czy zawiodła blokada, zakleszczenie czy pula.
 
 **Weryfikacja.** VE48-VE51, V34, P34, VX06. **OWASP.** A01 (CWE-601), A02, A09, A10; API4:2023.

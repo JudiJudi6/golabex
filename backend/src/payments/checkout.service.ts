@@ -84,10 +84,15 @@ export class CheckoutService {
     if (last?.status === 'OPEN' && last.stripeSessionId !== null) {
       return { previous: { attemptId: last.id, stripeSessionId: last.stripeSessionId } };
     }
-    await tx.paymentCheckoutSession.updateMany({
-      where: { paymentId, status: 'OPEN', stripeSessionId: null },
-      data: { status: 'EXPIRED' },
-    });
+    if (last?.status === 'OPEN') {
+      const replaced = await tx.paymentCheckoutSession.updateMany({
+        where: { id: last.id, status: 'OPEN', stripeSessionId: null },
+        data: { status: 'EXPIRED' },
+      });
+      if (replaced.count === 0) {
+        throw new ApiError('SERVICE_BUSY');
+      }
+    }
     const created = await tx.paymentCheckoutSession.create({
       data: { paymentId, attempt: (last?.attempt ?? 0) + 1, expiresAt: new Date(now.getTime() + CHECKOUT_SESSION_MS) },
     });

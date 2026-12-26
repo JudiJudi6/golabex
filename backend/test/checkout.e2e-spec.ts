@@ -171,10 +171,28 @@ describe('Checkout', () => {
     const responses = await Promise.all([checkout(auctionId), checkout(auctionId)]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(responses[0]?.body).toEqual(responses[1]?.body);
+    expect(new Set(stripe.expired)).toEqual(new Set([`cs_test_${paymentId}`]));
     expect((await attemptsOf(paymentId)).map(({ attempt, status }) => [attempt, status])).toEqual([
       [1, 'EXPIRED'],
       [2, 'OPEN'],
     ]);
+  });
+
+  it('VE09 opens no next session when the previous one gets its address during the checkout', async () => {
+    const { auctionId, paymentId } = await createWonAuction(prisma, seller.id, buyer.id, 7_500);
+    const { id } = await prisma.paymentCheckoutSession.create({ data: { paymentId, attempt: 1, expiresAt: inMinutes(30.5) } });
+    const saved = { stripeSessionId: sessionIdOf(id), url: urlOf(id) };
+    const response = await prisma.$transaction(async (tx) => {
+      await tx.paymentCheckoutSession.update({ where: { id }, data: saved });
+      const pending = checkout(auctionId).then((result) => result);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return { pending };
+    });
+    const refused = await response.pending;
+    expect({ status: refused.status, code: errorOf(refused).code }).toEqual({ status: 503, code: 'SERVICE_BUSY' });
+    expect(await attemptsOf(paymentId)).toEqual([expect.objectContaining({ attempt: 1, status: 'OPEN', ...saved })]);
+    expect((await checkout(auctionId)).body).toEqual({ url: saved.url });
+    expect(stripe.created).toEqual([]);
   });
 
   it('VE35 expires the fresh session and hides its address when the payment expired during the Stripe call', async () => {
