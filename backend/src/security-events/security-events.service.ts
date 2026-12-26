@@ -1,4 +1,5 @@
 import { type BeforeApplicationShutdown, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { clientKey } from '../common/http/client-key.js';
 import type { RequestContext } from '../common/http/request-context.js';
 import { SECURITY_EVENT_WINDOW_MS } from '../common/security.constants.js';
 import type { Prisma, Severity } from '../generated/prisma/client.js';
@@ -51,10 +52,13 @@ export type SecurityEventInput = {
 
 export type SecurityEventWriter = Pick<Prisma.TransactionClient, 'securityEvent'>;
 
+export type AggregatedSubject = { userId: string; reason: string; route: string };
+
 type AggregationWindow = {
   type: SecurityEventType;
   severity: Severity;
   context: RequestContext;
+  subject: AggregatedSubject | undefined;
   startedAt: number;
   count: number;
 };
@@ -91,19 +95,25 @@ export class SecurityEventsService implements OnModuleInit, BeforeApplicationShu
     });
   }
 
-  async recordAggregated(type: SecurityEventType, severity: Severity, context: RequestContext): Promise<void> {
-    const key = `${type}|${context.ip ?? ''}`;
+  async recordAggregated(
+    type: SecurityEventType,
+    severity: Severity,
+    context: RequestContext,
+    subject?: AggregatedSubject,
+  ): Promise<void> {
+    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}|${subject.route}`;
+    const key = `${type}|${source}`;
     const now = Date.now();
     const current = this.windows.get(key);
     if (current !== undefined && now - current.startedAt < SECURITY_EVENT_WINDOW_MS) {
       current.count += 1;
       return;
     }
-    this.windows.set(key, { type, severity, context, startedAt: now, count: 1 });
+    this.windows.set(key, { type, severity, context, subject, startedAt: now, count: 1 });
     if (current !== undefined) {
       await this.writeSummary(current);
     }
-    await this.safely(this.record({ type, severity, context, details: { count: 1 } }));
+    await this.safely(this.record({ type, severity, context, ...describe(subject, { count: 1 }) }));
   }
 
   async flush(all: boolean): Promise<void> {
@@ -127,7 +137,11 @@ export class SecurityEventsService implements OnModuleInit, BeforeApplicationShu
         type: window.type,
         severity: window.severity,
         context: window.context,
-        details: { count: window.count, windowStart: new Date(window.startedAt).toISOString(), aggregated: true },
+        ...describe(window.subject, {
+          count: window.count,
+          windowStart: new Date(window.startedAt).toISOString(),
+          aggregated: true,
+        }),
       }),
     );
   }
@@ -139,4 +153,15 @@ export class SecurityEventsService implements OnModuleInit, BeforeApplicationShu
       this.logger.error({ err: error }, 'Security event write failed');
     }
   }
+}
+
+function describe(
+  subject: AggregatedSubject | undefined,
+  counters: Prisma.InputJsonObject,
+): Pick<SecurityEventInput, 'userId' | 'details'> {
+  if (subject === undefined) {
+    return { details: counters };
+  }
+  const { userId, reason, route } = subject;
+  return { userId, details: { reason, route, ...counters } };
 }

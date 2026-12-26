@@ -42,11 +42,14 @@ export class SecurityAlertsService {
     if (first === undefined || last === undefined) {
       return;
     }
-    await this.mail.send({
+    const delivered = await this.mail.send({
       to: this.config.mail.securityAlertEmail,
       template: 'security-alert',
       data: { type, count: events.length, firstAt: first.createdAt, lastAt: last.createdAt, requestId: last.requestId },
     });
+    if (!delivered) {
+      return;
+    }
     this.alertedAt.set(type, now);
     events.forEach(({ id }) => this.reported.add(id));
   }

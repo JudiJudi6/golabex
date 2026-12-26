@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
+import { Client as DatabaseClient } from 'pg';
 import type { Response } from 'supertest';
 import { AfterCommit } from '../src/common/after-commit.js';
 import type { AuctionStatus, Prisma } from '../src/generated/prisma/client.js';
@@ -7,6 +8,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createAuction, HOUR_MS, MINUTE_MS } from './auction-helpers.js';
 import { accessCookie, adminWithMfa, Client, eventsOf, MailCatcher, type SessionCookies, signedInAs, uniqueIp } from './auth-helpers.js';
 import { createApp, errorOf, testConfig } from './create-app.js';
+import { testDatabaseUrls } from './database.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -186,6 +188,22 @@ describe('Bidding', () => {
       const { result: response } = await whileLocked(id, 1_200, () => bid(member, id, 5_000).then((answer) => answer));
       await expectRejected(response, 'AUCTION_ENDED');
       expect(await auctionRow(id)).toMatchObject({ bidCount: 0, highestBidId: null });
+    });
+
+    it('VE01 rolls the bid back when the auction ends between the time check and the update', async () => {
+      const member = await buyer();
+      const id = await auctionOf({ endsAt: new Date(Date.now() + 700) });
+      const blocker = new DatabaseClient({ connectionString: testDatabaseUrls().migratorUrl });
+      await blocker.connect();
+      await blocker.query('BEGIN');
+      await blocker.query('LOCK TABLE bids IN SHARE MODE');
+      const pending = bid(member, id, 5_000).then((answer) => answer);
+      await delay(1_200);
+      await blocker.query('COMMIT');
+      await blocker.end();
+      await expectRejected(await pending, 'AUCTION_ENDED');
+      expect(await prisma.bid.count({ where: { auctionId: id } })).toBe(0);
+      expect(await auctionRow(id)).toMatchObject({ bidCount: 0, highestBidId: null, status: 'ACTIVE' });
     });
 
     it('VE01 stamps a bid that waited for the lock with the time after the wait', async () => {

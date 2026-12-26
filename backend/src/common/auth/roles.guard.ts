@@ -42,12 +42,10 @@ export class RolesGuard implements CanActivate {
   }
 
   private async deny(request: AuthenticatedRequest, user: AuthUser, reason: DenialReason, code: ErrorCodeName): Promise<never> {
-    await this.events.record({
-      type: 'ACCESS_DENIED',
-      severity: 'WARN',
-      context: requestContext(request),
+    await this.events.recordAggregated('ACCESS_DENIED', 'WARN', requestContext(request), {
       userId: user.id,
-      details: { reason, route: `${request.method} ${routePath(request)}` },
+      reason,
+      route: `${request.method} ${routePath(request)}`,
     });
     throw new ApiError(code);
   }

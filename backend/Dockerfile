@@ -10,13 +10,20 @@ COPY backend/prisma backend/prisma
 COPY backend/src backend/src
 RUN pnpm --filter backend build && pnpm --filter backend deploy --prod --legacy /out
 
-FROM build AS migrate
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
+RUN rm -r /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
+FROM runtime AS migrate
+ENV CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 HOME=/tmp
 WORKDIR /repo/backend
-ENV HOME=/tmp
+COPY --from=build /repo/node_modules /repo/node_modules
+COPY --from=build /repo/backend/node_modules ./node_modules
+COPY --from=build /repo/backend/package.json /repo/backend/prisma.config.ts ./
+COPY --from=build /repo/backend/prisma ./prisma
 USER node
 CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+FROM runtime
 ENV UV_THREADPOOL_SIZE=4
 WORKDIR /app
 COPY --from=build /out/package.json ./

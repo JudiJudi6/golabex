@@ -94,7 +94,8 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
 
 ## 6. Ekrany auth (DES-9)
 
-- Login: `EMAIL_NOT_VERIFIED` z akcją „Resend verification e-mail”; 401 zawsze ten sam tekst (D30); 429 z czasem.
+- Login: 401 zawsze ten sam tekst (D30, D47), a pod nim rozwijana podpowiedź „Just registered? Confirm your email first” z ponownym wysłaniem linku; 429 z
+  czasem. Nieudane wylogowanie zostawia użytkownika zalogowanego i pokazuje błąd w nagłówku.
 - `/login/mfa`: pole 6 cyfr `autocomplete="one-time-code"`, przełącznik „Use a recovery code”
   (`xxxxx-xxxxx-xxxxx-xxxxx`); wygasłe wyzwanie → `/login` z „Session timed out, sign in again”.
 - Rejestracja: ekran „Check your inbox” identyczny dla nowego i istniejącego adresu, z ponownym wysłaniem.
@@ -173,7 +174,7 @@ Po przeglądzie E6: `payments.md` §14 (DP1-DP13); treść niżej jest z nim zgo
   Po logowaniu bez `?next=` pierwszy ekran to `/account/won`.
 - Powrót z `success_url`: „Payment processing…”, odpytywanie co 3 s przez 60 s (stan z serwera, nie z adresu), potem „Still processing. Stripe
   hasn't confirmed the payment yet. Reference: <paymentId>.” z przyciskiem „Check again” (DX-10); w tym czasie wiersz nie ma „Pay now”.
-- Powrót z `cancel_url`: „Payment not completed. You can try again until <due>”.
+- Powrót z `cancel_url`: „Payment not completed. You can still pay.”.
 - Płatność `EXPIRED`: „The payment window closed on <data>. The sale was cancelled.”; odpowiedzi na „Pay”: `payments.md` §14.4.
 - `PAID` dla kupującego: „You paid <kwota>. Handover is arranged outside GołąbEx.”, na `/account/won` „Paid on <data>”.
 - Macierz status × widz (zawsze tekst obok koloru): odznaka ma jeden tekst na status, zdanie obok zależy od widza (DP8):

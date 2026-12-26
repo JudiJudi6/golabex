@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { MFA_SETUP_PATH } from '@/lib/auth-routing';
 import { WON_PATH } from '@/lib/payments';
@@ -38,12 +39,17 @@ const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA
 
 export function SiteHeader() {
   const { status, me, logout } = useAuth();
-  const router = useRouter();
   const pathname = usePathname();
 
+  const [signOutFailed, setSignOutFailed] = useState(false);
+
   async function signOut() {
-    await logout();
-    router.push('/');
+    setSignOutFailed(false);
+    try {
+      await logout();
+    } catch {
+      setSignOutFailed(true);
+    }
   }
 
   const links =
@@ -84,7 +90,7 @@ export function SiteHeader() {
           })}
           {status === 'user' && me !== null ? (
             <>
-              <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
+              <span className="hidden max-w-40 truncate border-l border-border pl-3 text-sm text-muted sm:block">{me.displayName}</span>
               <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
                 Log out
               </button>
@@ -92,6 +98,11 @@ export function SiteHeader() {
           ) : null}
         </div>
       </nav>
+      {signOutFailed && status === 'user' ? (
+        <p role="alert" className="mx-auto max-w-6xl px-4 pb-3 text-sm text-danger">
+          We couldn&apos;t log you out. You&apos;re still signed in. Try again.
+        </p>
+      ) : null}
     </header>
   );
 }

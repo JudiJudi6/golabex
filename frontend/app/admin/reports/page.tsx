@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
 import { AuctionStatusBadge } from '@/components/auction-photo';
 import {
@@ -205,13 +205,14 @@ function ReportsContent() {
   const list = usePagedList<AdminReport>(`${BASE}${listQuery({ status, page })}`);
   const [reviewing, setReviewing] = useState<AdminReport | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const data = list.data;
 
   useExistingPage(data, page, (next) => viewPath(status, next));
 
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Reports</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">Reports</h1>
       <nav aria-label="Report status" className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-border">
         {REPORT_STATUSES.map((tab) => (
           <Link
@@ -275,6 +276,7 @@ function ReportsContent() {
       <Dialog
         open={reviewing !== null}
         title={reviewing === null ? '' : `Report: ${REPORT_REASON_LABELS[reviewing.reason]}`}
+        returnFocus={notice === null ? undefined : heading}
         onClose={() => {
           setReviewing(null);
           list.refresh();

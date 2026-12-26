@@ -1,8 +1,14 @@
 {
 	admin off
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$CADDY_SITE_ADDRESS::8080} {
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ButtonHTMLAttributes, ComponentProps, ReactNode, TextareaHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode, RefObject, TextareaHTMLAttributes } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
@@ -228,9 +228,9 @@ export function StatusBadge({ tone, children }: { tone: BadgeTone; children: Rea
   );
 }
 
-type DialogProps = { open: boolean; title: string; onClose: () => void; children: ReactNode };
+type DialogProps = { open: boolean; title: string; onClose: () => void; returnFocus?: RefObject<HTMLElement | null>; children: ReactNode };
 
-export function Dialog({ open, title, onClose, children }: DialogProps) {
+export function Dialog({ open, title, onClose, returnFocus, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -255,7 +255,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
       aria-labelledby={titleId}
       onClose={() => {
         onClose();
-        opener.current?.focus();
+        (returnFocus?.current ?? opener.current)?.focus();
       }}
       className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-6 text-text shadow-[0_4px_12px_rgb(28_36_48/0.15)] backdrop:bg-text/40"
     >

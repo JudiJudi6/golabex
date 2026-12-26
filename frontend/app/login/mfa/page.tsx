@@ -4,22 +4,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { AuthCard, Button, FailureNotice, TextField } from '@/components/ui';
 import { api } from '@/lib/api-client';
-import { useAuth } from '@/lib/auth-context';
+import { enterSite } from '@/lib/enter-site';
 import { safeNextPath } from '@/lib/next-path';
-import { landingPath } from '@/lib/payments';
 import { useSubmit } from '@/lib/use-submit';
 
 function MfaForm() {
   const router = useRouter();
   const next = safeNextPath(useSearchParams().get('next'));
-  const { reload } = useAuth();
   const [recovery, setRecovery] = useState(false);
   const { pending, failure, errors, submit } = useSubmit(
     ({ code }) => api.post('/auth/mfa/verify', { code: code ?? '' }),
     () => {
-      void reload()
-        .then((me) => landingPath(next, me))
-        .then((target) => router.replace(target));
+      void enterSite(next);
     },
   );
 

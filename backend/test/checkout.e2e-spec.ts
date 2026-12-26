@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { ApiError } from '../src/common/errors/api-error.js';
+import { PaymentExpiryService } from '../src/payments/payment-expiry.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createAuction, createWonAuction, MINUTE_MS } from './auction-helpers.js';
 import { accessCookie, adminWithMfa, Client, type SessionCookies, signedInAs } from './auth-helpers.js';
@@ -140,6 +141,58 @@ describe('Checkout', () => {
       expect.objectContaining({ attempt: 1, status: 'EXPIRED' }),
       expect.objectContaining({ attempt: 2, status: 'OPEN' }),
     ]);
+    expect(stripe.expired).toEqual('stripeSessionId' in previous ? [previous.stripeSessionId] : []);
+  });
+
+  it.each([
+    ['is already paid', 'complete', 409, 'PAYMENT_PROCESSING'],
+    ['cannot be checked', 'unavailable', 503, 'PAYMENT_PROVIDER_UNAVAILABLE'],
+  ] as const)('VE09 opens no second session when the previous one %s', async (_name, state, status, code) => {
+    const { auctionId, paymentId } = await createWonAuction(prisma, seller.id, buyer.id, 7_500);
+    await prisma.paymentCheckoutSession.create({
+      data: { paymentId, attempt: 1, expiresAt: inMinutes(-1), stripeSessionId: `cs_test_${paymentId}`, url: 'https://checkout.stripe.com/c/pay/old' },
+    });
+    stripe.expiry = state;
+    const response = await checkout(auctionId);
+    expect({ status: response.status, code: errorOf(response).code }).toEqual({ status, code });
+    expect(stripe.expired).toEqual([`cs_test_${paymentId}`]);
+    expect(stripe.created).toEqual([]);
+    expect(await attemptsOf(paymentId)).toEqual([expect.objectContaining({ attempt: 1, status: 'OPEN' })]);
+    await prisma.payment.update({ where: { id: paymentId }, data: { dueAt: inMinutes(-1) } });
+    expect(await app.get(PaymentExpiryService).expire(paymentId)).toBe(false);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('PENDING');
+  });
+
+  it('VE09 opens one next session when two checkouts close the previous one at once', async () => {
+    const { auctionId, paymentId } = await createWonAuction(prisma, seller.id, buyer.id, 7_500);
+    await prisma.paymentCheckoutSession.create({
+      data: { paymentId, attempt: 1, expiresAt: inMinutes(0.5), stripeSessionId: `cs_test_${paymentId}`, url: 'https://checkout.stripe.com/c/pay/old' },
+    });
+    const responses = await Promise.all([checkout(auctionId), checkout(auctionId)]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(responses[0]?.body).toEqual(responses[1]?.body);
+    expect(new Set(stripe.expired)).toEqual(new Set([`cs_test_${paymentId}`]));
+    expect((await attemptsOf(paymentId)).map(({ attempt, status }) => [attempt, status])).toEqual([
+      [1, 'EXPIRED'],
+      [2, 'OPEN'],
+    ]);
+  });
+
+  it('VE09 opens no next session when the previous one gets its address during the checkout', async () => {
+    const { auctionId, paymentId } = await createWonAuction(prisma, seller.id, buyer.id, 7_500);
+    const { id } = await prisma.paymentCheckoutSession.create({ data: { paymentId, attempt: 1, expiresAt: inMinutes(30.5) } });
+    const saved = { stripeSessionId: sessionIdOf(id), url: urlOf(id) };
+    const response = await prisma.$transaction(async (tx) => {
+      await tx.paymentCheckoutSession.update({ where: { id }, data: saved });
+      const pending = checkout(auctionId).then((result) => result);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return { pending };
+    });
+    const refused = await response.pending;
+    expect({ status: refused.status, code: errorOf(refused).code }).toEqual({ status: 503, code: 'SERVICE_BUSY' });
+    expect(await attemptsOf(paymentId)).toEqual([expect.objectContaining({ attempt: 1, status: 'OPEN', ...saved })]);
+    expect((await checkout(auctionId)).body).toEqual({ url: saved.url });
+    expect(stripe.created).toEqual([]);
   });
 
   it('VE35 expires the fresh session and hides its address when the payment expired during the Stripe call', async () => {

@@ -1,0 +1,89 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  caddy:
+    environment:
+      CADDY_SITE_ADDRESS: ${APP_DOMAIN:?set the public domain without scheme}
+    ports: !override
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      - caddy_data:/data
+    tmpfs: !override
+      - /config
+    cpus: 1
+    pids_limit: 128
+    logging: *logging
+    depends_on:
+      caddy-data:
+        condition: service_completed_successfully
+
+  caddy-data:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    user: root
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    network_mode: none
+    command: ["chown", "65534:65534", "/data"]
+    volumes:
+      - caddy_data:/data
+    mem_limit: 64m
+    pids_limit: 32
+    logging: *logging
+
+  frontend:
+    image: golabex/frontend:${APP_VERSION:?set the deployed git tag}
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?required in production}
+    cpus: 1
+    pids_limit: 128
+    logging: *logging
+
+  backend:
+    image: golabex/backend:${APP_VERSION:?set the deployed git tag}
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: https://${APP_DOMAIN:?set the public domain without scheme}
+      MAIL_TRANSPORT: resend
+      RESEND_API_KEY: ${RESEND_API_KEY:?required in production}
+      MAIL_FROM: ${MAIL_FROM:?required in production}
+      SECURITY_ALERT_EMAIL: ${SECURITY_ALERT_EMAIL:?required in production}
+      SEED_DEMO_PASSWORD: !reset null
+      SUPABASE_URL: ${SUPABASE_URL:?required in production}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?required in production}
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET:?required in production}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?required in production}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?required in production}
+    networks: !override [edge, data]
+    cpus: 2
+    pids_limit: 256
+    logging: *logging
+
+  migrate:
+    image: golabex/migrate:${APP_VERSION:?set the deployed git tag}
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    logging: *logging
+
+  postgres:
+    cpus: 2
+    pids_limit: 256
+    logging: *logging
+
+  mailpit: !reset null
+
+  stripe: !reset null
+
+networks:
+  mail: !reset null
+
+volumes:
+  caddy_data: {}

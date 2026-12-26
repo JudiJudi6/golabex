@@ -8,7 +8,7 @@ progress in [`docs/state.md`](docs/state.md).
 
 > Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account), E4 (auctions and photos),
 > E5 (bidding), E6 (auction closing and payments) and E7 (moderation and the security log) are closed; E0b (CI and supply chain)
-> is next. Working today: registration with e-mail confirmation, login with account lockout,
+> and E8 (hardening and verification) are being finished. Working today: registration with e-mail confirmation, login with account lockout,
 > session rotation, logout, password reset, MFA (TOTP and backup codes) with two-step login, an admin account created
 > from the CLI, roles with admin MFA enforced on the server, profile and password change, breeder applications, the
 > admin panel (users, applications, auctions), a catalog with filters, creating and editing auctions with
@@ -66,7 +66,7 @@ for a second step at `/login/mfa`: a code from the app or one backup code (each 
 towards the same account lockout as wrong passwords (D33). Turning MFA off requires the password and a code.
 
 "Forgot password?" works the same way: the reset link arrives in Mailpit and is valid for 30 minutes. One address gets
-at most 3 verification e-mails and 3 reset e-mails per hour (D22).
+at most 3 verification e-mails per hour and 3 reset e-mails per 30 minutes (D22, D47).
 
 ## Admin account
 
@@ -130,6 +130,8 @@ same Docker gateway address, so a first bid on a breeder's auction may be record
 The team shares test keys over a private channel, never through the repository or an issue. A key that is required at
 the current stage but missing stops the backend at startup with `CONFIG_INVALID <VARIABLE>` (D19).
 
+Production: see `docs/11-scenariusz-wdrozenia.md` §7 (in Polish). `APP_DOMAIN` and `APP_VERSION` are used only by `docker-compose.prod.yml`.
+
 ## Tests
 
 ```bash
@@ -140,7 +142,7 @@ pnpm test
 pnpm --filter backend test:e2e
 ```
 
-- `pnpm test`: tests of the `env:init` script (`node --test`) and unit tests of the backend and `frontend/lib`, no
+- `pnpm test`: tests of the repository scripts (`node --test`) and unit tests of the backend and `frontend/lib`, no
   Docker needed.
 - `pnpm --filter backend test:e2e`: e2e on the `golabex_test` database. It needs Postgres reachable from the host:
   `cp docker-compose.override.example.yml docker-compose.override.yml`, then `docker compose up -d postgres`. The
@@ -160,5 +162,5 @@ pnpm --filter backend test:e2e
 | login doesn't work in Safari on `http://localhost` | `__Host-`/`Secure` cookies (D3): use Chrome, Firefox or Edge |
 | e2e: `ECONNREFUSED 127.0.0.1:5432` | no `docker-compose.override.yml`, or Postgres isn't running |
 | `docker compose build frontend` fails while fetching fonts | the build downloads IBM Plex from Google Fonts (`next/font/google`), so it needs network access (SD29) |
-| the e-mail with the link doesn't reach Mailpit | the per-recipient limit (3 per hour for verification and for reset) or the account is already confirmed; check `docker compose logs backend` |
+| the e-mail with the link doesn't reach Mailpit | the per-recipient limit (3 per hour for verification, 3 per 30 minutes for reset) or the account is already confirmed; check `docker compose logs backend` |
 | `Ports are not available: … 127.0.0.1:5432` | a local Postgres uses the port: `DEV_DB_PORT=5433` in `.env` |

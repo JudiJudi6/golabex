@@ -203,11 +203,13 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-function MfaOn({ canDisable, onDisabled }: { canDisable: boolean; onDisabled: () => void }) {
+function MfaOn({ canDisable, onAttempt, onDisabled }: { canDisable: boolean; onAttempt: () => void; onDisabled: () => void }) {
   const stepUp = useStepUpCall();
   const { pending, failure, errors, submit } = useSubmit(
-    ({ currentPassword, code }) =>
-      stepUp(api.post('/account/mfa/disable', { currentPassword: currentPassword ?? '', code: code ?? '' })),
+    ({ currentPassword, code }) => {
+      onAttempt();
+      return stepUp(api.post('/account/mfa/disable', { currentPassword: currentPassword ?? '', code: code ?? '' }));
+    },
     onDisabled,
   );
   if (!canDisable) {
@@ -278,6 +280,7 @@ function SecurityContent() {
       {me.mfaEnabled ? (
         <MfaOn
           canDisable={me.role !== 'ADMIN'}
+          onAttempt={() => setNotice(null)}
           onDisabled={() => {
             setNotice('Two-factor authentication is off. Other devices were signed out.');
             void reload();

@@ -61,6 +61,7 @@ export class AuthService {
   async verifyEmail(token: string, context: RequestContext): Promise<void> {
     const record = await this.findUsableEmailToken(token, 'VERIFY_EMAIL');
     const consumed = await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, record.userId);
       const used = await tx.emailToken.updateMany({ where: { id: record.id, usedAt: null }, data: { usedAt: new Date() } });
       if (used.count === 0) {
         return false;
@@ -68,6 +69,10 @@ export class AuthService {
       const activated = await tx.user.updateMany({
         where: { id: record.userId, status: 'PENDING_VERIFICATION' },
         data: { status: 'ACTIVE', emailVerifiedAt: new Date() },
+      });
+      await tx.emailToken.updateMany({
+        where: { userId: record.userId, purpose: 'VERIFY_EMAIL', usedAt: null },
+        data: { usedAt: new Date() },
       });
       if (activated.count === 1) {
         await this.events.record({ type: 'EMAIL_VERIFIED', severity: 'INFO', userId: record.userId, context }, tx);
@@ -109,27 +114,34 @@ export class AuthService {
     if (attempt.status === 'failed') {
       throw new ApiError('INVALID_CREDENTIALS');
     }
-    if (user.status === 'BLOCKED') {
+    if (user.status !== 'ACTIVE') {
       await this.events.record({
         type: 'LOGIN_FAILED',
         severity: 'INFO',
         userId: user.id,
         context,
-        details: { reason: 'blocked' },
+        details: { reason: user.status === 'BLOCKED' ? 'blocked' : 'pending' },
       });
       throw new ApiError('INVALID_CREDENTIALS');
-    }
-    if (user.status === 'PENDING_VERIFICATION') {
-      throw new ApiError('EMAIL_NOT_VERIFIED');
     }
     const rehashed = this.passwords.needsRehash(user.passwordHash) ? await this.passwords.hash(dto.password) : null;
     if (user.mfaEnabled) {
       if (rehashed !== null) {
-        await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: rehashed } });
+        await this.prisma.user.updateMany({
+          where: { id: user.id, passwordHash: user.passwordHash },
+          data: { passwordHash: rehashed },
+        });
       }
       return { mfaRequired: true, challenge: await this.sessions.issueMfaChallenge(user.id) };
     }
     const session = await this.prisma.$transaction(async (tx) => {
+      const [account] = await tx.$queryRaw<{ unchanged: boolean }[]>`
+        SELECT password_hash = ${user.passwordHash} AND status = 'ACTIVE' AND NOT mfa_enabled AS unchanged
+        FROM users WHERE id = ${user.id}::uuid
+        FOR UPDATE`;
+      if (account?.unchanged !== true) {
+        throw new ApiError('INVALID_CREDENTIALS');
+      }
       await this.lockout.reset(tx, user.id);
       if (rehashed !== null) {
         await tx.user.update({ where: { id: user.id }, data: { passwordHash: rehashed } });
@@ -198,7 +210,12 @@ export class AuthService {
       return issued;
     });
     this.afterCommit.run('password-reset-email', () =>
-      this.mail.send({ to: user.email, template: 'password-reset', data: { token } }),
+      this.mail.send({
+        to: user.email,
+        template: 'password-reset',
+        data: { token },
+        budgetPool: user.status === 'ACTIVE' ? 'recovery' : 'bulk',
+      }),
     );
   }
 
@@ -207,6 +224,7 @@ export class AuthService {
     assertPasswordPolicy('newPassword', dto.newPassword, record.user.email);
     const passwordHash = await this.passwords.hash(dto.newPassword);
     const reset = await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, record.userId);
       const now = new Date();
       const used = await tx.emailToken.updateMany({ where: { id: record.id, usedAt: null }, data: { usedAt: now } });
       if (used.count === 0) {
@@ -295,6 +313,10 @@ export class AuthService {
     return record;
   }
 
+  private async lockAccount(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+  }
+
   private async issueEmailToken(
     tx: Prisma.TransactionClient,
     userId: string,
@@ -302,7 +324,6 @@ export class AuthService {
     ttlMs: number,
   ): Promise<string> {
     const now = new Date();
-    await tx.emailToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: now } });
     const token = generateToken();
     await tx.emailToken.create({
       data: { userId, purpose, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + ttlMs) },

@@ -13,8 +13,8 @@ import { testDatabaseUrls } from './database.js';
 export const TEST_ORIGIN = 'http://localhost:8080';
 export const STRIPE_WEBHOOK_SECRET = `whsec_${'e'.repeat(24)}`;
 
-export function testConfig(overrides: Record<string, string> = {}): AppConfig {
-  const result = parseConfig({
+export function testEnvironment(): Record<string, string> {
+  return {
     NODE_ENV: 'test',
     APP_ORIGIN: TEST_ORIGIN,
     DATABASE_URL: testDatabaseUrls().appUrl,
@@ -27,8 +27,11 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
     SUPABASE_BUCKET: 'pigeon-photos',
     STRIPE_SECRET_KEY: `sk_test_${'e'.repeat(24)}`,
     STRIPE_WEBHOOK_SECRET,
-    ...overrides,
-  });
+  };
+}
+
+export function testConfig(overrides: Record<string, string> = {}): AppConfig {
+  const result = parseConfig({ ...testEnvironment(), ...overrides });
   if (!result.ok) {
     throw new Error(result.errors.join('\n'));
   }

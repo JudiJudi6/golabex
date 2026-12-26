@@ -74,4 +74,23 @@ describe('image', () => {
     expect(await toWebp(await solid(6000, 6000).png({ compressionLevel: 9 }).toBuffer())).toBeNull();
     expect(await toWebp(pngHeaderOnly(20_000, 20_000))).toBeNull();
   });
+
+  it('VE48 transcodes one image at a time', async () => {
+    const source = await solid(3000, 3000).png().toBuffer();
+    let active = 0;
+    let peak = 0;
+    const prototype = sharp.prototype as { toBuffer: (this: sharp.Sharp) => Promise<Buffer> };
+    const { toBuffer } = prototype;
+    const spy = jest.spyOn(prototype, 'toBuffer').mockImplementation(async function (this: sharp.Sharp) {
+      active += 1;
+      peak = Math.max(peak, active);
+      const output = await toBuffer.call(this);
+      active -= 1;
+      return output;
+    });
+    const images = await Promise.all([toWebp(source), toWebp(source), toWebp(source)]);
+    spy.mockRestore();
+    expect(images.every((image) => image !== null)).toBe(true);
+    expect(peak).toBe(1);
+  });
 });

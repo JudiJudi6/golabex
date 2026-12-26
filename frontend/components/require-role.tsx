@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect } from 'react';
+import { Button } from '@/components/ui';
 import { type Me, useAuth } from '@/lib/auth-context';
 import { adminMfaRedirect } from '@/lib/auth-routing';
 import { loginPathFor } from '@/lib/next-path';
@@ -9,7 +10,7 @@ import { loginPathFor } from '@/lib/next-path';
 type Props = { roles: readonly Me['role'][]; children: ReactNode };
 
 export function RequireRole({ roles, children }: Props) {
-  const { status, me } = useAuth();
+  const { status, me, reload } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const wrongRole = me !== null && !roles.includes(me.role);
@@ -23,6 +24,16 @@ export function RequireRole({ roles, children }: Props) {
     }
   }, [status, wrongRole, pathname, router]);
 
+  if (status === 'unavailable') {
+    return (
+      <section role="alert" className="flex max-w-md flex-col items-start gap-3">
+        <p>We couldn&apos;t check if you&apos;re signed in.</p>
+        <Button type="button" variant="secondary" onClick={() => void reload()}>
+          Try again
+        </Button>
+      </section>
+    );
+  }
   if (!allowed) {
     return (
       <div aria-busy="true" className="flex flex-col gap-3">
