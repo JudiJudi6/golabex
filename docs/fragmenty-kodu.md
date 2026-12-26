@@ -1944,11 +1944,11 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 
 ## Wpisy E0b
 
-Zakresy wierszy według gałęzi `feat/e0b-ci`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
+Zakresy wierszy według gałęzi `feat/e8-ci-fixes`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
 
 ### F51 - CI: minimalne uprawnienia, audyt w dwóch krokach, zakazy we froncie
 
-**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L80`, `L82-L95`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L10-L23`
+**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L100`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L9-L27`; `eslint.config.mjs:L58-L75`
 
 ```yaml
 on:
@@ -1973,16 +1973,21 @@ concurrency:
     name: Secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scan the full history with gitleaks
+      - name: Scan every non-merge commit with gitleaks
         run: >-
-          docker run --rm --network none --volume "$PWD:/repo:ro"
-          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-          git /repo --redact --no-banner --verbose
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          git /repo --ignore-gitleaks-allow --redact --no-banner --verbose
+      - name: Scan the checked-out files with gitleaks
+        run: >-
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          dir /repo --ignore-gitleaks-allow --redact --no-banner --verbose
 ```
 
 ```yaml
@@ -1995,10 +2000,15 @@ audit:
 ```
 
 ```js
+const metadataRoute =
+  /^(?:src\/)?app\/(?:.*\/)?(?:sitemap|robots|manifest|(?:icon|apple-icon|opengraph-image|twitter-image)\d*)\.[jt]sx?$/;
+
 const pathRules = [
   { pattern: /^(?:src\/)?app\/(?:.*\/)?route\.[^/]+$/, message: 'Route Handlers are banned (D2).' },
   { pattern: /^(?:src\/)?pages\//, message: 'The Pages Router and its API routes are banned (D2).' },
   { pattern: /^(?:src\/)?middleware\.[^/]+$/, message: 'Middleware is banned, proxy.ts only sets the CSP (D2, D18).' },
+  { pattern: /^(?:src\/)?instrumentation\.[^/]+$/, message: 'Server startup code is banned (D2).' },
+  { pattern: metadataRoute, message: 'Generated metadata routes are banned, use static files (D2).' },
   { pattern: /\.(?:jsx?|[cm][jt]s)$/, message: 'Use .ts or .tsx, the security lint rules skip other files (D43).' },
 ];
 
@@ -2012,12 +2022,14 @@ const contentRules = [
 ```
 
 **Co robi:** workflow dostaje token tylko do odczytu i żadnych sekretów. Pierwszy audyt sprawdza zależności produkcyjne i pomija listę wyjątków, drugi
-całość z czterema ocenionymi wyjątkami. gitleaks czyta całą historię, a kontener nie ma sieci. Skrypt odrzuca pliki i wywołania, które
+całość z czterema ocenionymi wyjątkami. gitleaks czyta najpierw wszystkie zwykłe commity, potem bieżące pliki (tu widać klucz
+dodany dopiero w commicie scalającym); kontener nie ma sieci, a dopisek `gitleaks:allow` nic nie daje. Skrypt odrzuca pliki i wywołania, które
 przeniosłyby logikę serwerową do Next.js.
 
 **Dlaczego ważne:** PR z forka uruchamia cudzy kod, więc CI nie może mieć nic wartościowego (A08, CWE-829). SHA zamiast tagu: przesunięty tag nie
 podmieni akcji. Wyjątek dla narzędzia nie zasłoni tej samej podatności w produkcji, a nowa podatność `high` nadal zatrzyma scalenie (A03).
 Sekret usunięty w kolejnym commicie zostaje w historii, dlatego skan nie kończy się na bieżących plikach.
+Reguły ESLint odrzucają surowy HTML w każdej z czterech postaci (atrybut, pole obiektu, `innerHTML`/`outerHTML`, `insertAdjacentHTML`, P09).
 
 **Mechanizm biblioteki:** `--ignore-workspace` każe pnpm pominąć `pnpm-workspace.yaml`, w którym jest `audit.ignore`.
 
