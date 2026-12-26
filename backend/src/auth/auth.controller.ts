@@ -5,6 +5,7 @@ import { Public } from '../common/auth/public.decorator.js';
 import { ALL_ROLES, AllowWithoutMfa, Roles } from '../common/auth/roles.decorator.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { requestContext } from '../common/http/request-context.js';
+import { withFailureFloor, withResponseFloor } from '../common/http/response-floor.js';
 import {
   AUTH_THROTTLE_LIMITS,
   EMAIL_ACCEPTED_MESSAGE,
@@ -32,7 +33,7 @@ export class AuthController {
   @Post('register')
   @HttpCode(202)
   async register(@Body() dto: RegisterDto, @Req() request: Request): Promise<Accepted> {
-    await this.auth.register(dto, requestContext(request));
+    await withResponseFloor(() => this.auth.register(dto, requestContext(request)));
     return { message: REGISTER_ACCEPTED_MESSAGE };
   }
 
@@ -49,7 +50,7 @@ export class AuthController {
   @Post('resend-verification')
   @HttpCode(202)
   async resendVerification(@Body() dto: EmailDto): Promise<Accepted> {
-    await this.auth.resendVerification(dto.email);
+    await withResponseFloor(() => this.auth.resendVerification(dto.email));
     return { message: EMAIL_ACCEPTED_MESSAGE };
   }
 
@@ -62,7 +63,7 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ mfaRequired: boolean }> {
-    const result = await this.auth.login(dto, requestContext(request));
+    const result = await withFailureFloor(() => this.auth.login(dto, requestContext(request)));
     if (result.mfaRequired) {
       setMfaChallengeCookie(response, result.challenge);
       return { mfaRequired: true };
@@ -125,7 +126,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(202)
   async forgotPassword(@Body() dto: EmailDto, @Req() request: Request): Promise<Accepted> {
-    await this.auth.forgotPassword(dto.email, requestContext(request));
+    await withResponseFloor(() => this.auth.forgotPassword(dto.email, requestContext(request)));
     return { message: EMAIL_ACCEPTED_MESSAGE };
   }
 

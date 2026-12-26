@@ -106,6 +106,18 @@ describe('MailService', () => {
     expect(recorded.map((event) => event.type)).toEqual(['EMAIL_SUPPRESSED']);
   });
 
+  it('VE47 keeps half of the daily budget for account and sale emails', async () => {
+    const { mail, fetchMock, recorded } = setup(config({ MAIL_DAILY_BUDGET: '4' }));
+    for (const to of ['a@example.com', 'b@example.com', 'c@example.com']) {
+      await mail.send({ to, template: 'verify-email', data: { token: 'abc' } });
+    }
+    expect(recorded).toEqual([{ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template: 'verify-email' } }]);
+    expect(await mail.send({ to: 'jan@example.com', template: 'mfa-disabled', data: {} })).toBe(true);
+    expect(await mail.send({ to: 'jan@example.com', template: 'password-reset', data: { token: 'abc' } })).toBe(true);
+    expect(await mail.send({ to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } })).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('VE43 sends security alerts after the daily budget is used and never spends it', async () => {
     const { mail, fetchMock, recorded } = setup(config({ MAIL_DAILY_BUDGET: '1' }));
     const at = new Date('2026-12-25T10:00:00Z');

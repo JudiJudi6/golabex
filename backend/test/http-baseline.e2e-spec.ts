@@ -103,6 +103,7 @@ describe('API documentation exposure', () => {
     const app = await createApp(
       testConfig({
         NODE_ENV: 'production',
+        APP_ORIGIN: 'https://golabex.example.test',
         MAIL_TRANSPORT: 'resend',
         RESEND_API_KEY: 're_test',
         MAIL_FROM: 'noreply@example.com',

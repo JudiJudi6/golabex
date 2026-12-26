@@ -3,6 +3,7 @@ import { generate } from 'otplib';
 import { ALL_ROLES, Roles } from '../src/common/auth/roles.decorator.js';
 import type { UserRole } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { SecurityEventsService } from '../src/security-events/security-events.service.js';
 import { accessCookie, Client, createUser, eventsOf, login, MailCatcher, type SessionCookies, STRONG_PASSWORD } from './auth-helpers.js';
 import { createApp, errorOf, testConfig } from './create-app.js';
 
@@ -66,7 +67,19 @@ describe('RolesGuard', () => {
     const response = await client().get('/e2e-roles/admin', accessCookie(buyer.session));
     expect(response.status).toBe(403);
     expect(errorOf(response).code).toBe('FORBIDDEN');
-    expect(await denials(buyer.id)).toEqual([{ reason: 'role', route: 'GET /api/v1/e2e-roles/admin' }]);
+    expect(await denials(buyer.id)).toEqual([{ reason: 'role', route: 'GET /api/v1/e2e-roles/admin', count: 1 }]);
+  });
+
+  it('VE50 writes one row per user and reason a minute, however often the user is refused', async () => {
+    const [first, second] = [await signedIn('BUYER'), await signedIn('BUYER')];
+    for (let i = 0; i < 5; i += 1) {
+      expect((await client().get('/e2e-roles/admin', accessCookie(first.session))).status).toBe(403);
+    }
+    expect((await client().get('/e2e-roles/admin', accessCookie(second.session))).status).toBe(403);
+    expect(await denials(first.id)).toHaveLength(1);
+    expect(await denials(second.id)).toHaveLength(1);
+    await app.get(SecurityEventsService).flush(true);
+    expect((await denials(first.id)).map((details) => (details as { count: number }).count)).toEqual([1, 5]);
   });
 
   it('VE31 denies a route without declared roles to every role', async () => {
@@ -74,7 +87,7 @@ describe('RolesGuard', () => {
       const user = await signedIn(role);
       const response = await client().get('/e2e-roles/undeclared', accessCookie(user.session));
       expect({ role, status: response.status, code: errorOf(response).code }).toEqual({ role, status: 403, code: 'FORBIDDEN' });
-      expect(await denials(user.id)).toEqual([{ reason: 'roles_missing', route: 'GET /api/v1/e2e-roles/undeclared' }]);
+      expect(await denials(user.id)).toEqual([{ reason: 'roles_missing', route: 'GET /api/v1/e2e-roles/undeclared', count: 1 }]);
     }
   });
 
@@ -91,11 +104,10 @@ describe('RolesGuard', () => {
     expect(disable.status).toBe(403);
     expect(errorOf(disable).code).toBe('MFA_REQUIRED');
     expect((await client().get('/auth/me', accessCookie(admin.session))).status).toBe(200);
-    expect((await denials(admin.id)).map((details) => (details as { reason: string }).reason)).toEqual([
-      'mfa_required',
-      'mfa_required',
-      'mfa_required',
-      'mfa_required',
+    await app.get(SecurityEventsService).flush(true);
+    expect(await denials(admin.id)).toEqual([
+      { reason: 'mfa_required', route: 'GET /api/v1/e2e-roles/admin', count: 1 },
+      expect.objectContaining({ reason: 'mfa_required', count: 4, aggregated: true }),
     ]);
 
     expect((await enableMfa(admin.session)).status).toBe(200);

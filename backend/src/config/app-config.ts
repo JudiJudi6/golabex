@@ -63,6 +63,10 @@ export function parseConfig(env: NodeJS.ProcessEnv): ConfigResult {
     fail('APP_ORIGIN', 'must be an origin like https://example.com without path', 'use http://localhost:8080 locally');
   }
 
+  if (nodeEnv === 'production' && appOrigin.startsWith('http://')) {
+    fail('APP_ORIGIN', 'must use https in production', 'set APP_ORIGIN=https://<your domain>');
+  }
+
   const databaseUrl = required('DATABASE_URL', 'docker compose builds it from DB_APP_PASSWORD');
   if (databaseUrl !== '' && !databaseUrl.startsWith('postgresql://')) {
     fail('DATABASE_URL', 'must be a postgresql:// URL', 'let docker compose build it from DB_APP_PASSWORD');

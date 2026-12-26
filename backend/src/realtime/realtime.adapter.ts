@@ -4,6 +4,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import type { Server, ServerOptions } from 'socket.io';
 import { USER_AGENT_MAX_LENGTH } from '../common/security.constants.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
+import { clientKey } from '../common/http/client-key.js';
 import { clientIpOf } from './client-ip.js';
 import { MAX_CONNECTIONS_PER_IP, MAX_MESSAGE_BYTES } from './realtime.constants.js';
 
@@ -42,18 +43,18 @@ export class RealtimeAdapter extends IoAdapter {
       void this.events.recordAggregated('ORIGIN_REJECTED', 'WARN', { ip, userAgent, requestId: null });
       return 'ORIGIN_REJECTED';
     }
-    return (this.connections.get(ip ?? '') ?? 0) >= MAX_CONNECTIONS_PER_IP ? 'TOO_MANY_CONNECTIONS' : null;
+    return (this.connections.get(clientKey(ip)) ?? 0) >= MAX_CONNECTIONS_PER_IP ? 'TOO_MANY_CONNECTIONS' : null;
   }
 
   private track(connection: RawConnection): void {
-    const ip = clientIpOf(connection.request) ?? '';
-    this.connections.set(ip, (this.connections.get(ip) ?? 0) + 1);
+    const key = clientKey(clientIpOf(connection.request));
+    this.connections.set(key, (this.connections.get(key) ?? 0) + 1);
     connection.once('close', () => {
-      const remaining = (this.connections.get(ip) ?? 1) - 1;
+      const remaining = (this.connections.get(key) ?? 1) - 1;
       if (remaining > 0) {
-        this.connections.set(ip, remaining);
+        this.connections.set(key, remaining);
       } else {
-        this.connections.delete(ip);
+        this.connections.delete(key);
       }
     });
   }

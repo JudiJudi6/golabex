@@ -8,13 +8,13 @@ type Row = { id: string; type: string; createdAt: Date; requestId: string | null
 
 describe('SecurityAlertsService', () => {
   const start = new Date('2026-12-25T10:00:00Z');
-  const send = jest.fn<Promise<void>, [{ data: { type: string; count: number } }]>();
+  const send = jest.fn<Promise<boolean>, [{ data: { type: string; count: number } }]>();
   let rows: Row[];
   let alerts: SecurityAlertsService;
 
   beforeEach(() => {
     jest.useFakeTimers({ now: start });
-    send.mockReset().mockResolvedValue(undefined);
+    send.mockReset().mockResolvedValue(true);
     rows = [];
     const findMany = ({ where }: { where: { createdAt: { gte: Date } } }) =>
       Promise.resolve(rows.filter(({ createdAt }) => createdAt >= where.createdAt.gte));
@@ -82,6 +82,19 @@ describe('SecurityAlertsService', () => {
     expect(sent()).toEqual([
       { type: 'PAYMENT_MISMATCH', count: 1 },
       { type: 'PAYMENT_MISMATCH', count: 1 },
+    ]);
+  });
+
+  it('VE43 tries again in the next pass when the alert was not delivered', async () => {
+    happens('PAYMENT_MISMATCH');
+    send.mockResolvedValueOnce(false);
+    await alerts.sendPending();
+    happens('PAYMENT_MISMATCH');
+    await alerts.sendPending();
+    await alerts.sendPending();
+    expect(sent()).toEqual([
+      { type: 'PAYMENT_MISMATCH', count: 1 },
+      { type: 'PAYMENT_MISMATCH', count: 2 },
     ]);
   });
 });

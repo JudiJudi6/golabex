@@ -4,6 +4,7 @@ import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { lockingTransaction } from '../prisma/locking-transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PHOTO_FIELD, PHOTO_LIMIT } from './auctions.constants.js';
 import { lockEditableAuction } from './editable-auction.js';
@@ -28,11 +29,11 @@ export class PhotosService {
     if (files.length === 0) {
       throw new ApiError('VALIDATION_FAILED', [{ field: PHOTO_FIELD, code: 'required' }]);
     }
-    await this.prisma.$transaction((tx) => this.assertRoom(tx, auctionId, user.id, files.length));
+    await lockingTransaction(this.prisma, (tx) => this.assertRoom(tx, auctionId, user.id, files.length));
     const images = await this.transcode(files);
     const storageKeys = await this.uploadAll(auctionId, images);
     try {
-      await this.prisma.$transaction(async (tx) => {
+      await lockingTransaction(this.prisma, async (tx) => {
         const position = await this.assertRoom(tx, auctionId, user.id, storageKeys.length);
         const created = await Promise.all(
           storageKeys.map((storageKey, index) =>
@@ -51,7 +52,7 @@ export class PhotosService {
   }
 
   async remove(user: AuthUser, auctionId: string, photoId: string): Promise<void> {
-    const storageKey = await this.prisma.$transaction(async (tx) => {
+    const storageKey = await lockingTransaction(this.prisma, async (tx) => {
       await lockEditableAuction(tx, auctionId, user.id);
       const photo = await tx.auctionPhoto.findFirst({ where: { id: photoId, auctionId }, select: { storageKey: true } });
       if (photo === null) {

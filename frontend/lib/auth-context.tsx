@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api } from './api-client';
+import { api, ApiFailure } from './api-client';
 
 export type Me = {
   id: string;
@@ -39,7 +39,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api.post('/auth/logout').catch(() => undefined);
+    try {
+      await api.post('/auth/logout');
+    } catch (error) {
+      if (!(error instanceof ApiFailure && error.code === 'UNAUTHENTICATED')) {
+        throw error;
+      }
+    }
     setMe(null);
     setStatus('guest');
   }, []);

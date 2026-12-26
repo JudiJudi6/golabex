@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../config/app-config.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import {
+  BULK_BUDGET_SHARE,
+  BULK_TEMPLATES,
   MAIL_LIMITS_PER_HOUR,
   MAIL_RATE_WINDOW_MS,
   MAIL_RETRY_DELAY_MS,
@@ -21,34 +23,41 @@ type TransportRequest = { url: string; headers: Record<string, string>; body: un
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly recentSends = new Map<string, number[]>();
-  private dailyCount = { day: '', count: 0 };
+  private dailyCount = { day: '', count: 0, bulk: 0 };
 
   constructor(
     private readonly config: AppConfig,
     private readonly events: SecurityEventsService,
   ) {}
 
-  async send<K extends MailTemplateName>(message: MailMessage<K>): Promise<void> {
+  async send<K extends MailTemplateName>(message: MailMessage<K>): Promise<boolean> {
     if (!this.admit(message.to, message.template, Date.now())) {
       await this.events.record({ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template: message.template } });
-      return;
+      return false;
     }
     const content = renderMail(message.template, message.data, this.config.appOrigin);
     try {
       await this.deliverWithRetry(message.to, content);
+      return true;
     } catch (error) {
       this.logger.warn({ template: message.template, reason: describe(error) }, 'Email delivery failed');
       await this.events.record({ type: 'EMAIL_FAILED', severity: 'WARN', details: { template: message.template } });
+      return false;
     }
   }
 
   private admit(to: string, template: MailTemplateName, now: number): boolean {
     const day = new Date(now).toISOString().slice(0, 10);
     if (this.dailyCount.day !== day) {
-      this.dailyCount = { day, count: 0 };
+      this.dailyCount = { day, count: 0, bulk: 0 };
     }
     const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    if (budgeted && this.dailyCount.count >= this.config.mail.dailyBudget) {
+    const bulk = BULK_TEMPLATES.has(template);
+    const { dailyBudget } = this.config.mail;
+    if (budgeted && this.dailyCount.count >= dailyBudget) {
+      return false;
+    }
+    if (bulk && this.dailyCount.bulk >= Math.floor(dailyBudget * BULK_BUDGET_SHARE)) {
       return false;
     }
     this.prune(now);
@@ -60,6 +69,9 @@ export class MailService {
     this.recentSends.set(key, [...recent, now]);
     if (budgeted) {
       this.dailyCount.count += 1;
+    }
+    if (bulk) {
+      this.dailyCount.bulk += 1;
     }
     return true;
   }

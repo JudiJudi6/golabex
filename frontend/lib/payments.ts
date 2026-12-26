@@ -81,6 +81,8 @@ export function checkoutFailurePlan(error: unknown): CheckoutFailurePlan {
     case 'PAYMENT_NOT_PENDING':
     case 'NOT_FOUND':
       return { next: 'reload', text: 'This payment is no longer open.' };
+    case 'PAYMENT_PROCESSING':
+      return { next: 'stay', text: "We're confirming your payment. Don't pay again. This can take a few minutes." };
     case 'PAYMENT_WINDOW_CLOSING':
       return { next: 'stay', text: "It's too close to the deadline to start a payment." };
     case 'PAYMENT_PROVIDER_UNAVAILABLE':

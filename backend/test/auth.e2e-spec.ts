@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { PasswordsService } from '../src/auth/passwords.service.js';
+import { RESPONSE_FLOOR_MS } from '../src/common/http/response-floor.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { type SecurityEventInput, SecurityEventsService } from '../src/security-events/security-events.service.js';
 import {
@@ -13,6 +15,7 @@ import {
   login,
   MailCatcher,
   refreshCookie,
+  sessionCookiesOf,
   STRONG_PASSWORD,
   uniqueEmail,
 } from './auth-helpers.js';
@@ -185,12 +188,75 @@ describe('Authentication', () => {
       expect(errorOf(wrong).message).toBe(errorOf(unknown).message);
     });
 
-    it('V13 reports EMAIL_NOT_VERIFIED only after the correct password', async () => {
-      const user = await createUser(app, 'PENDING_VERIFICATION');
-      expect((await client().post('/auth/login', { email: user.email, password: 'wrong long passphrase' })).status).toBe(401);
-      const right = await client().post('/auth/login', { email: user.email, password: STRONG_PASSWORD });
-      expect(right.status).toBe(403);
-      expect(errorOf(right).code).toBe('EMAIL_NOT_VERIFIED');
+    it('V13 does not reveal through register and login whether the address had an account', async () => {
+      const taken = await createUser(app, 'ACTIVE', 'the password only its owner knows');
+      const free = uniqueEmail();
+      const answers = [];
+      for (const email of [taken.email, free]) {
+        const registered = await client().post('/auth/register', { email, password: STRONG_PASSWORD, displayName: 'Probe' });
+        const signedIn = await client().post('/auth/login', { email, password: STRONG_PASSWORD });
+        const { code, message } = errorOf(signedIn);
+        answers.push({ register: [registered.status, registered.body as unknown], login: [signedIn.status, code, message] });
+      }
+      expect(answers[0]).toEqual(answers[1]);
+      expect(answers[1]?.login.slice(0, 2)).toEqual([401, 'INVALID_CREDENTIALS']);
+      const pending = await prisma.user.findUniqueOrThrow({ where: { email: free } });
+      expect((await eventsOf(app, { userId: pending.id, type: 'LOGIN_FAILED' })).map(({ details }) => details)).toEqual([{ reason: 'pending' }]);
+    });
+
+    it('V14 holds a failed login, a registration and both email requests until the response floor', async () => {
+      const requests: [string, object][] = [
+        ['/auth/login', { email: uniqueEmail(), password: STRONG_PASSWORD }],
+        ['/auth/register', { email: uniqueEmail(), password: STRONG_PASSWORD, displayName: 'Probe' }],
+        ['/auth/forgot-password', { email: uniqueEmail() }],
+        ['/auth/resend-verification', { email: uniqueEmail() }],
+      ];
+      for (const [path, body] of requests) {
+        const startedAt = performance.now();
+        await client().post(path, body);
+        expect(performance.now() - startedAt).toBeGreaterThanOrEqual(RESPONSE_FLOOR_MS - 5);
+      }
+    });
+
+    it.each([
+      ['the password was reset', { passwordHash: 'changed' }],
+      ['the account was blocked', { status: 'BLOCKED' as const }],
+      ['two-factor authentication was enabled', { mfaEnabled: true }],
+    ])('VE46 opens no session when %s while the password was being checked', async (_name, change) => {
+      const user = await createUser(app);
+      const passwords = app.get(PasswordsService);
+      const verify = passwords.verify.bind(passwords);
+      const spy = jest.spyOn(passwords, 'verify').mockImplementationOnce(async (hash, password) => {
+        const valid = await verify(hash, password);
+        await prisma.user.update({ where: { id: user.id }, data: change });
+        return valid;
+      });
+      const response = await client().post('/auth/login', { email: user.email, password: STRONG_PASSWORD });
+      spy.mockRestore();
+      expect({ status: response.status, code: errorOf(response).code }).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
+      expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('VE45 keeps the delivered reset link working when a stranger keeps asking for new ones', async () => {
+      const user = await createUser(app);
+      await client().post('/auth/forgot-password', { email: user.email });
+      const delivered = await mails.tokenFor(user.email);
+      for (let i = 0; i < 4; i += 1) {
+        expect((await client().post('/auth/forgot-password', { email: user.email })).status).toBe(202);
+      }
+      const newPassword = 'another racing pigeon over Gdansk';
+      expect((await client().post('/auth/reset-password', { token: delivered, newPassword })).status).toBe(204);
+      expect(await prisma.emailToken.count({ where: { userId: user.id, usedAt: null } })).toBe(0);
+    });
+
+    it('VE45 keeps every delivered verification link working until one is used', async () => {
+      const email = uniqueEmail();
+      await client().post('/auth/register', { email, password: STRONG_PASSWORD, displayName: 'Probe' });
+      const first = await mails.tokenFor(email);
+      await client().post('/auth/resend-verification', { email });
+      const second = await mails.tokenFor(email);
+      expect((await client().post('/auth/verify-email', { token: first })).status).toBe(204);
+      expect(errorOf(await client().post('/auth/verify-email', { token: second })).code).toBe('INVALID_TOKEN');
     });
 
     it('V15 answers the sixth login attempt from one IP within a minute with 429', async () => {
@@ -486,7 +552,7 @@ describe('Authentication', () => {
     });
   });
 
-  it('V35 never writes the password to the logs', async () => {
+  it('V35 never writes passwords, email links or session tokens to the logs', async () => {
     const canary = `canary passphrase ${Date.now()}`;
     const written: string[] = [];
     const capture = (chunk: unknown) => {
@@ -506,8 +572,20 @@ describe('Authentication', () => {
     await client().post('/auth/register', { email, displayName: 'Jan Kowalski', password: canary });
     await client().post('/auth/login', { email, password: canary });
     await client().post('/auth/login', { email, password: `${canary} wrong` });
-    expect(written.length).toBeGreaterThan(0);
-    expect(written.join('\n')).not.toContain('canary passphrase');
+    const links = [await mails.tokenFor(email)];
+    await client().post('/auth/verify-email', { token: links[0] });
+    const session = sessionCookiesOf(await client().post('/auth/login', { email, password: canary }));
+    await client().get(`/auth/me?token=${links[0]}`, accessCookie(session));
+    await client().post('/auth/forgot-password', { email });
+    links.push(await mails.tokenFor(email));
+    await client().post('/auth/reset-password', { token: links[1], newPassword: `${canary} next` });
+    const log = written.join('\n');
+    expect(log).toContain('/auth/reset-password');
+    expect(new Set(links).size).toBe(2);
+    for (const secret of ['canary passphrase', ...links, session.access, session.refresh]) {
+      expect(secret.length).toBeGreaterThan(10);
+      expect(log).not.toContain(secret);
+    }
   });
 
   it('V12 sends no CORS headers to a foreign origin', async () => {

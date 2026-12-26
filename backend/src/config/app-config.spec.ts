@@ -74,9 +74,15 @@ describe('parseConfig', () => {
   });
 
   it('VX01 rejects mailpit transport in production', () => {
-    expect(errorsFor({ ...validEnv, NODE_ENV: 'production' })).toEqual([
+    expect(errorsFor({ ...validEnv, NODE_ENV: 'production', APP_ORIGIN: 'https://golabex.example' })).toEqual([
       expect.stringMatching(/^CONFIG_INVALID MAIL_TRANSPORT: mailpit is allowed only/),
     ]);
+  });
+
+  it('VE51 rejects a plain http origin in production', () => {
+    expect(errorsFor({ ...validEnv, NODE_ENV: 'production' })).toContainEqual(
+      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must use https in production/),
+    );
   });
 
   it('VX01 rejects missing or misspelled NODE_ENV', () => {

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { MFA_SETUP_PATH } from '@/lib/auth-routing';
 import { WON_PATH } from '@/lib/payments';
@@ -41,8 +42,16 @@ export function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
 
+  const [signOutFailed, setSignOutFailed] = useState(false);
+
   async function signOut() {
-    await logout();
+    setSignOutFailed(false);
+    try {
+      await logout();
+    } catch {
+      setSignOutFailed(true);
+      return;
+    }
     router.push('/');
   }
 
@@ -92,6 +101,11 @@ export function SiteHeader() {
           ) : null}
         </div>
       </nav>
+      {signOutFailed && status === 'user' ? (
+        <p role="alert" className="mx-auto max-w-6xl px-4 pb-3 text-sm text-danger">
+          We couldn&apos;t log you out. You&apos;re still signed in. Try again.
+        </p>
+      ) : null}
     </header>
   );
 }

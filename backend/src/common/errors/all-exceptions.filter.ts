@@ -3,6 +3,7 @@ import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ApiError, type FieldError } from './api-error.js';
 import { SERVICE_BUSY_RETRY_AFTER_SECONDS } from '../security.constants.js';
+import { isDatabaseBusy, isDeadlock } from './database-errors.js';
 import { ErrorCode, type ErrorCodeName } from './error-codes.js';
 
 const CODE_BY_STATUS: Readonly<Record<number, ErrorCodeName>> = {
@@ -63,6 +64,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const retryAfterSeconds = Number(response.getHeader('Retry-After')) || 60;
       response.setHeader('Retry-After', String(retryAfterSeconds));
       return { code: 'TOO_MANY_REQUESTS', details: { retryAfterSeconds } };
+    }
+    if (isDeadlock(exception) || isDatabaseBusy(exception)) {
+      return { code: 'SERVICE_BUSY' };
     }
     const status = exception instanceof HttpException ? exception.getStatus() : statusOfParserError(exception);
     const code = status === undefined ? undefined : CODE_BY_STATUS[status];

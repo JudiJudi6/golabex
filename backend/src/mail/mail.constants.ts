@@ -8,6 +8,8 @@ export const MAILPIT_SENDER = 'no-reply@golabex.local';
 export const RESEND_SEND_URL = 'https://api.resend.com/emails';
 
 export const TEMPLATE_OUTSIDE_DAILY_BUDGET: MailTemplateName = 'security-alert';
+export const BULK_TEMPLATES: ReadonlySet<MailTemplateName> = new Set(['verify-email', 'registration-attempt', 'outbid']);
+export const BULK_BUDGET_SHARE = 0.5;
 
 export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = {
   'verify-email': 3,

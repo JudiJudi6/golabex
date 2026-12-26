@@ -56,7 +56,14 @@ function LoginForm() {
           {pending ? 'Signing in…' : 'Log in'}
         </Button>
       </form>
-      {failure?.code === 'EMAIL_NOT_VERIFIED' ? <ResendVerification initialEmail={values['email']} /> : null}
+      {failure?.code === 'INVALID_CREDENTIALS' ? (
+        <details className="text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center text-primary hover:text-primary-hover">
+            Just registered? Confirm your email first
+          </summary>
+          <ResendVerification initialEmail={values['email']} />
+        </details>
+      ) : null}
       <p className="text-sm text-muted">
         <Link href="/forgot-password" className="text-primary hover:text-primary-hover">
           Forgot your password?

@@ -1,4 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import sharp from 'sharp';
 import request, { type Response } from 'supertest';
@@ -264,6 +267,32 @@ describe('Auction photos', () => {
       expect((await upload(other.session, otherAuction, await photos(1))).status).toBe(201);
       expect((await first).status).toBe(201);
       expect((await upload(slow.session, slowAuction, await photos(1))).status).toBe(201);
+    });
+
+    it('VE52 frees the upload slot when the connection breaks in the middle of the body', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const auctionId = await activeOf(breeder.session);
+      await app.listen(0);
+      const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
+      const broken = httpRequest({
+        port,
+        method: 'POST',
+        path: `/api/v1/auctions/${auctionId}/photos`,
+        headers: {
+          origin: TEST_ORIGIN,
+          cookie: cookieHeader(accessCookie(breeder.session)),
+          'x-forwarded-for': uniqueIp(),
+          'content-type': 'multipart/form-data; boundary=cut',
+          'content-length': 100_000,
+        },
+      });
+      broken.on('error', () => undefined);
+      broken.write('--cut\r\ncontent-disposition: form-data; name="photos"; filename="a.jpg"\r\ncontent-type: image/jpeg\r\n\r\n');
+      await delay(300);
+      expect(errorOf(await upload(breeder.session, auctionId, await photos(1))).code).toBe('SERVICE_BUSY');
+      broken.destroy();
+      await delay(300);
+      expect((await upload(breeder.session, auctionId, await photos(1))).status).toBe(201);
     });
 
     it('VE24 rejects the whole request when file 3 of 5 is not an image: 415, no objects and no rows', async () => {

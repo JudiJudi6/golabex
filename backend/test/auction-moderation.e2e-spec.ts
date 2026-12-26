@@ -302,16 +302,20 @@ describe('Auction moderation', () => {
           const sessionId = await openSession(paymentId);
           const [webhook, blocked] = await Promise.all([paid(sessionId, paymentId), block(auctionId)]);
           await settled();
-          return { statuses: [webhook.status, blocked.status], sale: await saleOf(auctionId) };
+          const late = await prisma.securityEvent.count({
+            where: { type: 'PAID_AFTER_EXPIRY', details: { path: ['paymentId'], equals: paymentId } },
+          });
+          return { statuses: [webhook.status, blocked.status], sale: await saleOf(auctionId), late };
         }),
       );
-      for (const { statuses, sale } of rounds) {
+      for (const { statuses, sale, late } of rounds) {
         expect(statuses).toEqual([200, 200]);
         expect([
           { auction: 'BLOCKED', payment: 'PAID', sessions: ['COMPLETE'] },
           { auction: 'BLOCKED', payment: 'EXPIRED', sessions: ['COMPLETE'] },
           { auction: 'BLOCKED', payment: 'EXPIRED', sessions: ['EXPIRED'] },
         ]).toContainEqual(sale);
+        expect(late).toBe(sale.payment === 'PAID' ? 0 : 1);
       }
     });
   });
