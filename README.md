@@ -4,18 +4,16 @@ A secure pigeon auction platform, built as the course project for *Web Applicati
 
 Stack: Next.js, NestJS, PostgreSQL + Prisma, Socket.IO, Caddy, Docker Compose. Integrations: Stripe (test mode),
 Resend, Supabase Storage. Design documents and the security analysis are in [`docs/`](docs/) (in Polish), current
-progress in [`docs/state.md`](docs/state.md).
+progress in [`docs/state.md`](docs/state.md), the final report in [`docs/raport.docx`](docs/raport.docx).
 
-> Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account), E4 (auctions and photos),
-> E5 (bidding), E6 (auction closing and payments) and E7 (moderation and the security log) are closed; E0b (CI and supply chain)
-> and E8 (hardening and verification) are being finished. Working today: registration with e-mail confirmation, login with account lockout,
+> Status: all planned features work. Included: registration with e-mail confirmation, login with account lockout,
 > session rotation, logout, password reset, MFA (TOTP and backup codes) with two-step login, an admin account created
 > from the CLI, roles with admin MFA enforced on the server, profile and password change, breeder applications, the
 > admin panel (users, applications, auctions), a catalog with filters, creating and editing auctions with
 > photos, live bidding (bid history, late bids extend the auction, outbid e-mails, prices updated over WebSocket),
 > automatic auction closing, card payments by the winner through Stripe Checkout (test mode, 72 hours to pay), reporting
 > auctions, moderation (blocking and unblocking an auction), a filterable security log, and e-mail alerts for high-severity events.
-> Locally, e-mails go to Mailpit. Features arrive in stages, following `docs/14-plan-implementacji.md`.
+> Locally, e-mails go to Mailpit. The application runs locally only; the production setup is described in `docs/11-scenariusz-wdrozenia.md`.
 
 ## Requirements
 
@@ -129,6 +127,8 @@ same Docker gateway address, so a first bid on a breeder's auction may be record
 
 The team shares test keys over a private channel, never through the repository or an issue. A key that is required at
 the current stage but missing stops the backend at startup with `CONFIG_INVALID <VARIABLE>` (D19).
+
+The report is generated from `docs/raport.md` with `node docs/report/build.mjs` (needs Docker).
 
 Production: see `docs/11-scenariusz-wdrozenia.md` §7 (in Polish). `APP_DOMAIN` and `APP_VERSION` are used only by `docker-compose.prod.yml`.
 

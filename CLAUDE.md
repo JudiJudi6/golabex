@@ -75,7 +75,7 @@ Dokumentacja jest połową oceny (raport + obrona). Prowadzimy ją **w trakcie**
 | `docs/10-komponenty-i-cve.md` | wykaz komponentów z wersjami i analiza znanych podatności | przy dodaniu/aktualizacji zależności |
 | `docs/12-weryfikacja.md` | macierz: zabezpieczenie → test → wynik | gdy test powstaje |
 | `docs/13-dlug-bezpieczenstwa.md` | słabe strony, ograniczenia, security debt z priorytetami | gdy świadomie czegoś nie robimy |
-| `docs/raport.md` | robocza wersja raportu końcowego (potem `.docx`) | po każdym etapie |
+| `docs/raport.md` | raport końcowy; po zmianie wygeneruj `docs/raport.docx` (D51) | gdy zmienia się opisywany kod albo analiza |
 | `docs/scenariusz-obrony.md` | per osoba: zabezpieczenia do pokazania (test albo krok w UI, oczekiwane odrzucenie) + runbook dnia obrony | gdy zabezpieczenie powstaje (od E1) |
 
 Zasady `docs/state.md` są w samym pliku (sekcja „Jak prowadzić ten plik”). Najważniejsze: **stan, nie dziennik**;
@@ -208,9 +208,10 @@ Historia ma odzwierciedlać wkład członków zespołu (wymaganie PDF sekcja 8):
 | `docs/12-weryfikacja.md` | weryfikacja zabezpieczeń (PDF §7) |
 | `docs/13-dlug-bezpieczenstwa.md` | krytyczna ocena, ograniczenia, security debt (PDF §9) |
 | `docs/14-plan-implementacji.md` | etapy budowy aplikacji i kolejność prac |
-| `docs/raport.md` | robocza wersja raportu końcowego (PDF §9) |
+| `docs/raport.md` | jedyne źródło raportu końcowego (PDF §9) |
+| `docs/raport.docx` | raport do oddania, generowany: `node docs/report/build.mjs` (D51); nie edytować ręcznie w repo |
 | `docs/fragmenty-kodu.md` | ważne fragmenty kodu do raportu i obrony (PDF §9, §10) |
 | `docs/scenariusz-obrony.md` | scenariusz pokazu na obronie i runbook dnia obrony (PDF §10) |
 | `docs/design/` | projekty funkcjonalności (auth, licytacja, płatności, upload, powiadomienia, admin, UI) |
-| `docs/diagrams/` | źródła diagramów (PlantUML) |
+| `docs/diagrams/` | źródło diagramu przypadków użycia (PlantUML) i obrazy generowane do raportu |
 | `docs/zrodla/` | streszczenia materiałów źródłowych OWASP (PDF §12) |

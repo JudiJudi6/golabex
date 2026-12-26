@@ -1,10 +1,27 @@
 # Scenariusz obrony
 
-Wymaganie: PDF §10, każdy członek zespołu omawia szczegółowo swoje rozwiązania. Ten plik rośnie od E1 (CEO-4,
-CEO-9): gdy zabezpieczenie powstaje, właściciel obszaru dopisuje wiersz. W E9 tylko go domykamy.
+Wymaganie: PDF §10, każdy członek zespołu omawia szczegółowo swoje rozwiązania. Teorię i uzasadnienia ma [`raport.docx`](raport.docx),
+tutaj jest to, co trzeba pokazać na żywo.
 
 Każdy wiersz wskazuje **istniejący test** (polecenie) albo krok w UI z dowodem `/qa` w `12-weryfikacja.md`
 i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.md` (do decyzji zespołu).
+
+## 0. Przebieg pokazu
+
+Wspólna część idzie jednym ciągiem na danych z `pnpm cli:seed-dev`; potem każda osoba pokazuje 2-3 zabezpieczenia ze swojej tabeli.
+
+| Krok | Co pokazać | O czym powiedzieć | Rozdział raportu |
+|---|---|---|---|
+| 1 | diagram architektury | komponenty, granice zaufania, dlaczego jedna domena i brak CORS | 3 |
+| 2 | rejestracja, link z Mailpit, logowanie | sesja w ciasteczkach, ta sama odpowiedź dla istniejącego konta | 5.1, 5.2 |
+| 3 | administrator z kodem TOTP zatwierdza hodowcę | role z bazy, obowiązkowe MFA administratora | 5.3, 5.4 |
+| 4 | hodowca wystawia aukcję ze zdjęciem | przekodowanie zdjęcia, prywatny zasobnik | 5.7 |
+| 5 | licytacja w dwóch oknach | blokada wiersza, czas bazy, przedłużenie, WebSocket tylko do odczytu | 5.5 |
+| 6 | koniec aukcji i płatność kartą testową 4242 | status zmienia tylko podpisany webhook | 5.6 |
+| 7 | dziennik zdarzeń i alert w Mailpit | dziennik tylko do dopisywania | 5.10 |
+| 8 | scenariusz wdrożenia, dług bezpieczeństwa | co zrealizowane, co proponowane, sześć pozycji P1 | 9, 10 |
+
+Krok 6 wymaga przekazywania webhooków (`docker compose --profile stripe up -d`, README) i aukcji kończącej się w trakcie pokazu: `pnpm cli:seed-dev --ending-in 3`.
 
 ## 1. Pokaz per osoba
 
@@ -35,7 +52,7 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | kody zapasowe: jednorazowe, tylko HMAC w bazie | `pnpm --filter backend test -t "VE28"`, `pnpm --filter backend test:e2e -t "VE28"`; na żywo: `/login/mfa` → „Use a recovery code”, kod wielkimi literami, potem ten sam kod drugi raz; Mailpit | pierwszy raz sesja i e-mail „A recovery code was used to sign in” z liczbą pozostałych kodów; drugi raz → 401; w `mfa_recovery_codes.code_hash` 32 bajty HMAC, nie kod | VE28 |
 | step-up nie jest wyrocznią hasła | `pnpm --filter backend test:e2e -t "VE25"` | 5 złych haseł w `mfa/setup` → `locked_until`, wszystkie sesje konta 401, e-mail o blokadzie; złe kody w `enable`/`disable` liczone tak samo; 6. żądanie z IP w minucie → 429 | VE25 |
 | licznik prób zeruje dopiero drugi składnik; blokada obejmuje kod | `pnpm --filter backend test:e2e -t "VE26\|VE04"` | hasło, 4 złe kody, ponowne hasło, 1 zły kod → blokada; poprawny kod przy blokadzie → 401, kod zapasowy nie zużyty | VE26, VE04 |
-| atomowa blokada: równoległa seria nie omija limitu (D33, z /cso) | `pnpm --filter backend test:e2e -t "VE30"` | 20 równoległych złych haseł albo kodów z 20 różnych IP → dokładnie 5 `LOGIN_FAILED`/`MFA_FAILED` w dzienniku, reszta 401 bez oceny (`LOGIN_LOCKED`), jedna blokada; reset hasła konta z MFA nie zdejmuje blokady; pusty kod → 400 bez liczenia |
+| atomowa blokada: równoległa seria nie omija limitu (D33, z /cso) | `pnpm --filter backend test:e2e -t "VE30"` | 20 równoległych złych haseł albo kodów z 20 różnych IP → dokładnie 5 `LOGIN_FAILED`/`MFA_FAILED` w dzienniku, reszta 401 bez oceny (`LOGIN_LOCKED`), jedna blokada; reset hasła konta z MFA nie zdejmuje blokady; pusty kod → 400 bez liczenia | VE30 |
 | włączenie i wyłączenie MFA wylogowuje inne urządzenia; admin nie wyłączy MFA | `pnpm --filter backend test:e2e -t "VE29"`; na żywo: dwa okna zalogowane, włączenie MFA w jednym, odświeżenie drugiego; konto admina na `/account/security` | drugie okno → gość; admin: brak formularza wyłączenia, a `POST /account/mfa/disable` → 403 `FORBIDDEN` | VE29 |
 | `create-admin` i `--reset-mfa` | `pnpm --filter backend test:e2e admin-cli create-admin-process`; na żywo: `docker compose exec backend node dist/cli/create-admin.js --email <e-mail admina> --reset-mfa` | istniejący e-mail przy tworzeniu → kod wyjścia 1, rola bez zmian; reset → wszystkie sesje admina 401, zdarzenie `MFA_DISABLED` z `actor = cli`, e-mail „Two-factor authentication is off” | VE27 |
 | klient nie ponawia odrzuconej próby; admin bez MFA kierowany na konfigurację | `pnpm --filter frontend test -t "VX15"`; na żywo: admin bez MFA loguje się i wpisuje `/`; złe hasło w step-upie z otwartą zakładką Network | admin trafia na `/account/security?setup=required` (to tylko UX, serwer egzekwuje od E3); złe hasło: jedno żądanie 401, bez `refresh` i ponowienia | VX15 |
@@ -148,4 +165,8 @@ Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera
 | Co, jeśli zwycięzca zapłacił w chwili blokady aukcji? | jeśli webhook był pierwszy, płatność zostaje `PAID`; jeśli blokada, zapisujemy `PAID_AFTER_EXPIRY` (`HIGH`) i zamykamy płatność; zwrot robi człowiek w panelu Stripe (D42, SD17, VE40). |
 | Dlaczego logowanie nie mówi „potwierdź e-mail”? | ten komunikat zdradzał, czy adres był wolny: wystarczyło zarejestrować cudzy adres i spróbować się zalogować; podpowiedź jest teraz przy każdym błędzie (D47, P73). |
 | Czy próg 300 ms nie jest sztuczką? | nie zastępuje równej pracy, tylko zakrywa resztę różnicy z bazy; zmierzyliśmy ją przed i po, a ograniczenie pod obciążeniem opisuje SD27 (D45). |
+| Co jest najsłabszym punktem? | jedna instancja: limity w pamięci i brak ochrony przed dużym zalewem żądań (SD02, SD22); podbijanie ceny z dwóch kont w różnych sieciach (SD01); brak testu przez niezależną osobę (raport, rozdział 10). |
+| Dlaczego Caddy ma znane podatności? | dotyczą bibliotek Go w oficjalnym obrazie i zagrażają tylko dostępności; lokalnie port słucha na 127.0.0.1, a przed publicznym wdrożeniem obraz trzeba wymienić (SD31). |
+| Co jest potrzebne do prawdziwego wdrożenia? | domena, serwer z zaporą, klucz Resend i zweryfikowana domena nadawcy, harmonogram kopii i retencji; konfiguracja produkcyjna jest gotowa i sprawdzona lokalnie (`11`). |
+| Jak korzystaliście z AI? | kod, testy i dokumentacja powstawały z asystentem Claude Code, co widać w commitach i w rozdziale 11 raportu; uzasadnienia decyzji są w `decisions.md`, a każdy z nas omawia kod swojego obszaru. |
 | Czy rotacja klucza JWT wylogowuje? | nie: unieważnia tokeny dostępu, ale refresh token jest losowy i sprawdzany w bazie; wylogowanie wszystkich to unieważnienie sesji w bazie (`11` §7.5). |
