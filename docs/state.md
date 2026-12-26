@@ -23,12 +23,12 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 ## Gdzie jesteśmy
 
 E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#9 (do E7 włącznie) scalone do `main`.
-E0b i E8 prawie gotowe, tylko lokalnie: nic z nich nie jest wypchnięte, CI ani razu nie działało na GitHubie. Praca wstrzymana 2026-12-26.
 Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo, zamykanie, płatność i wygaszanie,
 zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
-`feat/e8-hardening` ma już CI, compose produkcyjny, odchudzone obrazy i poprawki po dwóch rundach niezależnego przeglądu (D43-D50).
-Testy 2026-12-26: pełne e2e 457/457 na `f59ec79`; po późniejszych zmianach tylko dotknięte pliki e2e (na `03ea03f`: auth i mfa 80/80),
-backend unit 249, lint i typecheck czyste; frontend 173 przed ostatnią zmianą `auth-context.tsx`. Kontenery lokalne są z `e203260`.
+E0b i E8 zrobione, ale tylko lokalnie: CI, compose produkcyjny, odchudzone obrazy, poprawki po niezależnym przeglądzie, sprawdzona kopia
+i odtworzenie bazy (D43-D50). Nic z nich nie jest wypchnięte, a CI ani razu nie działało na GitHubie.
+Testy 2026-12-26 na `dd83751`: @@TESTS@@
+Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
 `qa-*`; haseł nie ma w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
 
@@ -36,27 +36,14 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E8: całość (z E0b) | `feat/e8-hardening` | ostatnia zmiana kodu `03ea03f` (trzy pule budżetu e-maili, D48) bez niezależnego przeglądu | scalić dwie gałęzie niżej, pełne testy, `/review` + `/cso`, PR |
-| E0b: poprawki CI po przeglądzie | `feat/e8-ci-fixes` | gotowe, scala się bez konfliktu | scalić |
-| E8: poprawki kopii i odtwarzania bazy | `feat/e8-restore-fixes` | **niedokończone** (commit `WIP`): `11` §7 i `retention.sql` przepisane, D44 p.14-15 i SD45 dopisane; próba odtworzenia przerwana, więc procedura jest nieudowodniona | dokończyć według kroku 1 |
-| E8: `/qa` na odchudzonych obrazach | `http://localhost:8080` | trasy gościa, hodowcy i admina bez naruszeń CSP; rejestracja, wniosek i oferta działają | krok 3 |
-
-Worktree gałęzi są w `.claude/worktrees/`. Zatrzymane kontenery i wolumeny `golabex-restore*` to przerwana próba odtworzenia: po jej
-powtórzeniu usunąć.
+| E0b i E8 | `feat/e8-restore-fixes` (worktree w `.claude/worktrees/`), zawiera całą `feat/e8-hardening` | kod, dokumentacja, `/qa` gotowe | `/review` i `/cso` całej gałęzi, potem push |
 
 ## Następny krok
 
-1. **Dokończyć `feat/e8-restore-fixes`:** wykonać `11` §7 na osobnym projekcie compose (nigdy na `golabex`): kopia, ucięta kopia nie rusza żywej
-   bazy, odtworzenie do nowej bazy, unieważnione sesje i powtórzone blokady, aktualizacja i wycofanie z odtworzeniem Caddy, retencja. Wyniki do
-   `11` §10, pułapka P80 do `09` (D44 już się na nią powołuje).
-2. Scalić `feat/e8-ci-fixes` i `feat/e8-restore-fixes` do `feat/e8-hardening`. Poprawić nieaktualne: F28 w `fragmenty-kodu.md` (kod
-   `mail.service.ts` i opis pul), limit `password-reset` w `design/notifications.md` i w D22 `decisions.md`, „w całej historii” w `10`.
-3. Pełne testy (oba shardy e2e, unit, frontend, `node --test "scripts/*.test.mjs"`, lint, typecheck), przebudowa kontenerów, reszta `/qa`: decyzja
-   admina o wniosku (fokus), `/breeder/auctions/[id]/edit` pod CSP, `/account/won` z płatnością, nieudane sprawdzenie sesji; zamknąć VX06.
-4. `/review` i `/cso` całej gałęzi, w tym `03ea03f`. Uzupełnić `08`, `12`, `raport.md`, `scenariusz-obrony.md` i README o CI (D43), compose
-   produkcyjny (D44) i odchudzone obrazy (D50); publiczny serwer, Let's Encrypt i monitoring opisać jako PROPONOWANE.
-5. Za zgodą użytkownika push i jeden PR dla E0b + E8; po pierwszym zielonym CI wiersze V45 w `12` i A03 #5, #6, A08 #5 w `08`. Usunąć worktree.
-6. E9: `raport.md` → `.docx`, diagramy do PNG, linki do kodu na GitHubie, scenariusz obrony.
+1. Dokończyć `/review` i `/cso --diff --base origin/main` całej gałęzi; ustalenia zamknąć poprawką albo decyzją.
+2. Za zgodą użytkownika push (`git push origin HEAD:feat/e8-hardening`) i jeden PR dla E0b + E8. Po pierwszym zielonym CI wiersz V45 w `12`
+   oraz A03 #5, #6 i A08 #5 w `08`. Po scaleniu usunąć worktree i ich gałęzie.
+3. E9: `raport.md` → `.docx`, diagramy do PNG, linki do kodu na GitHubie (hash commita), scenariusz obrony.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -95,7 +82,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, PR #2) | 2026-12-23 |
-| E0b CI i łańcuch dostaw | W TOKU (scalone do `feat/e8-hardening`, bez pierwszego przebiegu na GitHubie) | |
+| E0b CI i łańcuch dostaw | W TOKU (gotowe lokalnie, bez pierwszego przebiegu na GitHubie) | |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, PR #3) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
@@ -110,6 +97,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, SD45; produkcja odrzuca domenę z portem (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
 | 2026-12-26 | E0b i E8: CI (D43), compose produkcyjny (D44), odchudzone obrazy (D50), druga runda poprawek po przeglądzie (D46-D49), trzy pule budżetu e-maili (D48) |
 | 2026-12-26 | E8: dwa niezależne przeglądy kodu i poprawki (D45-D49, P73-P78, VE45-VE52), pomiar czasu odpowiedzi (V14), skan buildu frontendu (V43), analiza CVE (`10`) |
 | 2026-12-26 | E7 zamknięty (T8): `/qa` (ścieżka API dziennika, układ tabeli), `/design-review`, `/review` (nieodwracalność blokady, DR27), `/cso` (0 ustaleń, częściowy), dokumentacja; zakresy wierszy w `fragmenty-kodu.md` zgodne z kodem |
@@ -124,7 +112,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-25 | E4 zamknięty (T11): `/review` (wyścig publikacji z blokadą konta P65, `null` w edycji P66), `/cso` (limit slotów uploadu na użytkownika P67, SD39), test V33 na surowy SQL, `/design-review` (dwie poprawki), `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`; README po angielsku |
 | 2026-12-25 | E4 T10e-T10f (frontend): `/breeder/auctions/new`, `/breeder/auctions/[id]/edit` (`PhotoManager`, ekran blokady DE11), `/breeder/auctions`, `/admin/auctions`, `/admin/auctions/[id]`; `auction-form.ts`, `photo-upload.ts`, `titleFromHistory` z testami; tekst modala blokady użytkownika |
 | 2026-12-24 | E4 T10a-T10d (frontend): `money.ts`, `auction-time.ts`, `auctions.ts`, `revisions.ts`, `catalog-query.ts` z testami; `api-client` z `postForm`/`delete`; CSP `img-src` z originem `SUPABASE_URL` (`lib/csp.ts`, `photoOrigin` odrzuca hosty spoza `[a-z0-9.-]`); `AuctionImage`, `PhotoPlaceholder`, `AuctionCard`; katalog `/` z filtrami w adresie; strona aukcji z galerią, licznikiem wg `serverNow`, blokiem właściciela i dialogami publikacji/anulowania; nawigacja BREEDER i ADMIN (Auctions) |
-| 2026-12-24 | E4 T9: `seed-dev` dodaje siedem aukcji demo `breeder1` (szkic, trzy aktywne, bez ofert, anulowana, zablokowana) z historią zmian, idempotentnie; README; e2e każdy plik w osobnym procesie (SD36, commit `6333b64`) |
 
 ## Mapa repo
 

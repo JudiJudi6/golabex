@@ -181,6 +181,7 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21, D43 | PLAN | lockfile, digesty i SHA gotowe (A03 #1, #4), CI tylko z `contents: read` i bez sekretów; brakuje ochrony gałęzi `main` z wymaganymi kontrolami (ustawia właściciel repozytorium); PR może zmienić własne kontrole, chroni przegląd (D43) |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
+| 8 | odtworzenie bazy z kopii: pełny odczyt pliku, odtworzenie do nowej bazy, unieważnione sesje, powtórzone blokady (CWE-354, CWE-613) | C | D44 p.14 | ZROBIONE (procedura ręczna, próba lokalna) | `11-scenariusz-wdrozenia.md` §7.3; P80; VX27; jedna kopia na dobę: SD45 |
 
 ## A09:2025 - Security Logging & Alerting Failures
 
