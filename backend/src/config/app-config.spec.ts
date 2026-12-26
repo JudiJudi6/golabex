@@ -91,6 +91,13 @@ describe('parseConfig', () => {
     );
   });
 
+  it.each(['80', '443', '8443'])('VE51 rejects port %s in the production origin', (port) => {
+    const env = { ...validEnv, NODE_ENV: 'production', APP_ORIGIN: `https://golabex.example:${port}` };
+    expect(errorsFor(env)).toContainEqual(
+      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must not contain a port in production/),
+    );
+  });
+
   it('VX01 rejects missing or misspelled NODE_ENV', () => {
     expect(errorsFor({ ...validEnv, NODE_ENV: undefined })[0]).toMatch(/^CONFIG_INVALID NODE_ENV/);
     expect(errorsFor({ ...validEnv, NODE_ENV: 'prod' })[0]).toMatch(/^CONFIG_INVALID NODE_ENV/);

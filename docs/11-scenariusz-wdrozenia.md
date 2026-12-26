@@ -103,7 +103,7 @@ Cloudflare, `header_up X-Forwarded-For {client_ip}` (backend ufa jednemu hopowi)
 
 | Zmienna | Wartość |
 |---|---|
-| `APP_DOMAIN` | sama domena bez schematu i **bez portu**, np. `golabex.example`; port nie jest odrzucany, a `:80` wyłącza HTTPS (D44 p.3) |
+| `APP_DOMAIN` | sama domena bez schematu i **bez portu**, np. `golabex.example`; przy innej wartości backend nie wystartuje (D44 p.3) |
 | `APP_VERSION` | wdrożony tag gita; tag obrazów |
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml`; bez tego samo `docker compose up` uruchomiłoby stos lokalny |
 | `POSTGRES_PASSWORD`, `DB_MIGRATOR_PASSWORD`, `DB_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `MFA_ENCRYPTION_KEY` | generuje `init-env.mjs` |
@@ -583,7 +583,7 @@ jako root, z inną ścieżką niż `/opt/golabex`, na bazie z 60 000 zdarzeń (z
 | retencja przy 8 równoległych klientach zapisujących jako `golabex_app` | 60 000 zdarzeń usuniętych, 25 225 zapisów bez błędu, najdłuższy 217 ms; zdarzenia z 89 dni, sesja z 29 dni i konto z 6 dni zostały |
 | retencja: błąd ostatniego polecenia, `lock_timeout`, `statement_timeout` | wszystkie dane i trigger bez zmian |
 | rotacja JWT i wylogowanie wszystkich, rotacja haseł bazy (także wklejona dwa razy), klucza MFA | jak w §7.5; `.env` zostaje `600`, sekrety losuje kontener z `--network none` |
-| `APP_DOMAIN` z `:80` | strona po HTTP bez HSTS, nic na 443, logowanie z `Origin: http://…` → 403 |
+| `APP_DOMAIN` z `:80`, przed poprawką | strona po HTTP bez HSTS, nic na 443, logowanie z `Origin: http://…` → 403; dlatego backend odrzuca teraz port w produkcji (VE51) |
 
 **Nie sprawdzono:** prawdziwej domeny i Let's Encrypt, wysyłki przez Resend, webhooka z panelu Stripe na publiczny adres, prawdziwego hosta Linux
 (firewall, uruchomienie z crona, `journalctl`, adres klienta zamiast bramy Dockera), kopii poza serwerem, szyfrowania dysku, wpisywania hasła

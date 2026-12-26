@@ -1202,10 +1202,10 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
 2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
    Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
 3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. `http://…` albo ścieżka w
-   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. **Port nie jest odrzucany:**
-   `<domena>:80` przechodzi walidację, a Caddy podaje wtedy stronę po HTTP, bez TLS i HSTS. Logować się nie da (`Origin` z `http://` → 403,
-   ciasteczka `Secure`), ale formularz wysyła hasło otwartym tekstem. Dlatego `APP_DOMAIN` to sama domena, a smoke test z `11` §7.1
-   sprawdza przekierowanie i HSTS.
+   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. **Port też jest odrzucany** w
+   produkcji: przy `<domena>:80` Caddy podawał stronę po HTTP, bez TLS i HSTS (zmierzone, `11` §10). Zalogować się nie dało (`Origin` z
+   `http://` → 403, ciasteczka `Secure`), ale formularz wysyłał hasło otwartym tekstem. Chroni to pierwszy start: gdy backend już działa, a
+   ktoś odtworzy sam kontener Caddy z innym adresem, backend tego nie zobaczy, więc smoke test z `11` §7.1 sprawdza przekierowanie i HSTS.
 4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
    warstwą jest `parseConfig` (D19), który sprawdza też format.
 5. **Jeden `Caddyfile`** dla obu środowisk. Z nazwą domeny Caddy sam pobiera certyfikat (ACME), przekierowuje HTTP → HTTPS (308) i przyjmuje
@@ -1371,7 +1371,7 @@ Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`). Budżet poniżej 4 zatrz
 3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika, powód i trasę na minutę, potem podsumowanie):
    dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika. Trasa to szablon z kodu, więc liczba wierszy
    ma stałą górną granicę, a przegląd wielu tras administratora zostawia każdą z nich w dzienniku.
-4. **`APP_ORIGIN` w produkcji musi być `https`**, inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
+4. **`APP_ORIGIN` w produkcji musi być `https` i bez portu** (D44 p.3), inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
 5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch`. `frontend/proxy.ts` pomija tylko
    `/_next/static/` i dokładnie `/favicon.ico`.
 6. **`next` po logowaniu jest parsowany przez `URL`**, a nie porównywany z listą prefiksów: `/..//evil.host/` przechodziło listę i po
