@@ -109,6 +109,7 @@ export type AuctionDetail = AuctionSummary & {
   durationHours: number;
   serverNow: string;
   seller: { displayName: string };
+  blockedReason: string | null;
   photos: Photo[];
   isOwner: boolean | null;
   isLeading: boolean | null;

@@ -12,6 +12,7 @@ const record: AuctionDetailRecord = {
   endsAt: new Date('2026-12-25T12:00:00.000Z'),
   status: 'ACTIVE',
   sellerId: SELLER_ID,
+  blockedReason: null,
   highestBidderId: BIDDER_ID,
   description: 'Healthy, ringed, vaccinated.',
   startingPrice: 5_000,
@@ -45,7 +46,7 @@ describe('auction views', () => {
       [
         'id', 'title', 'breed', 'sex', 'hatchYear', 'currentPrice', 'bidCount', 'endsAt', 'status', 'coverPhotoUrl',
         'description', 'ringNumber', 'startingPrice', 'minNextBid', 'durationHours', 'serverNow', 'seller', 'photos',
-        'isOwner', 'isLeading', 'myAlias', 'myPayment',
+        'blockedReason', 'isOwner', 'isLeading', 'myAlias', 'myPayment',
       ].sort(),
     );
     const serialized = JSON.stringify(detail);

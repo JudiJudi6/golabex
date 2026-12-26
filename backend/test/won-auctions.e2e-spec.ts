@@ -36,12 +36,14 @@ describe('Won auctions and payment state', () => {
       auctionId: pending.auctionId,
       title: 'Racing homer',
       finalPrice: 7_500,
+      auctionBlocked: false,
       payment: { id: pending.paymentId, status: 'PENDING', dueAt: dueAt.toISOString(), paidAt: null },
     };
     const paidItem = {
       auctionId: paid.auctionId,
       title: 'Racing homer',
       finalPrice: 5_000,
+      auctionBlocked: false,
       payment: { id: paid.paymentId, status: 'PAID', dueAt: dueAt.toISOString(), paidAt: paidAt.toISOString() },
     };
     const all = await get('/account/won', buyer);

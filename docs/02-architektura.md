@@ -203,14 +203,14 @@ GolabEx/
       common/               guardy, dekoratory, filtr wyjątków, logowanie, prisma
       auth/                 rejestracja, logowanie, sesje, reset, MFA, profil i hasło (/account), blokowanie użytkowników przez admina (D34)
       breeder-applications/ wniosek hodowcy: strona użytkownika i decyzje admina
-      auctions/             katalog, CRUD, historia zmian, zdjęcia (Supabase, przetwarzanie obrazów), widoczność
+      auctions/             katalog, CRUD, historia zmian, zdjęcia (Supabase, przetwarzanie obrazów), widoczność, moderacja
       bids/                 składanie ofert, reguły
       realtime/             gateway WS /auctions + serwis emisji (importowany przez bids, auctions, auth, payments)
       payments/             zamykanie i wygaszanie, Stripe Checkout, webhook
-      reports/              zgłoszenia
-      security-events/      dziennik, alerty
+      reports/              zgłoszenia aukcji i decyzje adminów
+      security-events/      zapis i przegląd dziennika, alerty HIGH (D41)
       mail/                 Resend albo Mailpit przez fetch, szablony, limity na odbiorcę
-      scheduler/            kiedy uruchomić zadania z payments (D40)
+      scheduler/            kiedy uruchomić zadania z payments i alerty (D40, D41)
       cli/                  create-admin, seed-dev
     test/                   e2e (baza golabex_test)
   frontend/

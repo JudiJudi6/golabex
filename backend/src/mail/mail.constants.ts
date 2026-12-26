@@ -7,6 +7,8 @@ export const MAILPIT_SEND_URL = 'http://mailpit:8025/api/v1/send';
 export const MAILPIT_SENDER = 'no-reply@golabex.local';
 export const RESEND_SEND_URL = 'https://api.resend.com/emails';
 
+export const TEMPLATE_OUTSIDE_DAILY_BUDGET: MailTemplateName = 'security-alert';
+
 export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = {
   'verify-email': 3,
   'registration-attempt': 1,
@@ -23,4 +25,6 @@ export const MAIL_LIMITS_PER_HOUR: Readonly<Record<MailTemplateName, number>> = 
   'auction-sold': 10,
   'auction-ended-no-bids': 10,
   'payment-confirmed': 10,
+  'auction-blocked': 10,
+  'security-alert': 60,
 };

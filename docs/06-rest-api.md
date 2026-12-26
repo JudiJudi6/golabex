@@ -56,6 +56,9 @@ API nie używa 422. Kotwica kodu: `#<kod>` (np. `06-rest-api.md#BID_TOO_LOW`).
 | <a id="APPLICATION_OPEN"></a>`APPLICATION_OPEN` | 409 | użytkownik ma już otwarty wniosek hodowcy | stan „pending” |
 | <a id="APPLICATION_NOT_PENDING"></a>`APPLICATION_NOT_PENDING` | 409 | decyzja o wniosku, który nie jest już `PENDING` (np. drugi admin zdecydował wcześniej, od E3) | odświeżenie listy wniosków |
 | <a id="REPORT_OPEN"></a>`REPORT_OPEN` | 409 | użytkownik ma już otwarte zgłoszenie tej aukcji | komunikat |
+| <a id="REPORT_NOT_OPEN"></a>`REPORT_NOT_OPEN` | 409 | decyzja o zgłoszeniu, które jest już rozpatrzone (E7) | odświeżenie listy zgłoszeń |
+| <a id="AUCTION_NOT_BLOCKABLE"></a>`AUCTION_NOT_BLOCKABLE` | 409 | blokada aukcji `DRAFT` albo `CANCELLED` (D42) | komunikat |
+| <a id="SELLER_NOT_ACTIVE"></a>`SELLER_NOT_ACTIVE` | 409 | odblokowanie aukcji, której sprzedawca ma zablokowane konto (D42) | komunikat |
 | <a id="MFA_ALREADY_ENABLED"></a>`MFA_ALREADY_ENABLED` | 409 | `mfa/setup` albo `mfa/enable` przy włączonym MFA (ENG-12) | widok „MFA on” |
 | <a id="MFA_SETUP_REQUIRED"></a>`MFA_SETUP_REQUIRED` | 409 | `mfa/enable` bez sekretu oczekującego (brak `setup`) | powrót do kroku „Set up” |
 | <a id="MFA_NOT_ENABLED"></a>`MFA_NOT_ENABLED` | 409 | `mfa/disable` przy wyłączonym MFA | widok „MFA off” |
@@ -105,7 +108,7 @@ kod liczy się do blokady; udane zeruje licznik. Limity „/min/IP” to `AUTH_T
 | POST | `/mfa/enable` | U | `{ currentPassword, code }` | `200 { recoveryCodes: string[10] }` (pokazane raz), inne sesje unieważnione / `401` (liczone do blokady) / `409 MFA_ALREADY_ENABLED` / `409 MFA_SETUP_REQUIRED`; 5/min/IP |
 | POST | `/mfa/disable` | U (nie A) | `{ currentPassword, code }` (kod TOTP albo zapasowy) | `204`, inne sesje unieważnione / `401` (liczone do blokady) / `403 FORBIDDEN` dla admina / `409 MFA_NOT_ENABLED`; 5/min/IP |
 | GET | `/bids` | B | `?page` | `200 { items: [{ auctionId, auctionTitle, amount, createdAt, isLeading, auctionStatus }], page, pageSize, total }` |
-| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, payment: { id, status, dueAt, paidAt } }], page, pageSize, total }` (tylko własne, od najnowszych; `id` to numer płatności do kontaktu, DX-10) |
+| GET | `/won` | B | `?status=PENDING\|PAID\|EXPIRED&page` | `200 { items: [{ auctionId, title, finalPrice, auctionBlocked, payment: { id, status, dueAt, paidAt } }], page, pageSize, total }` (tylko własne, od najnowszych; `auctionBlocked` = usunięta przez moderatora, D42; `id` to numer płatności do kontaktu, DX-10) |
 | GET | `/auctions` | H | `?status&page` (`status`: dowolny status aukcji, także `DRAFT`) | `200 { items: [auctionSummary + { payment }], page, pageSize, total }` (tylko własne, od najnowszych; `payment: { status, dueAt, paidAt }` albo `null`, gdy nie ma zwycięzcy, DES-8) |
 | POST | `/breeder-application` | `BUYER` | `{ farmName, registryNumber, region, motivation }` (długości z `05` §4, zwykły tekst bez znaków sterujących; `motivation` może mieć nowe linie) | `201 { application }` / `409 APPLICATION_OPEN`; 5/min/IP |
 | GET | `/breeder-application` | U | - | `200 { application \| null }` (z `decisionReason` po odrzuceniu) |
@@ -134,14 +137,14 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 | POST | `/:id/photos` | H +właściciel | multipart `photos[]` (1-5 plików, ≤5 MB, JPEG/PNG/WebP) | `201 { photos: [{ id, url }] }` (wszystkie zdjęcia aukcji) / `400` (brak plików, 6 plików, inne pole) / `404` / `409 PHOTO_LIMIT`, `AUCTION_HAS_BIDS`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE` / `413` / `415 UNSUPPORTED_IMAGE` / `429` (20/h/użytkownik) / `503 STORAGE_UNAVAILABLE`, `SERVICE_BUSY` (wszystko albo nic, DX-10) |
 | DELETE | `/:id/photos/:photoId` | H +właściciel | - | `204` / `404` (cudza aukcja albo zdjęcie innej aukcji) / `409` jak wyżej |
 | POST | `/:id/bids` | B | `{ amount }` | `201 { bid, auction: { currentPrice, bidCount, endsAt, minNextBid }, myAlias, serverNow }` / `409 BID_TOO_LOW`, `BID_TOO_HIGH`, `AUCTION_ENDED`, `AUCTION_NOT_ACTIVE`, `OWN_AUCTION`, `ALREADY_LEADING` / `404` (`DRAFT`, niewidoczna) / `503 SERVICE_BUSY` |
-| POST | `/:id/reports` | B | `{ reason, details }` | `201` / `409 REPORT_OPEN`, `OWN_AUCTION` |
+| POST | `/:id/reports` | B | `{ reason, details? }` (`reason`: `FAKE_RING`, `FRAUD`, `INAPPROPRIATE_CONTENT`, `OTHER`; `details` 10-1000 znaków, wymagane przy `OTHER`) | `201 { id, status, createdAt }` / `409 REPORT_OPEN`, `OWN_AUCTION` / `404` (niewidoczna) / `429` (10/dobę/użytkownik) |
 | POST | `/:id/checkout` | B (zwycięzca) | - | `200 { url }` (host `checkout.stripe.com`; istniejąca otwarta sesja zwraca ten sam URL) / `404` / `409 PAYMENT_NOT_PENDING`, `PAYMENT_WINDOW_CLOSING` / `503 PAYMENT_PROVIDER_UNAVAILABLE` |
 
 `GET /`, `GET /:id` i `GET /:id/bids` to **P z opcjonalną sesją** (`@OptionalSession()`, D36): bez
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
 `409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
 (`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`; `/:id/checkout` od E6, `backend/src/payments/checkout.controller.ts`)
-poza `/:id/reports` (E7); `myAlias` od E5, `myPayment` od E6.
+`/:id/reports` od E7, `backend/src/reports/reports.controller.ts`; `myAlias` od E5, `myPayment` od E6.
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
@@ -151,7 +154,8 @@ pozostałe zapisy (globalny limit per IP).
 `ENDED` zamiast `AWAITING_PAYMENT`, `PAID` i `UNPAID` (D39).
 
 `auctionDetail`: `auctionSummary` + `{ description, ringNumber, startingPrice, minNextBid, durationHours, serverNow,
-seller: { displayName }, photos: [{ id, url }], isOwner, isLeading, myAlias, myPayment }`:
+seller: { displayName }, photos: [{ id, url }], blockedReason, isOwner, isLeading, myAlias, myPayment }`:
+- `blockedReason` tylko dla właściciela i admina po MFA (D42),
 - `isOwner`, `isLeading` tylko dla zalogowanego,
 - `myAlias` tylko dla zalogowanego, który licytował w tej aukcji (DES-6),
 - `myPayment: { id, status, dueAt, amount }` wyłącznie dla zwycięzcy (DES-7); publicznie stan płatności nie jest
@@ -181,15 +185,15 @@ zmiany stanu, ze zdarzeniem `HIGH` w dzienniku.
 | POST | `/breeder-applications/:id/reject` | `{ reason }` (5-500 znaków) | `200 application + applicant` / `409 APPLICATION_NOT_PENDING` / `404` |
 | GET | `/auctions` | `?status&q&page` (`q`: tytuł albo numer obrączki, `%` i `_` dosłownie) | `200 { items: [auctionSummary + { ringNumber, createdAt, blockedReason, seller: { id, displayName } }], page, pageSize, total }` (wszystkie statusy, także `DRAFT`, od najnowszych; `coverPhotoUrl` tylko dla aukcji widocznych dla admina według `canViewAuction`, dla `DRAFT` `null`) |
 | GET | `/auctions/:id/revisions` | `?page` | `200 { items: [{ id, actor: { id, displayName, role }, changes, createdAt }], page, pageSize, total }` (od najnowszych) / `404` |
-| POST | `/auctions/:id/block` | `{ reason }` | `200` |
-| POST | `/auctions/:id/unblock` | - | `200` / `409 UNBLOCK_AFTER_END` |
-| GET | `/reports` | `?status&page` | `200 { items, page, pageSize, total }` |
-| POST | `/reports/:id/resolve` | `{ action: DISMISS\|BLOCK_AUCTION, note }` | `200` |
-| GET | `/security-events` | `?type&severity&userId&from&to&page` | `200 { items: [{ id, createdAt, type, severity, userId, ip, requestId, details }], page, pageSize, total }` |
+| POST | `/auctions/:id/block` | `{ reason }` (5-500 znaków, widzi go sprzedawca) | `200 { id, status, blockedReason }` (także gdy już zablokowana, bez skutków) / `409 AUCTION_NOT_BLOCKABLE` / `404` |
+| POST | `/auctions/:id/unblock` | - | `200 { id, status, blockedReason }` (także gdy nie jest zablokowana) / `409 UNBLOCK_AFTER_END`, `SELLER_NOT_ACTIVE` / `404` |
+| GET | `/reports` | `?status&page` (`status`: `OPEN`, `DISMISSED`, `ACTION_TAKEN`) | `200 { items: [{ id, createdAt, reason, details, status, resolutionNote, auction: { id, title, status }, reporter: { id, displayName }, resolvedBy: { id, displayName } \| null }], page, pageSize, total }` (od najnowszych) |
+| POST | `/reports/:id/resolve` | `{ action, note }` (`action`: `DISMISS`, `BLOCK_AUCTION`; `note` 5-500 znaków; przy `BLOCK_AUCTION` to powód widoczny dla sprzedawcy) | `200` element listy / `409 REPORT_NOT_OPEN`, `AUCTION_NOT_BLOCKABLE` / `404` |
+| GET | `/security-events` | `?type&severity&userId&from&to&page` (`from`, `to`: ISO 8601 ze strefą) | `200 { items: [{ id, createdAt, type, severity, user: { id, displayName } \| null, ip, requestId, details }], page, pageSize, total }` (od najnowszych) |
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
 `:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` (`backend/src/auth/admin-users.controller.ts`) i `/breeder-applications*`
-(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`; blokada i odblokowanie aukcji w E7), `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`), a blokada i odblokowanie aukcji, `/reports*` (`backend/src/reports/admin-reports.controller.ts`) i `/security-events` (`backend/src/security-events/admin-security-events.controller.ts`) od E7. Każda trasa admina dla admina bez
 sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe

@@ -10,7 +10,7 @@ import { Button, ButtonLink, Notice, Pagination, StatusBadge } from '@/component
 import { formatDateTime } from '@/lib/format';
 import { listQuery, PAGE_SIZE, pageCount, parsePage } from '@/lib/list-query';
 import { formatPln } from '@/lib/money';
-import { closedNote, formatDueIn, paymentPhase, type PaymentReturn, WON_PATH, type WonAuction } from '@/lib/payments';
+import { closedNote, formatDueIn, isPayable, paymentPhase, type PaymentReturn, WON_PATH, type WonAuction } from '@/lib/payments';
 import { useExistingPage } from '@/lib/use-existing-page';
 import { useNow } from '@/lib/use-now';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -50,6 +50,15 @@ function PaymentState({ won, nowMs, waiting, onStale }: { won: WonAuction; nowMs
       <>
         <StatusBadge tone="success">Paid</StatusBadge>
         {payment.paidAt === null ? null : <p className="text-sm text-muted">Paid on {formatDateTime(payment.paidAt)}</p>}
+        {won.auctionBlocked ? <p className="text-sm text-muted">A moderator has since removed this auction.</p> : null}
+      </>
+    );
+  }
+  if (won.auctionBlocked) {
+    return (
+      <>
+        <StatusBadge tone="danger">Cancelled</StatusBadge>
+        <p className="text-sm text-muted">A moderator removed this auction. The sale is cancelled.</p>
       </>
     );
   }
@@ -106,7 +115,7 @@ function WonAuctions() {
     checkAgain();
   };
 
-  const canPay = data?.items.some((won) => paymentPhase(won.payment, now) === 'due' && !(waiting && won.auctionId === returnedFor));
+  const canPay = data?.items.some((won) => isPayable(won, now) && !(waiting && won.auctionId === returnedFor));
 
   return (
     <section className="flex flex-col gap-4">
@@ -131,12 +140,16 @@ function WonAuctions() {
           {data.items.map((won) => (
             <li key={won.auctionId} className="flex flex-col gap-3 p-4 sm:flex-row sm:justify-between sm:gap-6">
               <div className="min-w-0">
-                <Link
-                  href={`/auctions/${encodeURIComponent(won.auctionId)}`}
-                  className="line-clamp-2 break-words font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
-                >
-                  {won.title}
-                </Link>
+                {won.auctionBlocked ? (
+                  <span className="line-clamp-2 break-words font-medium">{won.title}</span>
+                ) : (
+                  <Link
+                    href={`/auctions/${encodeURIComponent(won.auctionId)}`}
+                    className="line-clamp-2 break-words font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+                  >
+                    {won.title}
+                  </Link>
+                )}
                 <p className="tabular-nums">{formatPln(won.finalPrice)}</p>
               </div>
               <div className="flex flex-col items-start gap-2 sm:w-72 sm:shrink-0">

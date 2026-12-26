@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
-import { blockSellerAuctions } from '../auctions/seller-block.js';
+import { AuctionModerationService } from '../auctions/auction-moderation.service.js';
+import { blockSellerAuctions } from '../auctions/block-auctions.js';
 import { AfterCommit } from '../common/after-commit.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { ApiError } from '../common/errors/api-error.js';
@@ -9,8 +10,8 @@ import type { RequestContext } from '../common/http/request-context.js';
 import { Prisma, type UserRole, type UserStatus } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PaymentExpiryService } from '../payments/payment-expiry.service.js';
+import { lockingTransaction } from '../prisma/locking-transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { RealtimeService } from '../realtime/realtime.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { ADMIN_DISPLAY_NAME, EMAIL_MAX_LENGTH } from './auth.constants.js';
 import type { UsersQueryDto } from './auth.dto.js';
@@ -53,7 +54,7 @@ export class AdminAccountsService {
     private readonly events: SecurityEventsService,
     private readonly mail: MailService,
     private readonly afterCommit: AfterCommit,
-    private readonly realtime: RealtimeService,
+    private readonly moderation: AuctionModerationService,
     private readonly payments: PaymentExpiryService,
   ) {}
 
@@ -138,7 +139,7 @@ export class AdminAccountsService {
   }
 
   async block(admin: AuthUser, id: string, reason: string, context: RequestContext): Promise<AdminUserView> {
-    const blocked = await this.prisma.$transaction(async (tx) => {
+    const blocked = await lockingTransaction(this.prisma, async (tx) => {
       const moved = await tx.user.updateMany({
         where: { id, ...MANAGEABLE, status: { not: 'BLOCKED' } },
         data: { status: 'BLOCKED' },
@@ -165,7 +166,7 @@ export class AdminAccountsService {
     }
     const { user, blockedAuctions } = blocked;
     this.afterCommit.run('account-blocked-email', () => this.mail.send({ to: user.email, template: 'account-blocked', data: {} }));
-    this.afterCommit.run('auction-blocked-broadcast', () => blockedAuctions.forEach((auctionId) => this.realtime.auctionBlocked(auctionId)));
+    this.moderation.announce(blockedAuctions, null);
     this.afterCommit.run('blocked-buyer-payments', () => this.payments.expireOfBuyer(id));
     return user;
   }

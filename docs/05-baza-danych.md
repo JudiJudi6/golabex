@@ -303,8 +303,11 @@ stateDiagram-v2
     AWAITING_PAYMENT --> PAID : webhook Stripe (podpis + kwota)
     AWAITING_PAYMENT --> UNPAID : 72 h bez płatności albo konto kupującego zablokowane
     AWAITING_PAYMENT --> BLOCKED : admin blokuje (sessions.expire, płatność EXPIRED)
+    PAID --> BLOCKED : admin blokuje (płatność bez zmian)
+    UNPAID --> BLOCKED : admin blokuje
+    ENDED_NO_BIDS --> BLOCKED : admin blokuje
 ```
 
 Aukcja `BLOCKED` po `ends_at` zostaje `BLOCKED` (stan końcowy, odblokowanie tylko przed `ends_at`). Webhook
-`completed` dla aukcji `BLOCKED` albo płatności `EXPIRED` nie zmienia stanu i daje zdarzenie `PAID_AFTER_EXPIRY`
-(D12 p.8).
+`completed` dla płatności `EXPIRED` nie zmienia stanu, a dla płatności `PENDING` aukcji `BLOCKED` ustawia `EXPIRED`; oba dają
+zdarzenie `PAID_AFTER_EXPIRY` (D12 p.8, D42 p.4).

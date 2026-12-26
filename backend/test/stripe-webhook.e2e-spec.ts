@@ -175,11 +175,9 @@ describe('Stripe webhook', () => {
     expect(await paymentEvents(sessionId)).toEqual([expect.objectContaining({ type: 'PAYMENT_NOT_PAID', severity: 'WARN' })]);
   });
 
-  it.each([
-    ['the payment expired', { payment: 'EXPIRED', auction: 'UNPAID' }],
-    ['the auction was blocked', { payment: 'PENDING', auction: 'BLOCKED' }],
-  ] as const)('VE06 changes nothing and raises PAID_AFTER_EXPIRY when %s', async (_name, closed) => {
+  it('VE06 changes nothing and raises PAID_AFTER_EXPIRY when the payment expired', async () => {
     const { paymentId, auctionId, sessionId } = await awaitingPayment();
+    const closed = { payment: 'EXPIRED', auction: 'UNPAID' } as const;
     await prisma.payment.update({ where: { id: paymentId }, data: { status: closed.payment } });
     await prisma.auction.update({ where: { id: auctionId }, data: { status: closed.auction } });
     expect((await deliver(app, completed(sessionId, paymentId))).status).toBe(200);

@@ -19,8 +19,10 @@ import { AppConfig } from './config/app-config.js';
 import { ConfigModule } from './config/config.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SchedulerModule } from './scheduler/scheduler.module.js';
 import { SecurityEventsModule } from './security-events/security-events.module.js';
+import { SecurityLogModule } from './security-events/security-log.module.js';
 
 @Module({})
 export class AppModule implements NestModule {
@@ -35,6 +37,8 @@ export class AppModule implements NestModule {
         BreederApplicationsModule,
         AuctionsModule,
         BidsModule,
+        ReportsModule,
+        SecurityLogModule,
         SchedulerModule,
         LoggerModule.forRoot(loggerOptions),
         ThrottlerModule.forRoot({

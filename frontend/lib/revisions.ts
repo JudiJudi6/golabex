@@ -55,6 +55,8 @@ function describeOne(key: string, value: unknown, timeZone?: string): RevisionDe
       return plain('Removed a photo');
     case 'cancelled':
       return plain(`Cancelled (was ${statusLabel(isObject(value) ? value['previousStatus'] : null)})`);
+    case 'unblocked':
+      return plain('Unblocked');
     case 'blocked': {
       const details = isObject(value) ? value : {};
       const reason = text(details['reason']);

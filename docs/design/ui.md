@@ -79,7 +79,7 @@ przy złej roli: `/`; admin bez MFA: `/account/security?setup=required`.
 | `/breeder/auctions` | moje aukcje ze stanem płatności | H | `GET /account/auctions` |
 | `/breeder/auctions/new` | krok 1: szczegóły, „Save draft” zapisuje szkic (`auctions.md` §12, DE2) | H | `POST /auctions` |
 | `/breeder/auctions/[id]/edit` | szkic albo aukcja bez ofert: 1 Details, 2 Photos (0-5), 3 Publish | H + właściciel | `PATCH /auctions/:id`, `/photos`, `/publish`, `/cancel` |
-| `/admin` | przekierowanie do `/admin/reports` (do E7: `/admin/users`) | A | - |
+| `/admin` | przekierowanie do `/admin/reports` | A | - |
 | `/admin/users`, `/admin/applications`, `/admin/auctions`, `/admin/reports`, `/admin/events` | panel admina | A | `/admin/*` |
 | `/admin/auctions/[id]` | rewizje pole po polu (przed/po) | A | `GET /admin/auctions/:id/revisions` |
 | `not-found`, `error` | strony błędu (`error` pokazuje `requestId`) | wszyscy | - |
@@ -208,11 +208,11 @@ Tryb: aplikacja (zadanie do wykonania, nie prezentacja). Tabele i formularze, be
 (co to jest, co zrobić). Decyzje DR1-DR15 w `admin.md` §11.
 
 **Nawigacja (DR1).** Nagłówek w E3: BUYER i BREEDER: Browse, Account (My bids, Won, My auctions dochodzą w E4-E6);
-ADMIN: Users, Applications, Account (Reports, Auctions, Events w E4/E7); ADMIN bez MFA bez zmian (§6). „Account”
+ADMIN: Users, Applications, Account (od E7 kolejność z §9.2); ADMIN bez MFA bez zmian (§6). „Account”
 zastępuje dzisiejszy link „Security”. Bieżąca sekcja: `aria-current="page"`, tekst `primary` i podkreślenie.
 
 ```
-/account, /account/security, /account/breeder-application     /admin/users (/admin → tutaj do E7)
+/account, /account/security, /account/breeder-application     /admin/users (/admin: do E7 tutaj)
 ┌ GołąbEx            Browse  Account  Log out ┐   ┌ GołąbEx        Users  Applications  Account  Log out ┐
 │ Account                               (h1)  │   │ Users                                        (h1)   │
 │ Profile | Security | Breeder application    │   │ [Search e-mail or name    ] [Role ▾] [Status ▾] [Search]
@@ -236,7 +236,7 @@ zakładek mają h2. Ekran kodów odzyskiwania (§6) zostaje pełnoekranowy. Kole
 - Breeder application: stany w tabeli niżej; pola „Farm name”, „Registry number” (Plex Mono w odczycie), „Region”,
   „Why do you want to sell?” (textarea, licznik `n / 1000`).
 
-**Admin (DR2, DR3).** `/admin` przekierowuje do `/admin/users` (do E7). Każdy ekran: h1, pasek filtrów, licznik
+**Admin (DR2, DR3).** `/admin` przekierowuje do `/admin/users` (od E7 do `/admin/reports`, §9.2). Każdy ekran: h1, pasek filtrów, licznik
 wyników w regionie `role="status"`, tabela, stronicowanie „Previous / Page X of Y / Next” (20 na stronę).
 - Users: wyszukiwanie (etykieta „Search”, maks. 100 znaków), „Role” (Any role, Buyer, Breeder, Administrator),
   „Status” (Any status, Active, Pending verification, Blocked), przycisk „Search”. Kolumny: User (nazwa nad e-mailem),
@@ -308,6 +308,68 @@ nowy przycisk wiersza.
 
 **403 w panelu (DR15).** `FORBIDDEN` z listy albo akcji admina → `reload()` (rola mogła się zmienić; `RequireRole`
 przekieruje), `MFA_REQUIRED` → `AdminMfaGate` po `reload()`.
+
+## 9.2. Moderacja i dziennik w E7 (po /plan-design-review 2026-12-25)
+
+Tryb: aplikacja, jak §9.1 (tabele, dialogi, bez kart). Decyzje DR16-DR27 w `admin.md` §13. Wszystko, czego tu nie ma, działa jak w §9.1.
+
+```
+nagłówek ADMIN: Reports · Applications · Users · Auctions · Events · Account
+/admin ──► /admin/reports ──► dialog Review ──► Dismiss report | Block auction (powód)
+                 └── tytuł aukcji (nowa karta) ──► /auctions/[id] ── Block / Unblock + View history
+/admin/auctions/[id]: tytuł, odznaka, Block / Unblock, historia zmian
+/admin/events: filtry w adresie ◄── link z e-maila o alercie (?severity=HIGH&type=…)
+```
+
+**Reports (DR16, DR17).** h1 „Reports”, zakładki Open / Dismissed / Action taken (jak Applications), licznik, tabela od najnowszych: Auction (tytuł,
+pod nim odznaka statusu), Reason, Details (do 2 wierszy), Reporter, Reported, Action albo Decision (odznaka i notatka). „Review” otwiera dialog
+„Report: <powód>”: aukcja z linkiem „Open auction (new tab)”, status, zgłaszający, data, pełny opis (`whitespace-pre-wrap`). Przyciski: Cancel, „Dismiss”
+(zwykły), „Block auction” (`secondary-danger`). Po wyborze ten sam dialog pokazuje jedno pole i jeden przycisk potwierdzenia:
+- Dismiss: „Note (visible to administrators only)”, „Dismiss report”;
+- Block: tekst skutków (niżej), „Reason (sent to the seller)” z podpowiedzią „Don't mention the report or who sent it.”, „Block auction” (`danger`).
+Aukcja `CANCELLED`: bez „Block auction”, zdanie „The auction is cancelled, so there's nothing to block.”
+
+**Skutki blokady (DR18)** zależą od statusu i mówią tylko to, co robi serwer (D42):
+- zawsze: „The auction disappears for everyone except the seller, and its open reports are closed. The seller gets an email with your reason.”
+- `ACTIVE`: „Bidding stops.”; `AWAITING_PAYMENT`: „The winner can no longer pay and gets an email without your reason.”; `PAID`: „The payment stays
+  as it is. A refund has to be made in Stripe.”;
+- na końcu, czy da się to cofnąć (DR27, D42 p.2): `ACTIVE` „You can unblock it only until it ends.”, pozostałe „This can't be undone.”
+
+**Aukcja u admina (DR19).** Ten sam blok akcji na `/auctions/[id]` i `/admin/auctions/[id]`: „Block auction” dla statusów publicznych; `BLOCKED`: „Reason:
+<powód>” i „Unblock auction” bez dialogu (przywrócenie), a po końcu aukcji zamiast przycisku „It ended <data>, so it can't be unblocked.” Szkic i anulowana: brak akcji.
+Po akcji komunikat `role="status"` („Auction blocked.” / „Auction unblocked. It's live again.”) i odświeżona historia.
+
+**Events (DR20, DR21).** h1 „Security events”, filtry: Type (nazwy z kodu, te same co w e-mailu i w D15), Severity, From, To (`datetime-local`, czas lokalny; w adresie ISO UTC),
+„Apply”. Filtr użytkownika włącza kliknięcie nazwy w wierszu; nad tabelą „Only events of <nazwa>” i „Show all users”. Tabela: When (z sekundami), Event
+(typ `font-mono`, pod nim odznaka: `INFO` neutralna, `WARN` `warning`, `HIGH` `danger`), User („-” gdy brak), IP, Details. Details: natywne `<details>` „Show details”
+z `requestId` i sformatowanym JSON-em w `<pre>` (`whitespace-pre-wrap break-all`, jako tekst). Brak akcji: dziennik jest tylko do odczytu.
+
+**Zgłoszenie aukcji (DR22, DR23).** Na dole opisu aukcji dyskretny przycisk „Report this auction”: BUYER i BREEDER, nie na własnej; gość dostaje link do logowania z powrotem.
+Dialog „Report this auction”: „A moderator will check it. The seller won't see who reported it.”, lista Reason (Fake ring number, Fraud, Inappropriate content, Something else),
+pole „Details” z podpowiedzią „10-1000 characters. Required for “Something else”.”, przycisk „Send report”. Po wysłaniu dialog się zamyka, przycisk zastępuje zdanie
+„Thanks. A moderator will check this auction.” (`role="status"`, dostaje focus). `REPORT_OPEN` → błąd w dialogu. 429 → „You can send 10 reports a day.” z czasem w godzinach.
+
+**Sprzedawca i zwycięzca (DR24, DR25).** Właściciel: „Blocked by a moderator: <powód>” (`danger`, `break-words`). `/account/won` przy `auctionBlocked`: tytuł bez linku (strona
+dałaby 404), odznaka „Cancelled” i „A moderator removed this auction. The sale is cancelled.”; gdy zapłacone: odznaka „Paid” i „A moderator has since removed this auction.”
+
+| Ekran | Ładowanie | Pusto | Błąd | Sukces |
+|---|---|---|---|---|
+| Reports | szkielet tabeli | „No open reports.” / „No dismissed reports.” / „No auctions blocked after a report.” | §9.1 z „Try again” | „Report dismissed.” / „Auction blocked. The seller was emailed your reason.” |
+| Review | „Dismissing…” / „Blocking…” | - | w dialogu; `REPORT_NOT_OPEN` „This report was already closed. Refresh the list.” | dialog zamknięty, lista odświeżona |
+| Block / Unblock | „Blocking…” / „Unblocking…” | - | przy przycisku; `SELLER_NOT_ACTIVE`, `UNBLOCK_AFTER_END`, `AUCTION_NOT_BLOCKABLE` | komunikat, nowa odznaka |
+| Events | szkielet tabeli | „No events match.” + „Clear filters” | §9.1; `From` po `To` → błąd przy polu | licznik |
+| Report | „Sending…” | - | w dialogu | zdanie z podziękowaniem |
+
+| Krok | Użytkownik | Czuje | Co to wspiera |
+|---|---|---|---|
+| 1 | kupujący widzi fałszywą obrączkę | niepewność, obawa przed odwetem | „The seller won't see who reported it.” |
+| 2 | admin dostaje e-mail o `HIGH` | pilność | link prosto do przefiltrowanego dziennika |
+| 3 | admin rozpatruje zgłoszenie | odpowiedzialność | pełny opis, podgląd aukcji w nowej karcie, prawdziwe skutki |
+| 4 | sprzedawca widzi blokadę | złość, chęć wyjaśnienia | konkretny powód na stronie i w e-mailu |
+| 5 | zwycięzca zablokowanej aukcji | strach o pieniądze | jasne „The sale is cancelled”, brak martwego linku |
+
+Responsywność i dostępność jak §9.1 i §11: filtry Events w dwóch kolumnach od `md`, w czterech od `lg`; tabele przewijane w regionie z nazwą; cele 44 px;
+„Review” ma nazwę z tytułem aukcji; odznaki zawsze z tekstem; focus wraca na przycisk otwierający.
 
 ## 10. Katalog, stany puste, formaty (DES-11, DES-15, DES-16)
 

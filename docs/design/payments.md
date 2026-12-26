@@ -1,7 +1,6 @@
 # Design: zakończenie aukcji i płatności Stripe
 
-Status: ZROBIONE w E6 na gałęzi `feat/e6-payments` (2026-12-25), poza próbą z prawdziwym kontem testowym Stripe (brak klucza,
-`12` §3.7). Przeglądy: /autoplan 2026-12-23, inżynierski (§8) i projektu ekranów (§14) 2026-12-25. Decyzje: D12, D19, D22,
+Status: ZROBIONE w E6 na gałęzi `feat/e6-payments` (2026-12-25), razem z próbą na koncie testowym Stripe (`12` §3.7). Przeglądy: /autoplan 2026-12-23, inżynierski (§8) i projektu ekranów (§14) 2026-12-25. Decyzje: D12, D19, D22,
 D28, D29, D39, D40.
 Zagrożenia: T05, T16, T29, T36; MUC5.
 
@@ -92,16 +91,18 @@ a zdarzenie `HIGH` trafia do admina. Zwrot przy `PAID_AFTER_EXPIRY` wykonuje si�
   przy błędzie odczytujemy jej stan: `complete` → płatność zostaje `PENDING`, `expired` → dalej, brak odpowiedzi → bez zmian.
   Sesja, która pojawiła się między wywołaniem a transakcją, odkłada wygaszenie do następnego przebiegu.
 - Admin blokuje użytkownika: konto blokujemy od razu, a `expire` rusza po commicie; gdy zawiedzie, nadrabia harmonogram
-  (D29 p.2). Blokada aukcji `AWAITING_PAYMENT` (E7) użyje tej samej funkcji.
+  (D29 p.2). Blokada aukcji `AWAITING_PAYMENT` używa tej samej funkcji (E7, D42).
 - Równoległe: blokada + webhook + wygaszanie kończą się spójnym stanem i bez 500 (test e2e).
 
 ## 5. Lokalnie
 
-Profil `stripe` w compose: kontener `stripe/stripe-cli` z `listen --forward-to http://caddy:8080/api/v1/payments/stripe/webhook`.
+Profil `stripe` w compose: kontener `stripe/stripe-cli` z `listen --events checkout.session.completed,checkout.session.expired
+--forward-to http://caddy:8080/api/v1/payments/stripe/webhook` (bez listy zdarzeń CLI kończy się błędem).
 Sekret webhooka pobiera jednorazowo `pnpm stripe:secret` (`stripe listen --api-key "$STRIPE_SECRET_KEY" --print-secret`)
-i wpisuje się go do `.env` przed `docker compose up` (`state.md` → Czeka na użytkownika). Stabilność sekretu między
-`--print-secret` a kontenerem forwardującym (ten sam klucz API) jest jeszcze niesprawdzona, bo wymaga prawdziwego klucza testowego; gdy się różnią, README zmienia
-krok na odczyt sekretu z logu kontenera (ENG-42). Karta testowa `4242 4242 4242 4242`.
+i wpisuje się go do `.env` przed `docker compose up` (`state.md` → Czeka na użytkownika). Sekret z
+`--print-secret` i z kontenera forwardującego jest ten sam (sprawdzone 2026-12-25, ENG-42). Wystarcza ograniczony klucz
+`rk_test_`: tworzenie i wygaszanie sesji oraz Stripe CLI z nim działają. Strona Stripe pokazuje obok formularza karty przyciski
+portfeli (Apple Pay, Link). Karta testowa `4242 4242 4242 4242`.
 Kontener działa jako użytkownik 65534 (`nobody`), tylko do odczytu, z limitem 128 MB; konfigurację CLI trzyma w `tmpfs` (`HOME=/tmp`).
 
 ## 6. Interfejs
@@ -236,8 +237,8 @@ Tabele i kody błędów płatności (E0a), `AfterCommit`, `MailService`, `Realti
 
 ## 13. Poza zakresem E6
 
-- blokada aukcji `AWAITING_PAYMENT` przez admina i przegląd zdarzeń: E7 (używa `PaymentExpiryService`),
-- e-mail `security-alert` dla zdarzeń `HIGH`: E7,
+- blokada aukcji `AWAITING_PAYMENT` przez admina i przegląd zdarzeń: E7, zrobione (używa `PaymentExpiryService`, D42),
+- e-mail `security-alert` dla zdarzeń `HIGH`: E7, zrobione (D41),
 - zwroty przez API (SD17), BLIK i przelewy (SD18), Stripe Connect (SD11), uzgadnianie ze Stripe (SD41).
 
 ## 14. Przegląd projektu ekranów płatności (`/plan-design-review`, 2026-12-25)

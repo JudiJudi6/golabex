@@ -36,6 +36,7 @@ const AUCTION: AuctionDetail = {
   durationHours: 24,
   serverNow: at(0),
   seller: { displayName: 'Loft' },
+  blockedReason: null,
   photos: [],
   isOwner: false,
   isLeading: true,

@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { Response } from 'supertest';
-import { blockSellerAuctions } from '../src/auctions/seller-block.js';
+import { blockSellerAuctions } from '../src/auctions/block-auctions.js';
 import { StorageService } from '../src/auctions/storage.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { accessCookie, adminWithMfa, Client, type SessionCookies, signedInAs } from './auth-helpers.js';

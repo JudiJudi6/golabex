@@ -275,7 +275,7 @@ Doprecyzowania wobec projektu, wszystkie w obrębie decyzji D3, D15, D19, D22, D
    Uczciwe ograniczenie, opisane w `13-dlug-bezpieczenstwa.md`.
 7. **Bez pomiaru V14**: atrapa hasha i semafor są w kodzie, pomiar median czasu logowania jeszcze niewykonany.
 8. **Alert e-mail o zdarzeniu `HIGH` (D15 p.5) nie powstał w E1**: `REFRESH_TOKEN_REUSE` jest zapisywany w dzienniku,
-   powiadomienie administratora przychodzi razem z panelem admina (E7).
+   powiadomienie administratora działa od E7 (D41, `SecurityAlertsService`).
 9. **Frontend (poprawki po /qa)**: formularze są niekontrolowane, wartości czytane z `FormData` w chwili wysłania
    (`frontend/lib/use-submit.ts`). Pola są renderowane na serwerze, więc tekst wpisany albo autouzupełniony przed
    hydratacją zostawał w DOM, a do żądania szedł pusty stan Reacta. Token z fragmentu URL jest sprawdzany
@@ -641,7 +641,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Verify: unit kontraktu wysyłki dla `mailpit` i `resend` (mock `fetch`)
 - [ ] **T5 (P2, human: ~1 h / CC: ~5 min)** — auth — próg części lokalnej e-maila w polityce haseł
   - Surfaced by: Code Quality — C4/R4, `auth.md:72`
-  - Files: `backend/src/auth/passwords.ts`, `auth.constants.ts`
+  - Files: `backend/src/auth/passwords.service.ts`, `auth.constants.ts`
   - Verify: unit V16 z przypadkami `a@`, `jan@`, `jankowalski@`
 - [ ] **T6 (P2, human: ~1 h / CC: ~5 min)** — frontend — Jest + ts-jest i testy `frontend/lib`
   - Surfaced by: Tests — T1/R5, `frontend/package.json:4-9`

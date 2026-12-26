@@ -1,8 +1,8 @@
 # Design: powiadomienia e-mail
 
 Status: moduł `mail` i szablony 1-5 z tabeli §2 ZROBIONE w E1 (2026-12-23); `account-blocked` i
-`breeder-application-decided` ZROBIONE w E3, `outbid` w E5, wynik aukcji i `payment-confirmed` w E6; `security-alert` PROJEKT (E7).
-Decyzje: D7, D15, D19, D22.
+`breeder-application-decided` ZROBIONE w E3, `outbid` w E5, wynik aukcji i `payment-confirmed` w E6, `auction-blocked` i `security-alert` w E7.
+Decyzje: D7, D15, D19, D22, D41, D42.
 
 ## 1. Moduł `mail`
 
@@ -35,13 +35,14 @@ Decyzje: D7, D15, D19, D22.
 | `password-changed` | użytkownik | reset hasła (wariant „all sessions signed out”) albo zmiana hasła w ustawieniach (wariant „other sessions signed out”, E3) |
 | `account-blocked` | użytkownik | blokada konta przez admina; bez treści uzasadnienia (E3) |
 | `account-locked` | użytkownik | blokada po nieudanych próbach |
+| `auction-blocked` | sprzedawca, zwycięzca | blokada aukcji przez admina (E7, D42); sprzedawca z powodem, zwycięzca bez powodu i z prośbą, żeby nie płacić; przy blokadzie konta sprzedawcy tylko zwycięzcy |
 | `outbid` | poprzedni lider | nowa najwyższa oferta |
 | `auction-won` | zwycięzca | zamknięcie aukcji (link do płatności, termin) |
 | `auction-sold` | sprzedawca | zamknięcie aukcji z ofertami |
 | `auction-ended-no-bids` | sprzedawca | zamknięcie bez ofert |
 | `payment-confirmed` | kupujący, sprzedawca | webhook `completed` |
 | `breeder-application-decided` | wnioskodawca | decyzja admina (E3); przy odrzuceniu z uzasadnieniem admina, które wnioskodawca i tak widzi na `/account/breeder-application`; tekst escapowany w HTML |
-| `security-alert` | `SECURITY_ALERT_EMAIL` | zdarzenie `HIGH` (maks. 1 na typ / 10 min) |
+| `security-alert` | `SECURITY_ALERT_EMAIL` | zdarzenia `HIGH` z dziennika, zadanie co 30 s (maks. 1 na typ / 10 min, poza dziennym budżetem, D41) |
 
 ## 3. Ograniczenia
 

@@ -9,6 +9,7 @@ import {
   MAILPIT_SEND_URL,
   MAILPIT_SENDER,
   RESEND_SEND_URL,
+  TEMPLATE_OUTSIDE_DAILY_BUDGET,
 } from './mail.constants.js';
 import { type MailContent, type MailTemplateName, type MailTemplates, renderMail } from './mail.templates.js';
 
@@ -46,7 +47,8 @@ export class MailService {
     if (this.dailyCount.day !== day) {
       this.dailyCount = { day, count: 0 };
     }
-    if (this.dailyCount.count >= this.config.mail.dailyBudget) {
+    const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
+    if (budgeted && this.dailyCount.count >= this.config.mail.dailyBudget) {
       return false;
     }
     this.prune(now);
@@ -56,7 +58,9 @@ export class MailService {
       return false;
     }
     this.recentSends.set(key, [...recent, now]);
-    this.dailyCount.count += 1;
+    if (budgeted) {
+      this.dailyCount.count += 1;
+    }
     return true;
   }
 

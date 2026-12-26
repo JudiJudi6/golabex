@@ -5,6 +5,7 @@ import type { ButtonHTMLAttributes, ComponentProps, ReactNode, TextareaHTMLAttri
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiFailure } from '@/lib/api-client';
 import type { ErrorCodeName } from '@/lib/error-messages';
+import { formatWait } from '@/lib/format';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'secondary-danger' | 'danger' };
 
@@ -114,7 +115,7 @@ export function TextArea({ label, error, hint, maxLength, onChange, ...props }: 
         <p id={`${id}-hint`} className={hint === undefined ? 'hidden' : ''}>
           {hint}
         </p>
-        <p id={`${id}-count`} className="ml-auto tabular-nums">
+        <p id={`${id}-count`} className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
           {length} / {maxLength}
         </p>
       </div>
@@ -333,7 +334,7 @@ export function FailureNotice({ failure, messages = {} }: FailureNoticeProps) {
     return null;
   }
   const message = messages[failure.code] ?? failure.message;
-  const wait = failure.retryAfterSeconds === null ? '' : ` (about ${failure.retryAfterSeconds} s)`;
+  const wait = failure.retryAfterSeconds === null ? '' : ` (${formatWait(failure.retryAfterSeconds)})`;
   const reference = failure.code === 'INTERNAL_ERROR' && failure.requestId !== null ? ` Reference: ${failure.requestId}` : '';
   return <Notice tone="error">{`${message}${wait}${reference}`}</Notice>;
 }

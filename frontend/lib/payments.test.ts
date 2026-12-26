@@ -26,6 +26,7 @@ const won = (auctionId: string, dueInMs: number): WonAuction => ({
   auctionId,
   title: auctionId,
   finalPrice: 45_000,
+  auctionBlocked: false,
   payment: { id: `p-${auctionId}`, status: 'PENDING', dueAt: inMs(dueInMs), paidAt: null },
 });
 
@@ -134,6 +135,10 @@ describe('paymentsToRemind', () => {
     expect(paymentsToRemind(one, '/auctions/a1', NOW)).toEqual([]);
     expect(paymentsToRemind(one, '/account/won', NOW)).toEqual([]);
     expect(paymentsToRemind([...one, won('a2', HOUR)], '/auctions/a1', NOW)).toHaveLength(2);
+  });
+
+  it('does not ask to pay for an auction a moderator removed', () => {
+    expect(paymentsToRemind([{ ...won('a1', HOUR), auctionBlocked: true }], '/', NOW)).toEqual([]);
   });
 
   it('stops after the deadline', () => {

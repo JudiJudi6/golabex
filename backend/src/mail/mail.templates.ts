@@ -14,6 +14,8 @@ export type MailTemplates = {
   'auction-sold': { auctionTitle: string; amount: number; dueAt: Date };
   'auction-ended-no-bids': { auctionTitle: string };
   'payment-confirmed': { auctionTitle: string; amount: number; recipient: 'buyer' | 'seller' };
+  'auction-blocked': { auctionTitle: string } & ({ recipient: 'winner' } | { recipient: 'seller'; reason: string });
+  'security-alert': { type: string; count: number; firstAt: Date; lastAt: Date; requestId: string | null };
 };
 
 export type MailTemplateName = keyof MailTemplates;
@@ -117,6 +119,24 @@ const renderers: Renderers = {
           `The buyer paid ${formatPln(amount)} for "${auctionTitle}".`,
           `${appOrigin}/breeder/auctions`,
         ),
+  'auction-blocked': (data, appOrigin) =>
+    data.recipient === 'seller'
+      ? withLink(
+          'A moderator blocked your GolabEx auction',
+          `A moderator blocked "${data.auctionTitle}". It is no longer visible to buyers. Reason from the moderator: ${data.reason}`,
+          `${appOrigin}/breeder/auctions`,
+        )
+      : withLink(
+          'An auction you won on GolabEx was removed',
+          `A moderator removed "${data.auctionTitle}", so the sale is cancelled. Do not pay for it. If you already paid, we will refund you.`,
+          `${appOrigin}/account/won`,
+        ),
+  'security-alert': ({ type, count, firstAt, lastAt, requestId }, appOrigin) =>
+    withLink(
+      `GolabEx security alert: ${type}`,
+      `${count} high severity ${count === 1 ? 'event' : 'events'} of type ${type} between ${formatUtc(firstAt)} and ${formatUtc(lastAt)}.${requestId === null ? '' : ` Request id of the last one: ${requestId}.`}`,
+      `${appOrigin}/admin/events?severity=HIGH&type=${encodeURIComponent(type)}`,
+    ),
 };
 
 export function renderMail<K extends MailTemplateName>(template: K, data: MailTemplates[K], appOrigin: string): MailContent {

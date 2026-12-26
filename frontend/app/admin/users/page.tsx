@@ -93,8 +93,8 @@ function BlockForm({ user, onClose, onBlocked }: { user: AdminUser; onClose: () 
   return (
     <>
       <p>
-        This signs the user out of every device, stops them from signing in, blocks their live auctions and expires their unpaid
-        purchases. They get an email without your reason.
+        This signs the user out of every device, stops them from signing in, blocks their auctions that are live or waiting for
+        payment and expires their unpaid purchases. They get an email without your reason.
       </p>
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
         <TextArea

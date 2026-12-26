@@ -6,7 +6,13 @@ import type { Page } from './list-query';
 export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED';
 export type MyPayment = { id: string; status: PaymentStatus; dueAt: string; amount: number };
 export type SalePayment = { status: PaymentStatus; dueAt: string; paidAt: string | null };
-export type WonAuction = { auctionId: string; title: string; finalPrice: number; payment: SalePayment & { id: string } };
+export type WonAuction = {
+  auctionId: string;
+  title: string;
+  finalPrice: number;
+  auctionBlocked: boolean;
+  payment: SalePayment & { id: string };
+};
 
 export const WON_PATH = '/account/won';
 export const DUE_PAYMENTS = '/account/won?status=PENDING';
@@ -33,6 +39,10 @@ export function paymentPhase({ status, dueAt }: Pick<SalePayment, 'status' | 'du
     return 'paid';
   }
   return status === 'PENDING' && Date.parse(dueAt) > nowMs ? 'due' : 'closed';
+}
+
+export function isPayable({ auctionBlocked, payment }: Pick<WonAuction, 'auctionBlocked' | 'payment'>, nowMs: number): boolean {
+  return !auctionBlocked && paymentPhase(payment, nowMs) === 'due';
 }
 
 export function closedNote({ status, dueAt }: Pick<SalePayment, 'status' | 'dueAt'>, nowMs: number): string {
@@ -102,7 +112,7 @@ export function paymentReturn(previous: MyPayment | null, reading: PaymentReadin
 }
 
 export function paymentsToRemind(due: readonly WonAuction[], pathname: string, nowMs: number): WonAuction[] {
-  const open = due.filter(({ payment }) => paymentPhase(payment, nowMs) === 'due');
+  const open = due.filter((won) => isPayable(won, nowMs));
   const [only] = open;
   if (pathname === WON_PATH || (open.length === 1 && only !== undefined && pathname === `/auctions/${only.auctionId}`)) {
     return [];

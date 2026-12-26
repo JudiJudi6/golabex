@@ -1,4 +1,4 @@
-import { formatBidTime, formatDateTime } from './format';
+import { formatBidTime, formatDateTime, formatTimestamp, formatWait } from './format';
 import { listQuery, pageCount, parsePage, pickAllowed, searchTerm } from './list-query';
 
 describe('formatDateTime', () => {
@@ -8,6 +8,21 @@ describe('formatDateTime', () => {
 
   it('converts to the requested zone instead of showing UTC time', () => {
     expect(formatDateTime('2026-12-24T23:30:00.000Z', 'Europe/Warsaw')).toBe('25 Dec 2026, 00:30 CET');
+  });
+});
+
+describe('formatTimestamp', () => {
+  it('adds seconds, because log entries arrive close together', () => {
+    expect(formatTimestamp('2026-12-24T14:05:09.000Z', 'UTC')).toBe('24 Dec 2026, 14:05:09 UTC');
+  });
+});
+
+describe('formatWait', () => {
+  it('uses the unit a person can plan with', () => {
+    expect(formatWait(45)).toBe('about 45 s');
+    expect(formatWait(121)).toBe('about 3 min');
+    expect(formatWait(7200)).toBe('about 120 min');
+    expect(formatWait(86_000)).toBe('about 24 h');
   });
 });
 

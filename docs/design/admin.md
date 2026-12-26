@@ -1,7 +1,7 @@
 # Design: panel administratora i moderacja
 
 Status: PROJEKT po przeglądzie /autoplan 2026-12-23 i /plan-eng-review E3 2026-12-24 (część E3 gotowa do implementacji,
-zadania w §7; E7 bez zmian). Decyzje: D6, D13, D14, D15, D27, D29, D32, D34.
+zadania w §7; część E7 w §12). Decyzje: D6, D13, D14, D15, D27, D29, D32, D34, D41, D42.
 Zagrożenia: T19, T32, T33; MUC10.
 
 ## 1. Zasady
@@ -33,7 +33,7 @@ Zagrożenia: T19, T32, T33; MUC10.
 |---|---|---|
 | Users | lista z wyszukiwaniem (e-mail, nazwa), filtry roli/statusu; `POST /users/:id/block`, `/unblock` (DX-12) | blokada: wszystkie sesje unieważnione, zdarzenie `ADMIN_ACTION`, e-mail `account-blocked` bez treści uzasadnienia (E3); aktywne aukcje użytkownika (`ACTIVE`) `BLOCKED` z `blocked_reason = 'Seller account blocked'` i rewizją (E4, ta sama transakcja; `DRAFT` bez zmian; odblokowanie konta nie odblokowuje aukcji, R9 w `auctions.md`), jego płatności `PENDING` → `sessions.expire` → `EXPIRED` od razu po commicie, a gdy Stripe nie odpowiada, w następnym przebiegu harmonogramu (E6; blokada konta nie czeka na Stripe, D29 p.2); aukcje, w których prowadzi, kończą się normalnie, a ich płatność wygasa w najbliższym przebiegu → `UNPAID` (ENG-31) |
 | Breeder applications | lista `PENDING`; zatwierdzenie / odrzucenie | zatwierdzenie: rola `BREEDER` (działa od następnego żądania), e-mail |
-| Auctions | lista wszystkich statusów (także `DRAFT`); historia zmian pole po polu; blokada / odblokowanie | blokada: status `BLOCKED`, broadcast `auction.blocked`, płatność `PENDING` → `sessions.expire` → `EXPIRED` (sesja `complete` zostawia `PENDING`, D12 p.8); odblokowanie tylko przed `ends_at` (inaczej 409 `UNBLOCK_AFTER_END`), po `ends_at` `BLOCKED` jest stanem końcowym |
+| Auctions | lista wszystkich statusów (także `DRAFT`); historia zmian pole po polu; blokada / odblokowanie | blokada: status `BLOCKED`, broadcast `auction.blocked`, płatność `PENDING` → `sessions.expire` → `EXPIRED` (sesja `complete` zostawia `PENDING`, D12 p.8); płatność `PENDING` wygasza po commicie i w harmonogramie; odblokowanie tylko przed `ends_at` i przy aktywnym koncie sprzedawcy, po `ends_at` `BLOCKED` jest stanem końcowym (D42) |
 | Reports | lista `OPEN`; oddalenie / blokada aukcji z notatką | zgłoszenie `DISMISSED` / `ACTION_TAKEN` |
 | Security events | filtry: typ, poziom, użytkownik, zakres czasu; tylko odczyt; `details` jako escapowany JSON w `<pre>`; `SUSPICIOUS_BID` i `PAID_AFTER_EXPIRY` linkują do aukcji | - |
 
@@ -79,9 +79,8 @@ ręczny SQL z ENG-30): czyści MFA, unieważnia sesje, zostawia zdarzenie i e-ma
 
 ## 5. Alerty
 
-`HIGH` → e-mail `security-alert` do `SECURITY_ALERT_EMAIL` z typem, czasem i `requestId` (bez danych osobowych
-poza id użytkownika), maks. 1 na typ na 10 min (licznik w pamięci; przy wielu instancjach SD02); wysyłka przez
-`runAfterCommit`.
+`HIGH` → e-mail `security-alert` do `SECURITY_ALERT_EMAIL` (przy Mailpit stały adres lokalny) z typem, liczbą zdarzeń, czasem i `requestId`,
+bez danych użytkownika; maks. 1 na typ na 10 min. Wysyła zadanie harmonogramu, które co 30 s czyta dziennik (D41, §12).
 
 ## 6. Testy
 
@@ -365,18 +364,183 @@ TODOS.md: brak pliku i brak długu do odłożenia (wszystkie poprawki w T11a-T11
 
 Żadne przejście nie ma 10, bo bez makiet układ jest opisany, nie pokazany; `/design-review` (T11g) to zamyka.
 
+## 12. Plan E7: moderacja i dziennik (/plan-eng-review 2026-12-25)
+
+Zakres: `14` wiersz E7. Decyzje: D41 (alerty), D42 (blokowanie aukcji, zgłoszenia). Bez zmian schematu bazy i bez nowych
+zależności. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika z 2026-12-24).
+
+### 12.1. Ustalenia
+
+- [P1] (9/10) `payments/payment-expiry.service.ts`: `close()` i wybór kandydatów wymagają `AWAITING_PAYMENT`, więc płatność zablokowanej
+  aukcji zostałaby `PENDING` na zawsze. → **M1**, T1.
+- [P1] (9/10) `payments/stripe-webhook.service.ts`: zapłata na zablokowanej aukcji daje `PAID_AFTER_EXPIRY`, ale płatność zostaje `PENDING`. → **M1**, T1.
+- [P1] (9/10) `auctions/seller-block.ts` obejmuje tylko `ACTIVE`: zwycięzca może dalej płacić zablokowanemu sprzedawcy. → **M2**, T1.
+- [P1] (8/10) §5: alert wysyłany z miejsca zapisu omija CLI, zgłasza zapisy wycofane i tworzy cykl modułów. → **M3**, T4.
+- [P1] (8/10) `mail/mail.service.ts`: wspólny dzienny budżet pozwala wyciszyć alerty, wyczerpując go innymi e-mailami. → **M4**, T4.
+- [P2] (9/10) §2: odblokowanie aukcji zablokowanego sprzedawcy wystawiłoby ją z powrotem. → **M5**, T1.
+- [P2] (9/10) zakończone aukcje są publiczne, a stan `BLOCKED` był przewidziany tylko z `ACTIVE` i `AWAITING_PAYMENT`. → **M6**, T1.
+- [P2] (8/10) kilka zgłoszeń jednej aukcji: po blokadzie pozostałe wisiałyby jako `OPEN`. → **M7**, T2.
+- [P2] (8/10) zgłoszenie i blokada w tej samej chwili: zgłoszenie mogłoby powstać na aukcji już zablokowanej. → **M7**, T2.
+- [P2] (8/10) `note` z decyzji trafia do sprzedawcy jako powód: interfejs musi to powiedzieć, a tożsamość zgłaszającego nie może wyciec. → **M8**, T2, T6.
+- [P2] (8/10) zwycięzca zablokowanej aukcji widzi na `/account/won` „expired” i link do 404. → **M9**, T3.
+- [P2] (7/10) `SecurityEventType` to sam typ; filtr `type` potrzebuje listy w czasie działania. → T5.
+- [P3] (8/10) limit 10/dobę jest w pamięci procesu (SD22). Restart go zeruje; jedno otwarte zgłoszenie na aukcję pilnuje baza.
+
+### 12.2. Decyzje
+
+| ID | Decyzja | Odrzucone |
+|---|---|---|
+| M1 | wygaszanie obejmuje aukcje `BLOCKED`; webhook na zablokowanej zamyka płatność jako `EXPIRED` + `HIGH` | Stripe przed blokadą; płatność `PENDING` bez końca |
+| M2 | blokada konta sprzedawcy obejmuje `AWAITING_PAYMENT` | osobna blokada każdej aukcji ręcznie |
+| M3 | alerty z odczytu dziennika co 30 s (D41) | wysyłka w `record()`; `NOTIFY` |
+| M4 | alert poza dziennym budżetem, z własnym limitem | wspólny budżet |
+| M5 | odblokowanie wymaga aktywnego konta sprzedawcy, wiersz konta `FOR SHARE` | sama kontrola `ends_at` |
+| M6 | blokować można każdą aukcję publiczną | tylko dwa stany |
+| M7 | blokada zamyka wszystkie otwarte zgłoszenia; zgłoszenie bierze aukcję `FOR SHARE` | ręczne zamykanie każdego |
+| M8 | `note` = powód widoczny dla sprzedawcy, opisany przy polu; e-mail i widok sprzedawcy bez śladu zgłoszenia | dwa pola |
+| M9 | `GET /account/won` dostaje `auctionBlocked` | dostęp zwycięzcy do zablokowanej strony |
+
+### 12.3. Zadania
+
+- [x] **T1 (P1)** `AuctionModerationService` (blokada, odblokowanie, skutki po commicie), blokada konta przez ten sam kod, wygaszanie i webhook dla
+  `BLOCKED`, e-mail `auction-blocked`. Pliki: `auctions/auction-moderation.service.ts`, `auctions/admin-auctions.controller.ts`,
+  `auth/admin-accounts.service.ts`, `payments/*`, `mail/*`. Testy: VE38, VE39, VE40, VE44.
+- [x] **T2 (P1)** moduł `reports`: zgłoszenie, lista, decyzja. Testy: VE41, VE42.
+- [x] **T3 (P1)** odczyt: `blockedReason` dla właściciela (DE15), `auctionBlocked` w `/account/won`. Testy: VE38, VE40.
+- [x] **T4 (P1)** `SecurityAlertsService`, szablon `security-alert`, zadanie harmonogramu. Testy: VE43.
+- [x] **T5 (P1)** `GET /admin/security-events` z filtrami. Testy: VX26, V37.
+- [x] **T6 (P1)** `/plan-design-review` ekranów: zgłoszenia, dziennik, blokada, okno zgłoszenia.
+- [x] **T7 (P1)** frontend.
+- [x] **T8 (P1)** `/qa`, `/design-review`, `/review`, `/cso`, dokumentacja (`12`, `08`, `09`, `13`, `fragmenty-kodu.md`, raport).
+
+Równoległość: T4 i T5 nie dotykają plików T1-T3. T2 potrzebuje T1. Jedna osoba: T1 → T2 → T3 → T4 → T5 → T6 → T7 → T8.
+
+### 12.4. Przepływ i macierz testów
+
+```
+POST /admin/auctions/:id/block                                       TESTY
+ ├─ 401 / 403 rola / 403 bez MFA / 400 powód, UUID                   e2e V02, VX16, VE38
+ ├─ nie ma ► 404 / DRAFT, CANCELLED ► 409 NOT_BLOCKABLE              e2e VE38
+ ├─ już BLOCKED ► 200 bez zdarzenia i e-maila                        e2e VE38
+ ├─ ACTIVE ► BLOCKED + rewizja + zdarzenie + broadcast + e-mail      e2e VE38
+ │    └─ oferta w tej samej chwili ► jedna kolejność, bez 500        e2e VE44
+ ├─ AWAITING_PAYMENT ► płatność EXPIRED, sesja zamknięta             e2e VE40
+ │    ├─ Stripe nie działa ► aukcja i tak BLOCKED, następny przebieg e2e VE40
+ │    └─ sesja complete ► webhook: PAID_AFTER_EXPIRY + EXPIRED       e2e VE40
+ └─ PAID ► BLOCKED, płatność PAID bez zmian                          e2e VE40
+POST /admin/auctions/:id/unblock
+ ├─ przed końcem ► ACTIVE, ends_at bez zmian                         e2e VE39
+ ├─ po końcu ► 409 / konto sprzedawcy BLOCKED ► 409                  e2e VE39
+ └─ nie BLOCKED ► 200 bez zdarzenia                                  e2e VE39
+POST /auctions/:id/reports
+ ├─ 401 / 403 admin / 404 ukryta / 409 własna                        e2e V02, VE41
+ ├─ OTHER bez opisu, znaki sterujące, za długi ► 400                 e2e VE41
+ ├─ drugie otwarte ► 409, także dwa równoległe                       e2e VE41
+ └─ 11. w dobie ► 429                                                e2e VE41
+POST /admin/reports/:id/resolve
+ ├─ DISMISS ► tylko to zgłoszenie, aukcja bez zmian                  e2e VE42
+ ├─ BLOCK_AUCTION ► aukcja BLOCKED, wszystkie otwarte zamknięte      e2e VE42
+ └─ dwie decyzje naraz ► jedna 200, druga 409 REPORT_NOT_OPEN        e2e VE42
+alerty co 30 s
+ ├─ HIGH ► jeden e-mail; drugi typu w 10 min ► czeka na następny     e2e + unit VE43
+ ├─ transakcja wycofana ► brak e-maila                               e2e VE43
+ └─ budżet wyczerpany ► alert i tak wychodzi                         unit VE43
+GET /admin/security-events
+ ├─ filtry, zakres dat, stronicowanie                                e2e VX26
+ └─ zły typ, data, UUID ► 400                                        e2e VX26
+```
+
+### 12.5. Tryby awarii
+
+| Ścieżka | Awaria | Obsługa | Test | Kto co widzi |
+|---|---|---|---|---|
+| blokada | Stripe nie działa | aukcja zablokowana, płatność w następnym przebiegu | VE40 | admin: zablokowana |
+| blokada | zwycięzca właśnie zapłacił | `PAID_AFTER_EXPIRY`, alert, zwrot ręczny (SD17) | VE40 | kupujący: „removed by a moderator” |
+| blokada | wiersz aukcji zajęty > 2 s | 503 `SERVICE_BUSY` | istniejący V23 (wspólny kod) | „Service is busy” |
+| e-mail | transport nie działa | `EMAIL_FAILED`, blokada zostaje | VE14 | powód na stronie aukcji |
+| alert | transport nie działa | `EMAIL_FAILED`; zdarzenie zostaje w dzienniku (SD04) | VE43 | panel Events |
+| alert | restart backendu | możliwy powtórzony alert (SD42) | - | drugi e-mail |
+
+Luk krytycznych: 0.
+
+### 12.6. Co już istnieje
+
+Tabele `reports`, `security_events` i ich indeksy (E0a), `lockingTransaction`, `lockActiveAccount`, `UserThrottlerGuard`, `ReasonDto`,
+`IdParamDto`, `pageWindow`/`toPage`, `AfterCommit`, `RealtimeService.auctionBlocked`, `PaymentExpiryService`, harmonogram D40; frontend:
+`AdminList`, dialog z powodem, `useSubmit`, `usePagedList`.
+
+### 12.7. Poza zakresem
+
+Powiadomienie zgłaszającego o wyniku; odwołanie sprzedawcy w aplikacji; zgłaszanie użytkowników; eksport dziennika i SIEM (SD istniejące);
+retencja 90 dni (E8); automatyczne zwroty (SD17); przesunięcie `ends_at` o czas blokady.
+
+## 13. Przegląd /plan-design-review T6 (2026-12-25)
+
+Cel: ekrany E7 (§12) wobec `ui.md` §5-§11 i istniejących ekranów admina. Brak `DESIGN.md`; system projektu to `ui.md` §1-§4. Bez makiet (generator gstack bez klucza OpenAI)
+i bez zewnętrznych głosów (Codex niezainstalowany, agenty tylko na prośbę użytkownika). Decyzje: „auto, opcja rekomendowana” (preferencja użytkownika z 2026-12-24).
+Ocena wstępna: 4/10, bo §12 wymieniał ekrany, ale nie ich układ, teksty ani stany.
+
+| Przejście | Przed | Po | Ustalenia → decyzje |
+|---|---|---|---|
+| 1 Architektura informacji | 5 | 9 | brak kolejności kolumn i miejsca decyzji → DR16; gdzie admin blokuje aukcję → DR19 |
+| 2 Stany | 3 | 9 | brak stanów pustych, błędów i sukcesów → tabela stanów w `ui.md` §9.2 |
+| 3 Podróż | 4 | 9 | zgłaszający nie wie, czy sprzedawca go zobaczy → DR22; zwycięzca ma martwy link → DR25; powód trafia do sprzedawcy → DR17 |
+| 4 Ryzyko szablonowości | 7 | 9 | tryb OPERATE; kafelki ze statystykami dziennika odrzucone; twarde odrzucenia: brak |
+| 5 System projektu | 6 | 9 | bez nowych komponentów poza blokiem akcji i dialogiem zgłoszenia → DR19, DR23 |
+| 6 Responsywność i a11y | 5 | 9 | długie JSON-y, filtry dat, focus po wysłaniu → DR20, DR21, DR23 |
+| 7 Decyzje otwarte | - | - | 11 rozstrzygniętych, 0 odłożonych |
+
+Litmus (OPERATE): marka TAK (nagłówek); jeden punkt uwagi TAK (h1 i tabela); czytelne po nagłówkach TAK; jedna rola sekcji TAK; karty NIE (brak); ruch NIE DOTYCZY; bez cieni TAK.
+
+| ID | Wybór | Decyzja | Odrzucone |
+|---|---|---|---|
+| DR16 | lista zgłoszeń | zakładki statusu i tabela, decyzja w dialogu, jak wnioski hodowców | osobna strona zgłoszenia |
+| DR17 | jedno pole, dwa znaczenia | etykieta zależna od akcji: „administrators only” albo „sent to the seller” z ostrzeżeniem o zgłaszającym | wspólna etykieta „Note” |
+| DR18 | skutki blokady | tekst zależny od statusu aukcji | jeden ogólny tekst |
+| DR19 | miejsce blokady | ten sam blok na stronie aukcji i w historii | tylko w tabeli aukcji (decyzja bez obejrzenia treści) |
+| DR20 | typ zdarzenia | nazwa z kodu, zgodność z API sprawdza test | 32 tłumaczenia, które rozjadą się z e-mailem i dokumentacją |
+| DR21 | szczegóły | natywne `<details>` z JSON-em jako tekst | dialog na każdy wiersz |
+| DR22 | tożsamość zgłaszającego | zdanie w dialogu, zanim ktoś wyśle | brak informacji |
+| DR23 | po wysłaniu | przycisk zastąpiony podziękowaniem, focus na nim | dialog z drugim ekranem |
+| DR24 | powód u sprzedawcy | w tym samym miejscu, w którym były akcje właściciela | tylko e-mail |
+| DR25 | wygrana zablokowana | bez linku, „Cancelled” i zdanie | „Unpaid” z linkiem do 404 |
+| DR27 | odwracalność (z `/review`) | dialog blokady mówi, że zakończonej aukcji nie da się odblokować | ostrzeżenie dopiero po fakcie |
+| DR26 | czas oczekiwania | `FailureNotice` podaje minuty albo godziny powyżej 2 min / 2 h | „about 86000 s” |
+
+Zadania T7: **a** modele, komunikaty kodów, nawigacja, przekierowanie, `unblocked` w historii, DR26; **b** `/admin/reports`; **c** blok moderacji na obu stronach, DR24; **d** `/admin/events`;
+**e** zgłoszenie aukcji; **f** `/account/won` (DR25) i tekst blokady konta (D42 p.5).
+
+Poza zakresem: statystyki dziennika, eksport, automatyczne odświeżanie, link do zdarzeń z listy użytkowników, licznik otwartych zgłoszeń w nagłówku, odwołanie sprzedawcy.
+Co już istnieje: `admin-list.tsx`, `ui.tsx` (Dialog, TableScroll, StatusBadge, TextArea, SelectField), `usePagedList`, `useSubmit`, `reason.ts`, `list-query.ts`, `RequireRole`.
+
+## Design Review Completion Summary
+
+```
+| System Audit         | brak DESIGN.md (system: ui.md §1-§4), UI: 2 nowe ekrany, 4 zmienione |
+| Step 0               | 4/10, wszystkie 7 przejść                    |
+| Pass 1  (Info Arch)  | 5/10 → 9/10 after fixes                      |
+| Pass 2  (States)     | 3/10 → 9/10 after fixes                      |
+| Pass 3  (Journey)    | 4/10 → 9/10 after fixes                      |
+| Pass 4  (AI Slop)    | 7/10 → 9/10 after fixes                      |
+| Pass 5  (Design Sys) | 6/10 → 9/10 after fixes                      |
+| Pass 6  (Responsive) | 5/10 → 9/10 after fixes                      |
+| Pass 7  (Decisions)  | 11 resolved, 0 deferred                      |
+| Approved Mockups     | 0 generated (brak klucza)                    |
+| Overall design score | 3/10 → 9/10                                  |
+```
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | - | - |
-| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 2 | unavailable | Codex niezainstalowany; natywny recenzent bez raportu w 5 min |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | issues_open (E3 PLAN) | 21 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 1 | clean (T11) | score: 3/10 → 9/10, 15 decisions |
+| Outside Review | codex (`/plan-eng-review` outside voice) | Independent 2nd opinion | 3 | unavailable | Codex niezainstalowany; natywny recenzent bez raportu w 5 min |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | clean (E7 PLAN) | E3: 21 issues; E7: 13 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 2 | clean (E7 PLAN) | T11: 3/10 → 9/10, 15 decyzji; E7: 3/10 → 9/10, 11 decyzji |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | - | - |
 
 - **OUTSIDE COVERAGE:** eng: codex, plan-review, unavailable (CLI niezainstalowany, fallback natywny przerwany po 5 min), brak ustaleń; design: pominięte (Codex niezainstalowany, agenty tylko na prośbę użytkownika), brak zewnętrznego pokrycia.
-- **VERDICT:** ENG REVIEW ukończony (21 ustaleń → R1-R10, D34, T1-T12; backend T1-T10 zrobiony). DESIGN REVIEW T11 CLEAR (15 decyzji DR1-DR15, projekt w `ui.md` §9.1) — T11 gotowe do implementacji (T11a-T11g).
+- **VERDICT:** ENG REVIEW E7 CLEAR (13 ustaleń → M1-M9, D41, D42, T1-T8); DESIGN REVIEW E7 CLEAR (DR16-DR26, `ui.md` §9.2); frontend T7 gotowy do implementacji. Wcześniej: ENG REVIEW E3 ukończony (21 ustaleń → R1-R10, D34, T1-T12; backend T1-T10 zrobiony). DESIGN REVIEW T11 CLEAR (15 decyzji DR1-DR15, projekt w `ui.md` §9.1) — T11 gotowe do implementacji (T11a-T11g).
 
 NO UNRESOLVED DECISIONS
 

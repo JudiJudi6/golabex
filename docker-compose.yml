@@ -135,7 +135,12 @@ services:
     environment:
       HOME: /tmp
       STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
-    command: ["listen", "--forward-to", "http://caddy:8080/api/v1/payments/stripe/webhook"]
+    command:
+      - listen
+      - --events
+      - checkout.session.completed,checkout.session.expired
+      - --forward-to
+      - http://caddy:8080/api/v1/payments/stripe/webhook
     networks: [edge]
     mem_limit: 128m
 

@@ -16,6 +16,6 @@ import { WonAuctionsService } from './won-auctions.service.js';
   imports: [MailModule, RealtimeModule],
   controllers: [CheckoutController, StripeWebhookController, WonAuctionsController],
   providers: [AuctionClosingService, CheckoutService, PaymentExpiryService, SaleEmailsService, StripeGateway, StripeWebhookService, WonAuctionsService],
-  exports: [AuctionClosingService, PaymentExpiryService],
+  exports: [AuctionClosingService, PaymentExpiryService, SaleEmailsService],
 })
 export class PaymentsModule {}

@@ -6,7 +6,25 @@ import { SecurityEventsService } from '../security-events/security-events.servic
 import { EXPIRY_BATCH_SIZE } from './payments.constants.js';
 import { StripeGateway } from './stripe.gateway.js';
 
+type ExpiryReason = 'overdue' | 'buyer_blocked' | 'auction_blocked';
+
 type LockedPayment = { buyerId: string; buyerStatus: UserStatus; status: PaymentStatus; isOverdue: boolean };
+
+function expiryReason(auctionStatus: AuctionStatus | undefined, payment: LockedPayment | undefined): ExpiryReason | null {
+  if (payment?.status !== 'PENDING') {
+    return null;
+  }
+  if (auctionStatus === 'BLOCKED') {
+    return 'auction_blocked';
+  }
+  if (auctionStatus !== 'AWAITING_PAYMENT') {
+    return null;
+  }
+  if (payment.isOverdue) {
+    return 'overdue';
+  }
+  return payment.buyerStatus === 'BLOCKED' ? 'buyer_blocked' : null;
+}
 
 @Injectable()
 export class PaymentExpiryService {
@@ -22,14 +40,19 @@ export class PaymentExpiryService {
     const candidates = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT p.id
       FROM payments p JOIN auctions a ON a.id = p.auction_id JOIN users u ON u.id = p.buyer_id
-      WHERE p.status = 'PENDING' AND a.status = 'AWAITING_PAYMENT' AND (p.due_at <= clock_timestamp() OR u.status = 'BLOCKED')
+      WHERE p.status = 'PENDING'
+        AND (a.status = 'BLOCKED' OR (a.status = 'AWAITING_PAYMENT' AND (p.due_at <= clock_timestamp() OR u.status = 'BLOCKED')))
       ORDER BY p.due_at
       LIMIT ${EXPIRY_BATCH_SIZE}`;
     await this.expireEach(candidates);
   }
 
-  async expireOfBuyer(buyerId: string): Promise<void> {
-    await this.expireEach(await this.prisma.payment.findMany({ where: { buyerId, status: 'PENDING' }, select: { id: true } }));
+  expireOfBuyer(buyerId: string): Promise<void> {
+    return this.expirePending({ buyerId });
+  }
+
+  expireOfAuctions(auctionIds: string[]): Promise<void> {
+    return this.expirePending({ auctionId: { in: auctionIds } });
   }
 
   async expire(paymentId: string): Promise<boolean> {
@@ -44,6 +67,10 @@ export class PaymentExpiryService {
       }
     }
     return lockingTransaction(this.prisma, (tx) => this.close(tx, paymentId, closedSessions));
+  }
+
+  private async expirePending(where: Prisma.PaymentWhereInput): Promise<void> {
+    await this.expireEach(await this.prisma.payment.findMany({ where: { ...where, status: 'PENDING' }, select: { id: true } }));
   }
 
   private async expireEach(payments: { id: string }[]): Promise<void> {
@@ -65,10 +92,8 @@ export class PaymentExpiryService {
       FROM payments p JOIN users u ON u.id = p.buyer_id
       WHERE p.id = ${paymentId}::uuid
       FOR UPDATE OF p`;
-    if (auction?.status !== 'AWAITING_PAYMENT' || payment?.status !== 'PENDING') {
-      return false;
-    }
-    if (!payment.isOverdue && payment.buyerStatus !== 'BLOCKED') {
+    const reason = expiryReason(auction?.status, payment);
+    if (payment === undefined || reason === null) {
       return false;
     }
     const openedMeanwhile = await tx.paymentCheckoutSession.count({
@@ -79,13 +104,15 @@ export class PaymentExpiryService {
     }
     await tx.paymentCheckoutSession.updateMany({ where: { paymentId, status: 'OPEN' }, data: { status: 'EXPIRED' } });
     await tx.payment.update({ where: { id: paymentId }, data: { status: 'EXPIRED' } });
-    await tx.auction.update({ where: { id: auctionId }, data: { status: 'UNPAID' } });
+    if (reason !== 'auction_blocked') {
+      await tx.auction.update({ where: { id: auctionId }, data: { status: 'UNPAID' } });
+    }
     await this.events.record(
       {
         type: 'PAYMENT_EXPIRED',
         severity: 'WARN',
         userId: payment.buyerId,
-        details: { paymentId, auctionId, reason: payment.isOverdue ? 'overdue' : 'buyer_blocked' },
+        details: { paymentId, auctionId, reason },
       },
       tx,
     );

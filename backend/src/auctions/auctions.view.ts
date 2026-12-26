@@ -17,6 +17,7 @@ export const AUCTION_DETAIL_SELECT = {
   ...AUCTION_SUMMARY_SELECT,
   sellerId: true,
   highestBidderId: true,
+  blockedReason: true,
   description: true,
   startingPrice: true,
   durationHours: true,
@@ -76,6 +77,7 @@ export type AuctionDetailView = AuctionSummaryView & {
   serverNow: Date;
   seller: { displayName: string };
   photos: { id: string; url: string | null }[];
+  blockedReason: string | null;
   isOwner: boolean | null;
   isLeading: boolean | null;
   myAlias: string | null;
@@ -138,6 +140,7 @@ export function toAuctionDetail(
     serverNow: context.serverNow,
     seller: { displayName: record.seller.displayName },
     photos: record.photos.map((photo) => ({ id: photo.id, url: photoUrl(urls, photo.storageKey) })),
+    blockedReason: record.status === 'BLOCKED' ? record.blockedReason : null,
     isOwner: viewer === undefined ? null : viewer.id === record.sellerId,
     isLeading: viewer === undefined ? null : viewer.id === record.highestBidderId,
     myAlias: context.myAlias,
