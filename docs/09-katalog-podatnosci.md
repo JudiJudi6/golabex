@@ -317,7 +317,7 @@ w bazie, hasło porównuje `argon2.verify`, kod TOTP `otplib`, podpis webhooka b
 throttling i blokada po IP nie działają.
 **Dobrze:** `trust proxy` = `1` (ufamy dokładnie jednemu hopowi: Caddy); Caddy nadpisuje nagłówek (D30).
 **Test:** 6 prób logowania z różnymi `X-Forwarded-For` → szósta 429.
-**Kod:** `backend/src/app.setup.ts` (`trust proxy` 1), `caddy/Caddyfile` (Caddy domyślnie ignoruje przychodzący `X-Forwarded-For` i wpisuje adres klienta); blokada konta nie zależy od IP: `backend/test/auth.e2e-spec.ts` V15 (pięć prób z różnych IP blokuje konto). Test przez Caddy z podrobionym nagłówkiem: PLAN (`/qa` w E8)
+**Kod:** `backend/src/app.setup.ts` (`trust proxy` 1), `caddy/Caddyfile` (Caddy domyślnie ignoruje przychodzący `X-Forwarded-For` i wpisuje adres klienta); blokada konta nie zależy od IP: `backend/test/auth.e2e-spec.ts` V15 (pięć prób z różnych IP blokuje konto). Test przez Caddy z podrobionym nagłówkiem: ręcznie 2026-12-26 (VX27), kolejne logowania z różnymi `X-Forwarded-For` → 429
 
 ### P31 - Konto domyślne / seed w produkcji
 **Źle:** migracja tworzy `admin@golabex.local` / `admin123`.

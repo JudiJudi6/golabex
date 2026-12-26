@@ -1128,6 +1128,52 @@ wewnętrzną (kolejna treść, która może wyciec do sprzedawcy przez pomyłkę
 
 ---
 
+## D44 - Produkcja jako nadpisanie compose: jedna domena, TLS i HSTS w Caddy, tylko porty 80/443 -> PRZYJĘTE (2026-12-26, E8)
+
+**Problem.** `docker-compose.yml` jest lokalny: HTTP na `127.0.0.1`, Mailpit bez uwierzytelnienia, certyfikaty w tmpfs, tryb i origin
+z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z lokalnych wartości nie może do niej przejść.
+
+**Decyzja.**
+1. `docker-compose.prod.yml` jest nadpisaniem `docker-compose.yml`, nie kopią: utwardzenie, sieci, role bazy i kolejność startu (D25) mają
+   jedno źródło. `mailpit`, `stripe` i sieć `mail` są usunięte (`!reset`), więc nie włączy ich nawet `--profile stripe`.
+   Wymaga Compose ≥ 2.24.4 (`!override`).
+2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
+   Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
+3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. Produkcja bez HTTPS nie jest
+   możliwa do skonfigurowania: `http://…` albo ścieżka w `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy
+   backend.
+4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
+   warstwą jest `parseConfig` (D19), który sprawdza też format.
+5. **Jeden `Caddyfile`** dla obu środowisk. Z nazwą domeny Caddy sam pobiera certyfikat (ACME), przekierowuje HTTP → HTTPS (308) i przyjmuje
+   tylko TLS 1.2 i 1.3. HSTS `max-age=31536000; includeSubDomains` jest dodawany warunkowo (`protocol https`), bo RFC 6797 §7.2
+   zabrania wysyłać go po HTTP; lokalnie nagłówka nie ma. Bez `preload`: wpis na listę przeglądarek trudno cofnąć.
+6. Tylko HTTP/1.1 i HTTP/2. HTTP/3 wymagałby otwarcia 443/udp i nic nam nie daje.
+7. Publikowane są tylko `0.0.0.0:80` i `0.0.0.0:443`. Jawny IPv4: sieci Dockera są IPv4, więc ruch IPv6 przeszedłby przez proxy
+   Dockera i wszyscy klienci IPv6 mieliby adres bramy, czyli wspólny limit per IP (D30). Domena ma tylko rekord A.
+8. Caddy nadal działa jako 65534 bez capabilities. Klucze TLS i konto ACME są w wolumenie `caddy_data` (w tmpfs każdy restart prosiłby o nowy
+   certyfikat i wyczerpał limity Let's Encrypt). Nowy wolumen należy do roota, więc jednorazowy kontener `caddy-data` bez sieci, tylko z
+   `CAP_CHOWN`, zmienia właściciela.
+9. Obrazy mają tag `APP_VERSION` (tag gita), żeby wycofanie było uruchomieniem poprzedniego obrazu, a nie budowaniem.
+10. Limity `cpus` i `pids_limit` obok `mem_limit`; logi `json-file` 5 × 10 MB na kontener, żeby zalew żądań nie zapełnił dysku bazy.
+    Dziennik bezpieczeństwa jest w bazie (D15), więc rotacja go nie skraca.
+11. Caddy nie zapisuje logu dostępu: żądania API loguje backend z `requestId` i redakcją (D15 p.4).
+12. Retencja z D15 p.6 to `db/maintenance/retention.sql`: jedna transakcja, trigger dziennika wyłączony tylko w niej, uruchamiana z
+    crona hosta przez superusera w kontenerze bazy. Aplikacja i migrator nadal nie mogą kasować dziennika.
+13. `create-admin` uruchamia się z `AppModule`, a nie z własną listą modułów. Poprzednia lista nie miała `ThrottlerModule`, którego od E5
+    wymaga gateway WebSocket, więc polecenie nie startowało i nie dało się założyć pierwszego administratora. Zadania cykliczne nie ruszają w
+    poleceniu, bo `SchedulerService.start()` woła tylko `main.ts`. Przed powtórką chroni test, który uruchamia zbudowany program (VX04).
+
+**Odrzucone.** Osobny `Caddyfile` produkcyjny (dwie kopie tras i limitów ciała, które się rozjadą); `APP_ORIGIN` jako osobna zmienna w
+produkcji (rozjazd z domeną albo `http://` po cichu wyłącza HTTPS); Caddy jako root z `NET_BIND_SERVICE` (niepotrzebne: Docker pozwala zwykłym
+użytkownikom otwierać niskie porty w kontenerze); własny obraz Caddy tylko dla właściciela katalogu (kolejny obraz do aktualizowania);
+Cloudflare przed Caddy w tej konfiguracji (bez `trusted_proxies` wszyscy klienci mieliby adres Cloudflare; warunki w `11` §4).
+
+**Weryfikacja.** VX27, VX04; kroki i wyniki w `11` §10.
+
+**OWASP.** A02 (CWE-1188), A04 (CWE-319, CWE-523), A09.
+
+---
+
 ## D45 - Dolny próg czasu odpowiedzi zamiast „prawie stałego" czasu -> PRZYJĘTE (2026-12-26, pomiar E8)
 
 **Problem.** D5 p.3 i D30 p.5 zakładały, że atrapa Argon2id i e-mail po odpowiedzi wystarczą, żeby czas nie zdradzał istnienia

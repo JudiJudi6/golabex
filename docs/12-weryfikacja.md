@@ -155,6 +155,7 @@ więc `grep` nazw testów pokrywa wszystkie wiersze ze statusem `ZIELONY` (CEO-9
 | VX24 | przekierowanie tylko do Stripe (P34, D12) | unit: frontend otwiera wyłącznie `https://checkout.stripe.com`; inny host, `http`, `javascript:` → komunikat, bez przejścia | P34 | T05 | ZROBIONE (`frontend/lib/payments.test.ts` VX24 ×12) |
 | VX25 | strona powrotu niczego nie potwierdza sama (P18, DP5) | unit: „Payment received” tylko przy `PAID` z serwera; `?paid=` cudzej aukcji nic nie pokazuje | P18 | T05 | ZROBIONE (`frontend/lib/payments.test.ts` VX25 ×2) |
 | VX26 | przegląd dziennika (D15 p.6) | e2e: filtry typu, poziomu, użytkownika i czasu, od najnowszych; odpowiedź bez e-maila i `User-Agent`; zły filtr → 400; frontend: lista typów równa liście z API | - | T17 | ZROBIONE (`backend/test/security-log.e2e-spec.ts` VX26, `frontend/lib/security-events.test.ts`) |
+| VX27 | stos produkcyjny (D44) | ręcznie: `docker-compose.prod.yml` jako osobny projekt z CA Caddy: 308 na HTTPS, HSTS, CSP, TLS ≥ 1.2, `/api/docs` 404, porty tylko Caddy, brak mailpit, prefiksy i `Secure` ciasteczek, odmowa startu bez zmiennej, `seed-dev`, kopia, odtworzenie, retencja, rotacja, wycofanie | P30, P31, P35 | T25, T34 | ZROBIONE ręcznie 2026-12-26 (wyniki i zakres niesprawdzony: `11` §10); przy okazji naprawiony `create-admin`, który nie startował poza testami (D44 p.13, VX04) |
 
 ## 3. Wyniki pomiarów
 
@@ -327,7 +328,7 @@ konto i dostęp oraz aukcje, pieniądze i infrastruktura. Każde ustalenie z tab
 | Ustalenie | Skutek | Poprawka | Test |
 |---|---|---|---|
 | nowa sesja Stripe bez sprawdzenia poprzedniej | podwójna zapłata albo opłacona aukcja jako `UNPAID` | D46, P75 | VE09 |
-| `create-admin` nie startował od E5 (brak providera w module CLI) | nie dało się założyć administratora | import w module CLI | VX04 |
+| `create-admin` nie startował od E5 (brak providera w module CLI) | nie dało się założyć administratora | CLI korzysta z `AppModule` zamiast własnej listy modułów (D44 p.13) | VX04 |
 | `next=/..//evil.host/` przechodził kontrolę | przekierowanie na obcy host po logowaniu | parsowanie przez `URL`, P34 | `next-path.test.ts` |
 | cztery prośby o reset unieważniały dostarczony link | trwałe odcięcie właściciela od odzyskania konta | D47, P74 | VE45 |
 | rejestracja, a potem logowanie zdradzały, czy adres był wolny | enumeracja kont | D47, P73 | V13 |

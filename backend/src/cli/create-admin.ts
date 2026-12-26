@@ -1,14 +1,9 @@
 import 'reflect-metadata';
 import { parseArgs } from 'node:util';
-import { type DynamicModule, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { AppModule } from '../app.module.js';
 import { AdminAccountError, AdminAccountsService } from '../auth/admin-accounts.service.js';
-import { AuthModule } from '../auth/auth.module.js';
-import { type AppConfig, parseConfig } from '../config/app-config.js';
-import { ConfigModule } from '../config/config.module.js';
-import { PrismaModule } from '../prisma/prisma.module.js';
-import { SecurityEventsModule } from '../security-events/security-events.module.js';
+import { parseConfig } from '../config/app-config.js';
 
 const USAGE = 'Usage: node dist/cli/create-admin.js --email <email> [--reset-mfa]  (the password is read from stdin)';
 const EXIT_OK = 0;
@@ -16,16 +11,6 @@ const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
 const CTRL_C = '\u0003';
 const BACKSPACE = new Set(['\u007f', '\b']);
-
-@Module({})
-class CliModule {
-  static register(config: AppConfig): DynamicModule {
-    return {
-      module: CliModule,
-      imports: [ConfigModule.register(config), PrismaModule, SecurityEventsModule, AuthModule, ThrottlerModule.forRoot([])],
-    };
-  }
-}
 
 function readHidden(prompt: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -102,7 +87,7 @@ async function run(): Promise<number> {
     parsed.errors.forEach((line) => console.error(line));
     return EXIT_FAILED;
   }
-  const app = await NestFactory.createApplicationContext(CliModule.register(parsed.config), { logger: ['error'] });
+  const app = await NestFactory.createApplicationContext(AppModule.register(parsed.config), { logger: ['error'] });
   try {
     const accounts = app.get(AdminAccountsService);
     if (command.resetMfa) {
