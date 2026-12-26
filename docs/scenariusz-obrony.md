@@ -113,6 +113,10 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | moderacja i dziennik tylko dla admina | `pnpm --filter backend test:e2e -t "V02"` | kupujący, hodowca i właściciel aukcji → 403, gość → 401 | V02 |
 | alert e-mail o zdarzeniu `HIGH` (D41) | `pnpm --filter backend test -t "VE43"`; na żywo: webhook z fałszywym podpisem (wiersz V26), po najwyżej 30 s Mailpit | jeden e-mail na typ na 10 min, bez IP i danych użytkownika; link otwiera przefiltrowany `/admin/events` | VE43 |
 | dziennik bez danych osobowych | `pnpm --filter backend test:e2e security-log -t "VX26"` | odpowiedź bez e-maila i `User-Agent`; zły filtr → 400 | VX26 |
+| produkcja nie wystartuje bez wymaganych zmiennych (D44) | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q` z lokalnym `.env` | `required variable … is missing a value`, nic się nie uruchamia | VX27 |
+| obrazy bez menedżerów pakietów i bez roota (D50) | `docker compose exec backend npm -v`, potem `docker compose exec backend id` | `executable file not found`; `uid=1000(node)` | V44 |
+| frontend bez logiki serwerowej i CSP bez wyjątków (D2, D18) | `node --test "scripts/*.test.mjs"`; na żywo: pusty plik `frontend/app/route.ts` i `pnpm lint` | testy odrzucają złe pliki; `pnpm lint` kończy się błędem (plik potem usunąć) | VX05, VX06 |
+| zależności bez nierozpatrzonych podatności (D21, D43) | `pnpm audit --prod --ignore-workspace`, potem `pnpm audit --audit-level=high` | produkcja: brak podatności; całość: 4 `high` z listy wyjątków z uzasadnieniem w `10` | V45 |
 
 ## 2. Runbook dnia obrony
 
@@ -144,3 +148,4 @@ Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera
 | Co, jeśli zwycięzca zapłacił w chwili blokady aukcji? | jeśli webhook był pierwszy, płatność zostaje `PAID`; jeśli blokada, zapisujemy `PAID_AFTER_EXPIRY` (`HIGH`) i zamykamy płatność; zwrot robi człowiek w panelu Stripe (D42, SD17, VE40). |
 | Dlaczego logowanie nie mówi „potwierdź e-mail”? | ten komunikat zdradzał, czy adres był wolny: wystarczyło zarejestrować cudzy adres i spróbować się zalogować; podpowiedź jest teraz przy każdym błędzie (D47, P73). |
 | Czy próg 300 ms nie jest sztuczką? | nie zastępuje równej pracy, tylko zakrywa resztę różnicy z bazy; zmierzyliśmy ją przed i po, a ograniczenie pod obciążeniem opisuje SD27 (D45). |
+| Czy rotacja klucza JWT wylogowuje? | nie: unieważnia tokeny dostępu, ale refresh token jest losowy i sprawdzany w bazie; wylogowanie wszystkich to unieważnienie sesji w bazie (`11` §7.5). |
