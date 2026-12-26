@@ -1296,8 +1296,8 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
 6. Użycie linku zaczyna się od blokady wiersza konta, więc dwa linki użyte naraz czekają na siebie, zamiast się zakleszczyć.
 
 **Ograniczenie (SD43).** Właściciel adresu, który kliknie link weryfikacyjny do konta założonego przez kogoś innego, aktywuje konto z
-hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin` i `--reset-mfa`
-dotyczą administratorów, więc dla kupującego zostaje ręczna zmiana w bazie). Podpowiedź na ekranie logowania („potwierdź adres”) może
+hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin --reset-mfa` działa dla
+każdego konta). Podpowiedź na ekranie logowania („potwierdź adres”) może
 do takiego kliknięcia zachęcić.
 
 **Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
