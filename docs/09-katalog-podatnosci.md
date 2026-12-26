@@ -724,3 +724,10 @@ zmianie hasła ani wiadomości o wygranej (CWE-770, CWE-778).
 **Dobrze:** e-maile, które obcy może wywołać masowo, mają najwyżej połowę budżetu. Alert administracyjny jest poza budżetem i uznany za
 zgłoszony dopiero po przyjęciu przez dostawcę. D48; reszta ryzyka: SD44.
 Status: ZROBIONE. **Test:** VE47, VE43. **Kod:** `backend/src/mail/mail.service.ts`, `backend/src/security-events/security-alerts.service.ts`.
+
+### P79 - Menedżer pakietów w obrazie uruchomieniowym
+**Źle:** ostatni etap Dockerfile dziedziczy z `node:24-alpine` npm, npx, corepack i yarn albo powstaje wprost z etapu budowania. Kod, którego nikt nie
+uruchamia, przynosi własne podatności (29 w npm), a przejęty proces dostaje gotowe narzędzie do pobierania i uruchamiania pakietów (CWE-1395).
+**Dobrze:** etap uruchomieniowy bez menedżerów pakietów; obraz migracji kopiuje tylko `node_modules`, konfigurację i migracje. D50. Granica: Node
+nadal potrafi pobrać plik, więc to ograniczenie skutków, a nie bariera.
+Status: ZROBIONE. **Test:** VX28. **Kod:** `backend/Dockerfile`, `frontend/Dockerfile`, `.github/workflows/ci.yml` (`images`).

@@ -58,7 +58,7 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 | 8 | najmniejsze uprawnienia w bazie (migrator vs app) | C | D16 | ZROBIONE | `db/init/01-roles.sh`, migracja `grants`; `backend/test/database-roles.e2e-spec.ts` VX11 |
 | 9 | `trust proxy` = 1 (IP tylko z nagłówka ustawionego przez Caddy) | C | D30 | ZROBIONE | `backend/src/app.setup.ts`; `clientIp` w logu sprawdzony ręcznie 2026-12-23 |
 | 10 | brak kont domyślnych, seed dev zablokowany w produkcji | P | D13 | ZROBIONE | `backend/src/cli/create-admin.ts`, `dev-seed.service.ts` (odmowa poza `development`/`test`); `dev-seed.service.spec.ts` VX03, `admin-cli.e2e-spec.ts` VE27; P31 |
-| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | ZROBIONE | `backend/Dockerfile`, `frontend/Dockerfile` (standalone, `pnpm deploy --prod`) |
+| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne, bez npm, corepack i yarn | C | D25, D50 | ZROBIONE | `backend/Dockerfile` (`runtime`, `migrate`), `frontend/Dockerfile` (standalone, `pnpm deploy --prod`); VX28 (lokalnie i w `ci.yml`), P79 |
 | 12 | XXE (CWE-611, CWE-776) | - | - | NIE DOTYCZY | aplikacja nie przyjmuje ani nie parsuje XML; SVG odrzucane przy uploadzie |
 | 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API automatycznie; Caddy ręcznie w VX27) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
 
@@ -77,7 +77,7 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 5 | `pnpm audit`, podpisy rejestru, Dependabot, gitleaks w CI | C | D21, D43 | PLAN | kod gotowy: `ci.yml` (`dependencies`, `secrets`), `.github/dependabot.yml`, wyjątki w `pnpm-workspace.yaml` (`audit.ignore`); polecenia sprawdzone lokalnie (V45), pierwszy przebieg na GitHubie jeszcze się nie odbył; F51 |
 | 6 | SBOM CycloneDX generowany w CI | C | D21, D43 | PLAN | kod gotowy: `pnpm sbom` i artefakt `sbom-cyclonedx` w `ci.yml`; plik wygenerowany lokalnie (CycloneDX 1.7, tylko npm), pierwszy przebieg na GitHubie jeszcze się nie odbył |
 | 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | ZROBIONE | `10-komponenty-i-cve.md` §2: wersje z `pnpm-lock.yaml` z rolą każdej zależności, §2.2 lista świadomie niedodanych |
-| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | ZROBIONE | `10-komponenty-i-cve.md` §3, §4 (2026-12-26): `pnpm audit --prod` bez znalezisk, OSV i Trivy z oceną; dwie podatności w obrazie Caddy zaakceptowane do czasu nowego obrazu (SD31) |
+| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | ZROBIONE | `10-komponenty-i-cve.md` §3, §4 (2026-12-26): `pnpm audit --prod` bez znalezisk, OSV i Trivy z oceną; dwie podatności w obrazie Caddy zaakceptowane lokalnie do czasu nowego obrazu, do usunięcia przed wdrożeniem publicznym (SD31) |
 | 9 | ochrona repo: brak sekretów, chroniona gałąź `main`, PR z przeglądem | C | CLAUDE.md §7 | PLAN | |
 
 ## A04:2025 - Cryptographic Failures
