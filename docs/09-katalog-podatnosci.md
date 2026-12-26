@@ -170,8 +170,9 @@ i `Prisma.raw` w źródłach); znaki wzorca `LIKE`: P64.
 ### P09 - XSS przez `dangerouslySetInnerHTML`
 **Źle:** `<div dangerouslySetInnerHTML={{ __html: auction.description }} />` „żeby działały nowe linie”.
 **Dobrze:** `<p className="whitespace-pre-line">{auction.description}</p>`: React escapuje, CSS obsługuje nowe linie.
-**Test:** aukcja z opisem `<img src=x onerror=alert(1)>` wyświetla tekst; lint `react/no-danger` jako błąd.
-**Kod:** `eslint.config.mjs` (`no-restricted-syntax` na `dangerouslySetInnerHTML`); V32: ładunki w tytule i opisie aukcji
+**Test:** aukcja z opisem `<img src=x onerror=alert(1)>` wyświetla tekst; `scripts/eslint-rules.test.mjs` VX06.
+**Kod:** `eslint.config.mjs` (`no-restricted-syntax`: `dangerouslySetInnerHTML` jako atrybut i jako pole obiektu, przypisanie do `innerHTML`/`outerHTML`,
+`insertAdjacentHTML`); V32: ładunki w tytule i opisie aukcji
 widoczne jako tekst (`/qa` 2026-12-25)
 
 ### P10 - CSP z `unsafe-inline`

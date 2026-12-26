@@ -3,14 +3,18 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const frontendRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend');
-const skippedDirectories = new Set(['node_modules', '.next']);
+const skippedDirectories = new Set(['node_modules', '.next', 'coverage', 'out']);
 const sourceFile = /\.[cm]?[jt]sx?$/;
 const rootConfig = /^[^/]+\.config\.[cm]js$/;
+const metadataRoute =
+  /^(?:src\/)?app\/(?:.*\/)?(?:sitemap|robots|manifest|(?:icon|apple-icon|opengraph-image|twitter-image)\d*)\.[jt]sx?$/;
 
 const pathRules = [
   { pattern: /^(?:src\/)?app\/(?:.*\/)?route\.[^/]+$/, message: 'Route Handlers are banned (D2).' },
   { pattern: /^(?:src\/)?pages\//, message: 'The Pages Router and its API routes are banned (D2).' },
   { pattern: /^(?:src\/)?middleware\.[^/]+$/, message: 'Middleware is banned, proxy.ts only sets the CSP (D2, D18).' },
+  { pattern: /^(?:src\/)?instrumentation\.[^/]+$/, message: 'Server startup code is banned (D2).' },
+  { pattern: metadataRoute, message: 'Generated metadata routes are banned, use static files (D2).' },
   { pattern: /\.(?:jsx?|[cm][jt]s)$/, message: 'Use .ts or .tsx, the security lint rules skip other files (D43).' },
 ];
 
@@ -26,7 +30,7 @@ function listFiles(directory, prefix = '') {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = `${prefix}${entry.name}`;
     if (entry.isDirectory()) {
-      return skippedDirectories.has(entry.name) ? [] : listFiles(join(directory, entry.name), `${path}/`);
+      return skippedDirectories.has(path) ? [] : listFiles(join(directory, entry.name), `${path}/`);
     }
     return [path];
   });

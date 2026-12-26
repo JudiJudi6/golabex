@@ -59,6 +59,18 @@ export default defineConfig(
         'error',
         { selector: "ExpressionStatement[directive='use server']", message: 'Server Actions are banned (D2).' },
         { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: 'User content is plain text (D18).' },
+        {
+          selector: "Property:matches([key.name='dangerouslySetInnerHTML'], [key.value='dangerouslySetInnerHTML'])",
+          message: 'User content is plain text (D18).',
+        },
+        {
+          selector: 'AssignmentExpression:matches([left.property.name=/^(inner|outer)HTML$/], [left.property.value=/^(inner|outer)HTML$/])',
+          message: 'User content is plain text (D18).',
+        },
+        {
+          selector: "MemberExpression:matches([property.name='insertAdjacentHTML'], [property.value='insertAdjacentHTML'])",
+          message: 'User content is plain text (D18).',
+        },
         { selector: "JSXAttribute[name.name='style']", message: 'Inline styles break the nonce CSP (D18).' },
       ],
     },

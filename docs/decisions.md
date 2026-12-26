@@ -49,7 +49,9 @@ publikowany poza Caddy, więc `X-Forwarded-For` pochodzi zawsze z jednego zaufan
 
 **Uzupełnienie (przegląd 2026-12-23, CEO-3).** Frontend Next.js nie ma Server Actions ani Route Handlers (zakaz
 całkowity): brak plików `route.{ts,tsx,js,jsx,mjs}`, katalogu `pages/api`, importów z `next/headers` i dyrektywy
-`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Pilnuje tego krok CI. Uzasadnienie: frontend bez logiki
+`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Od E8 także brak `instrumentation.*` i generowanych tras metadanych
+(`sitemap.ts`, `robots.ts`, `manifest.ts`, `opengraph-image.tsx` itp.; pliki statyczne są dozwolone). Pilnuje tego krok CI, poza stroną
+`async`, która sama woła `fetch` na serwerze: tej kontrola nie wykrywa (D43). Uzasadnienie: frontend bez logiki
 i sekretów (granica zaufania TB2 jest tylko jedna). Podatności React Server Components (CVE-2025-55182 i pokrewne)
 łagodzi wersja react/next, nie ten zakaz (`10-komponenty-i-cve.md`).
 
@@ -1146,7 +1148,8 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
    Żadnych sekretów repozytorium i nigdy `pull_request_target`: PR z forka wykonuje cudzy kod, więc nie może dostać nic wartościowego.
 4. **Tylko akcje z organizacji `actions`**, przypięte po pełnym SHA (tabela w `10` §2.5). gitleaks to obraz po digest, uruchamiany bez sieci i z
    repozytorium tylko do odczytu. Bez pamięci podręcznej zależności: zatruty cache przenosi się między przebiegami.
-5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę pnpm, a nie tylko inną wersję.
+5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę `pnpm`, a nie tylko inną wersję. Skrót obejmuje tylko tę paczkę:
+   od pnpm 12 to program startowy, który osobno pobiera binarkę (`@pnpm/exe.*`) i sam sprawdza jej sumę i podpis rejestru npm.
 6. **E2e na bazie z `docker-compose.yml`**, nie na `services:` w workflow: ten sam digest, skrypt ról i utwardzenie, bez drugiej kopii digestu.
    Hasła losuje `pnpm env:init` na maszynie CI. Dwa shardy to dwie osobne maszyny, każda ze swoim Postgresem.
    Healthcheck Postgresa pyta po TCP (`-h 127.0.0.1`): w czasie inicjalizacji obraz uruchamia tymczasowy serwer tylko na gnieździe, więc
@@ -1154,10 +1157,14 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
    E2e nie wychodzi do sieci: `backend/test/block-fetch.ts` zastępuje `fetch` odrzuceniem, a testy podstawiają własne odpowiedzi. Wcześniej
    testy bez atrapy poczty pytały DNS o `mailpit`; w kontenerze trwało to ponad 2 s na e-mail i 11 testów padało na limicie 5 s.
 7. **VX05 i VX06**: `scripts/check-frontend.mjs` jako część `pnpm lint` odrzuca to, czego ESLint nie widzi: pliki `route.*`, `pages/`,
-   `middleware.*`, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki JavaScript, których reguły ESLint nie obejmują. ESLint
-   dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
-8. gitleaks skanuje całą historię. Jeden fałszywy alarm (sam nagłówek JWT w przykładzie z `06`) jest w `.gitleaksignore` po
-   odcisku commit + plik + reguła + wiersz, a nie jako wyjątek dla pliku lub reguły.
+   `middleware.*`, `instrumentation.*`, generowane trasy metadanych, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki
+   JavaScript, których reguły ESLint nie obejmują. ESLint odrzuca surowy HTML nie tylko jako atrybut JSX: także `dangerouslySetInnerHTML` jako
+   pole obiektu (spread, `createElement`), przypisanie do `innerHTML`/`outerHTML` i `insertAdjacentHTML`. ESLint dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
+8. **gitleaks działa dwa razy:** `git` na wszystkich zwykłych commitach i `dir` na bieżących plikach. Tryb `git` nie widzi zmian zrobionych dopiero w
+   commicie scalającym (np. klucz wklejony przy rozwiązywaniu konfliktu), a `dir` je widzi, dopóki są w plikach.
+   `--ignore-gitleaks-allow` wyłącza dopisek `gitleaks:allow`, więc wyjątki są tylko w `.gitleaksignore`. Jest tam jeden fałszywy alarm (sam
+   nagłówek JWT w przykładach z `06`), po dokładnym odcisku (plik + reguła + wiersz, w historii także commit), a nie jako wyjątek dla pliku lub reguły.
+   Gdy wiersz w `06` się przesunie, skan `dir` zgłosi go ponownie: wtedy poprawiamy numer.
 9. Dependabot: npm, Actions, Dockerfile i compose, raz w tygodniu, `cooldown` 3 dni jak `minimumReleaseAge`. Wersje główne obrazów `node` i `postgres`
    pominięte: Node jest przypięty w `engines`, a zmiana wersji Postgresa wymaga migracji danych.
 
@@ -1165,6 +1172,13 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
 poleceniu `docker run`: aktualizacja ręczna. Workflow nie wymusza sam siebie: blokadę scalenia daje dopiero ochrona gałęzi `main`
 z wymaganymi kontrolami, ustawiana przez właściciela repozytorium. Poprawki bezpieczeństwa Dependabota omijają `cooldown`, ale nie
 `minimumReleaseAge`: świeża wersja nadal wymaga procedury wyjątku z D21.
+Sekret dodany w jednym commicie scalającym i usunięty przed uruchomieniem CI nie zostanie wykryty przez żaden z dwóch skanów.
+Reguły frontu to analiza składni: nie wykryją strony `async` wołającej `fetch` na serwerze ani nazwy właściwości złożonej w trakcie działania.
+Skutek ogranicza brak sekretów we froncie i sieć `web` bez wyjścia (D2, D25) oraz CSP (D18).
+
+**Ryzyko resztkowe.** PR może zmienić sam `ci.yml`, `.gitleaksignore`, `audit.ignore` albo skrypty kontroli i w ten sposób zazielenić własne
+kontrole; wymagane kontrole tego nie zatrzymają. Chroni przed tym tylko przegląd: zmiana w tych plikach wymaga osobnego uzasadnienia w PR.
+`CODEOWNERS` nie dodajemy, bo scala jedno konto, więc wymóg zgody właściciela nie dałby drugiej pary oczu.
 
 **Odrzucone.** `--audit-level=critical` albo `continue-on-error` (ukrywa też nowe podatności); sam `--prod` (narzędzia budują obraz, więc nowa
 podatność w nich też ma zatrzymać scalenie); `pnpm/action-setup`, `gitleaks-action`, generatory SBOM (kolejne akcje firm trzecich, a
