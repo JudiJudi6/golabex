@@ -76,8 +76,8 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 4 | obrazy Dockera po digest, Actions po SHA | C | D21 | PLAN | E0a: obrazy po digest w `docker-compose.yml` i Dockerfile; Actions w E0b |
 | 5 | `pnpm audit`, Dependabot, gitleaks w CI | C | D21 | PLAN | |
 | 6 | SBOM CycloneDX generowany w CI | C | D21 | PLAN | |
-| 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | PLAN | |
-| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | PLAN | |
+| 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | ZROBIONE | `10-komponenty-i-cve.md` §2: wersje z `pnpm-lock.yaml` z rolą każdej zależności, §2.2 lista świadomie niedodanych |
+| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | ZROBIONE | `10-komponenty-i-cve.md` §3, §4 (2026-12-26): `pnpm audit --prod` bez znalezisk, OSV i Trivy z oceną; dwie podatności w obrazie Caddy zaakceptowane do czasu nowego obrazu (SD31) |
 | 9 | ochrona repo: brak sekretów, chroniona gałąź `main`, PR z przeglądem | C | CLAUDE.md §7 | PLAN | |
 
 ## A04:2025 - Cryptographic Failures
