@@ -39,13 +39,33 @@ test('VX05 accepts a frontend without server-side logic', () => {
   assert.equal(result.status, 0);
 });
 
+test('VX05 accepts static metadata files and skips build and coverage output', () => {
+  writeFrontendFile('app/robots.txt', 'User-agent: *');
+  writeFrontendFile('app/icon.png', '');
+  writeFrontendFile('components/icon.tsx', 'export const Icon = () => null;');
+  writeFrontendFile('coverage/lcov-report/prettify.js', 'window.x = 1;');
+  writeFrontendFile('out/app.js', 'window.x = 1;');
+  const result = runCheck();
+  assert.equal(result.stderr, '');
+  assert.equal(result.status, 0);
+});
+
 const banned = [
   ['app/route.ts', 'export function GET() {}'],
   ['app/admin/export/route.tsx', 'export function GET() {}'],
   ['src/app/route.js', 'export function GET() {}'],
+  ['app/out/route.ts', 'export function GET() {}'],
+  ['app/coverage/route.ts', 'export function GET() {}'],
   ['pages/api/login.ts', 'export default function handler() {}'],
   ['pages/index.tsx', 'export default function Page() { return null; }'],
   ['middleware.ts', 'export function middleware() {}'],
+  ['instrumentation.ts', 'export function register() {}'],
+  ['src/instrumentation.ts', 'export function register() {}'],
+  ['app/sitemap.ts', 'export default function sitemap() { return []; }'],
+  ['app/robots.ts', 'export default function robots() { return {}; }'],
+  ['app/manifest.ts', 'export default function manifest() { return {}; }'],
+  ['app/auctions/opengraph-image.tsx', 'export default function Image() {}'],
+  ['app/icon2.tsx', 'export default function Icon() {}'],
   ['proxy.ts', "export function proxy(request) { return request.cookies.get('session'); }"],
   ['proxy.ts', "export function proxy(request) { return request.headers.get('cookie'); }"],
   ['lib/session.ts', "document.cookie = 'theme=dark';"],
