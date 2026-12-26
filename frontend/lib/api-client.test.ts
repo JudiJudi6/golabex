@@ -106,6 +106,18 @@ describe('api client', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/logout', '/api/v1/auth/refresh', '/api/v1/auth/logout']);
   });
 
+  it.each([
+    [429, 'TOO_MANY_REQUESTS'],
+    [503, 'SERVICE_BUSY'],
+  ])('VX14 reports a logout stopped by a %s refresh instead of treating the user as signed out', async (status, code) => {
+    const fetchMock = jest
+      .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()
+      .mockResolvedValueOnce(unauthenticated())
+      .mockResolvedValueOnce(json(status, { error: { code, message: 'x', requestId: 'r5' } }));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.post('/auth/logout')).rejects.toMatchObject({ status, code });
+  });
+
   it('exposes fields, details and an unknown code as INTERNAL_ERROR', async () => {
     const fetchMock = jest
       .fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>()

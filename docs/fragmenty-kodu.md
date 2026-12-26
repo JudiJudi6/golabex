@@ -76,6 +76,12 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
 | F49 | blokada i odblokowanie aukcji | `backend/src/auctions/auction-moderation.service.ts`, `block-auctions.ts` | E7 |
 | F50 | zgłoszenie i jedna decyzja o nim | `backend/src/reports/reports.service.ts` | E7 |
+| F51 | CI bez sekretów, audyt w dwóch krokach, zakaz logiki serwerowej we froncie | `.github/workflows/ci.yml`, `pnpm-workspace.yaml`, `scripts/check-frontend.mjs` | E0b |
+| F52 | produkcja: jedna domena, TLS, HSTS i odmowa startu | `docker-compose.prod.yml`, `caddy/Caddyfile` | E8 |
+| F53 | dolny próg czasu odpowiedzi | `backend/src/common/http/response-floor.ts`, `backend/src/auth/auth.controller.ts` | E8 |
+| F54 | poprzednia sesja Stripe zamknięta przed nową | `backend/src/payments/checkout.service.ts` | E8 |
+| F55 | ponowne sprawdzenie konta przed założeniem sesji | `backend/src/auth/auth.service.ts` | E8 |
+| F56 | obraz uruchomieniowy bez menedżerów pakietów | `backend/Dockerfile` | E8 |
 
 ## Wpisy
 
@@ -231,8 +237,8 @@ V36 (trigger dla właściciela).
 
 ### F07 - Utwardzenie kontenerów i segmentacja sieci
 
-**Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L132-L138` (sieci),
-`caddy/Caddyfile:L1-L36`, `backend/Dockerfile:L19-L27`
+**Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L147-L153` (sieci),
+`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L26-L35`
 
 ```yaml
 x-hardening: &hardening
@@ -284,14 +290,14 @@ reset hasła, polityka haseł) w `14-plan-implementacji.md`, oprócz F25-F27 (dz
 
 ### F08 - Argon2id, semafor i weryfikacja z atrapą
 
-**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L60`, `backend/src/auth/auth.service.ts:L98-L102`
+**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L31`, `backend/src/common/semaphore.ts:L3-L31`, `backend/src/auth/auth.service.ts:L102-L106`
 
 ```ts
-if (user === null) {
-  await this.passwords.verifyAgainstDummy(dto.password);
-  await this.events.recordAggregated('LOGIN_FAILED', 'INFO', context);
-  throw new ApiError('INVALID_CREDENTIALS');
-}
+    if (user === null) {
+      await this.passwords.verifyAgainstDummy(dto.password);
+      await this.events.recordAggregated('LOGIN_FAILED', 'INFO', context);
+      throw new ApiError('INVALID_CREDENTIALS');
+    }
 ```
 
 **Co robi:** hasła są hashowane Argon2id (m=19456 KiB, t=2, p=1, parametry OWASP). Przy starcie modułu powstaje
@@ -299,7 +305,7 @@ hash losowego ciągu; logowanie na nieistniejący e-mail weryfikuje hasło wzgl�
 Argon2id. `Semaphore` ogranicza równoległe hashowanie i długość kolejki; przepełnienie kończy się `503 SERVICE_BUSY`.
 Przy udanym logowaniu `needsRehash` podnosi parametry starego hasha.
 
-**Dlaczego ważne:** czas odpowiedzi nie zdradza, czy konto istnieje (P22, A07, D5); kosztowna funkcja hasha nie
+**Dlaczego ważne:** obie ścieżki logowania mają podobny koszt (P22, A07, D5; resztę różnicy zakrywa dolny próg czasu, F53); kosztowna funkcja hasha nie
 staje się sposobem na zajęcie całego CPU serwera zalewem logowań (A06, T dostępności).
 
 **Mechanizm biblioteki:** `argon2` (binding do referencyjnej implementacji C) zapisuje w hashu algorytm,
@@ -308,7 +314,7 @@ psuje starych haseł. Liczenie odbywa się w puli wątków libuv, dlatego bez se
 w puli i blokowało inne operacje I/O.
 
 **Test:** `backend/src/auth/passwords.service.spec.ts`: V17 (parametry, rehash), semafor (`SERVICE_BUSY`);
-pomiar czasu V14: PLAN.
+pomiar czasu V14: `12` §3.9.
 
 ### F09 - Ciasteczka sesji
 
@@ -453,19 +459,21 @@ aktualny fragment: F34.
 
 ### F26 - Agregacja zdarzeń bezpieczeństwa per IP
 
-**Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L75-L122`
+**Plik i wiersze:** `backend/src/security-events/security-events.service.ts:L98-L147`
 
 ```ts
-const key = `${type}|${context.ip ?? ''}`;
-const current = this.windows.get(key);
-if (current !== undefined && now - current.startedAt < SECURITY_EVENT_WINDOW_MS) {
-  current.count += 1;
-  return;
-}
+    const source = subject === undefined ? clientKey(context.ip) : `${subject.userId}|${subject.reason}|${subject.route}`;
+    const key = `${type}|${source}`;
+    const now = Date.now();
+    const current = this.windows.get(key);
+    if (current !== undefined && now - current.startedAt < SECURITY_EVENT_WINDOW_MS) {
+      current.count += 1;
+      return;
+    }
 ```
 
-**Co robi:** `ORIGIN_REJECTED`, `ACCESS_DENIED` (zły podpis) i `LOGIN_FAILED` dla nieznanego e-maila zapisują
-pierwsze zdarzenie z danego IP od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
+**Co robi:** `ORIGIN_REJECTED`, zły podpis webhooka i `LOGIN_FAILED` dla nieznanego e-maila są liczone per IP (dla IPv6 per /64), a `ACCESS_DENIED`
+per użytkownik, powód i trasa. Pierwsze zdarzenie zapisuje się od razu, a kolejne w oknie 60 s tylko liczą; po zamknięciu okna powstaje jeden
 wiersz podsumowania z `count`, jeśli było ich więcej niż jedno. Zamknięcie aplikacji zapisuje otwarte okna.
 
 **Dlaczego ważne:** zalew odrzuconych żądań nie zamienia się w zalew zapisów do bazy (A09, A06), a dziennik nadal
@@ -475,20 +483,20 @@ pokazuje pierwszy sygnał bez opóźnienia i skalę ataku w podsumowaniu (D15, R
 Nest `beforeApplicationShutdown` wykonuje się przed `onApplicationShutdown` Prismy, więc podsumowania zdążą się
 zapisać przed rozłączeniem bazy.
 
-**Test:** `backend/test/security-events.e2e-spec.ts`: VE18.
+**Test:** `backend/test/security-events.e2e-spec.ts`: VE18; `backend/test/roles.e2e-spec.ts`: VE50; `backend/src/common/http/client-key.spec.ts`: VE49.
 
 ### F27 - Praca po commicie (`AfterCommit.run`)
 
 **Plik i wiersze:** `backend/src/common/after-commit.ts:L11-L34`
 
 ```ts
-run(task: string, work: () => void | Promise<void>): void {
-  const execution = Promise.resolve()
-    .then(work)
-    .catch((error: unknown) => this.report(task, error));
-  this.pending.add(execution);
-  void execution.finally(() => this.pending.delete(execution));
-}
+  run(task: string, work: () => void | Promise<unknown>): void {
+    const execution = Promise.resolve()
+      .then(async () => void (await work()))
+      .catch((error: unknown) => this.report(task, error));
+    this.pending.add(execution);
+    void execution.finally(() => this.pending.delete(execution));
+  }
 ```
 
 **Co robi:** jedyna droga uruchomienia pracy po zatwierdzeniu transakcji (wysyłka e-maila). Zadanie startuje po
@@ -506,19 +514,35 @@ wywołania asynchroniczne bez obsługi.
 
 ### F28 - Limity wysyłki e-maili per odbiorca i dzienny budżet
 
-**Plik i wiersze:** `backend/src/mail/mail.service.ts:L30-L61`, `backend/src/mail/mail.constants.ts:L10-L16`
+**Plik i wiersze:** `backend/src/mail/mail.service.ts:L60-L77`, `backend/src/mail/mail.constants.ts:L11-L26`
 
 ```ts
-const key = `${template}|${to.toLowerCase()}`;
-const recent = this.recentSends.get(key) ?? [];
-if (recent.length >= MAIL_LIMITS_PER_HOUR[template]) {
-  return false;
-}
+  private admit(to: string, template: MailTemplateName, pool: BudgetPool | null, now: number): boolean {
+    this.prune(now);
+    const key = rateKey(to, template);
+    const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
+    const recent = (this.recentSends.get(key) ?? []).filter((time) => now - time < window);
+    if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
+      return false;
+    }
+    if (pool !== null) {
+      const used = this.usedToday(pool, now);
+      if (used >= Math.floor(this.config.mail.dailyBudget * BUDGET_POOL_SHARES[pool])) {
+        return false;
+      }
+      this.poolUsage.set(pool, { day: utcDay(now), count: used + 1 });
+    }
+    this.recentSends.set(key, [...recent, now]);
+    return true;
+  }
 ```
 
-**Co robi:** każdy szablon ma limit na odbiorcę na godzinę (weryfikacja 3, reset 3, zmiana hasła 3, próba
-rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. Wiadomość ponad limit nie wychodzi i zapisuje
-`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED`.
+**Co robi:** każdy szablon ma limit na odbiorcę (weryfikacja 3/h, reset 3 na 30 min, zmiana hasła 3/h, próba
+rejestracji 1/h, blokada 1/h), a dzienny budżet z konfiguracji dzieli się na trzy osobne pule: połowa dla e-maili, które obcy może
+wywołać masowo (weryfikacja, próba rejestracji, blokada po błędnych hasłach, przebicie, reset konta niepotwierdzonego), ćwierć dla resetów
+kont potwierdzonych i ćwierć dla pozostałych powiadomień. Wyczerpanie jednej puli nie zabiera miejsca innym (D48, P78). Alert `HIGH` jest poza pulami.
+Okno limitu resetów (30 min) jest równe życiu linku, więc odmowa znaczy, że w skrzynce są działające linki (D47 p.5). Wiadomość ponad limit nie wychodzi i zapisuje
+`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED` i oddaje miejsce w limicie i w puli.
 
 **Dlaczego ważne:** formularze publiczne (rejestracja, reset, ponowna weryfikacja) nie stają się narzędziem do
 zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, D22).
@@ -526,7 +550,7 @@ zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, 
 **Mechanizm biblioteki:** brak; wysyłka przez `fetch` bez SDK (R1 w `design/auth.md`), z limitem czasu
 `AbortSignal.timeout`.
 
-**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE14 (ponowna
+**Test:** `backend/src/mail/mail.service.spec.ts`: VE19 (limit per odbiorca, dzienny budżet), VE47 (pule), VE45 (okno resetu), VE43 (nieudana wysyłka nie zużywa limitu), VE14 (ponowna
 próba i `EMAIL_FAILED` bez tokenu), V19.
 
 ### F29 - Token z fragmentu URL i formularze czytane przy wysłaniu
@@ -567,7 +591,7 @@ commicie poprawek F33, F34 i F36 (zakresy i treść) oraz zakresy w `mfa.service
 ### F14 - Szyfrowanie sekretu TOTP: AES-256-GCM z bajtem wersji
 
 **Plik i wiersze:** `backend/src/auth/mfa.crypto.ts:L17-L35`, `backend/src/auth/auth.constants.ts:L19-L21`,
-`backend/src/config/app-config.ts:L64-L67`
+`backend/src/config/app-config.ts:L81-L85`
 
 ```ts
 export function encryptSecret(key: Buffer, secret: string): Uint8Array<ArrayBuffer> {
@@ -812,7 +836,7 @@ po stronie bazy; zwracana liczba wierszy mówi, czy warunek nadal był spełnion
 ### F36 - Admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin
 
 **Plik i wiersze:** `backend/src/auth/mfa.service.ts:L116-L118`, `backend/src/auth/admin-accounts.service.ts:L93-L114`,
-`backend/src/cli/create-admin.ts:L67-L76`, `:L104-L106`
+`backend/src/cli/create-admin.ts:L56-L65`, `:L89-L91`
 
 ```ts
 await this.prisma.$transaction(async (tx) => {
@@ -845,21 +869,25 @@ VE27; binarka ręcznie 2026-12-24 (`12-weryfikacja.md` VE27).
 ### F37 - Frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED`
 
 **Plik i wiersze:** `frontend/lib/auth-routing.ts:L6-L15`, `frontend/components/admin-mfa-gate.tsx:L8-L20`,
-`frontend/lib/api-client.ts:L28`, `:L51-L59`
+`frontend/lib/api-client.ts:L28`, `:L56-L66`
 
 ```ts
-if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
-  const failure = await failureOf(response);
-  if (failure.code !== 'UNAUTHENTICATED' || (!(await refreshOnce()) && !optionalSession)) {
-    throw failure;
-  }
-  response = await send(path, method, body);
-}
+    if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
+      const failure = await failureOf(response);
+      if (failure.code !== 'UNAUTHENTICATED') {
+        throw failure;
+      }
+      const refreshFailure = await refreshOnce();
+      if (refreshFailure !== null && !optionalSession) {
+        throw refreshFailure.status === 401 ? failure : refreshFailure;
+      }
+      response = await send(path, method, body);
+    }
 ```
 
 **Co robi:** po haśle z `mfaRequired` klient przechodzi na `/login/mfa?next=…`; `AdminMfaGate` w głównym layoucie
 przekierowuje admina bez MFA na `/account/security?setup=required` z każdej innej strony. Klient API odświeża sesję
-i powtarza żądanie tylko po kodzie `UNAUTHENTICATED`; `/auth/login`, `/auth/mfa/verify` i `/auth/refresh` nie są
+i powtarza żądanie tylko po kodzie `UNAUTHENTICATED`; odświeżenie zatrzymane przez 429 albo 503 zgłasza ten błąd zamiast udawać brak sesji; `/auth/login`, `/auth/mfa/verify` i `/auth/refresh` nie są
 ponawiane.
 
 **Dlaczego ważne:** jedna próba hasła albo kodu użytkownika to jedna porażka w liczniku blokady, a nie dwie (P57,
@@ -869,7 +897,7 @@ D30). Przekierowanie admina to tylko UX: serwer egzekwuje MFA admina regułą w 
 **Mechanizm biblioteki:** `router.replace` z Next.js App Router zmienia trasę bez nowego wpisu w historii, więc
 przycisk „wstecz” nie wraca na stronę, z której admin został przekierowany.
 
-**Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2; `/qa`
+**Test:** `frontend/lib/auth-routing.test.ts`: VX15 ×3; `frontend/lib/api-client.test.ts`: VX15 ×2, VX14 ×3; `/qa`
 2026-12-24 (C1, C2, C9).
 
 ### F38 - `RolesGuard`: jawne role na każdej trasie, MFA admina z czterema wyjątkami
@@ -1081,7 +1109,11 @@ D9, D14, D27, P04.
 
 ### F17 - Upload: sygnatura bajtów i przekodowanie
 
-**Plik i wiersze:** `backend/src/auctions/image.ts:L16-L33`
+**Plik i wiersze:** `backend/src/auctions/image.ts:L8`, `L19-L40`
+
+```ts
+const transcoding = new Semaphore(1, UPLOAD_CONCURRENCY);
+```
 
 ```ts
 export function hasImageSignature(buffer: Buffer): boolean {
@@ -1092,6 +1124,10 @@ export async function toWebp(buffer: Buffer): Promise<Buffer | null> {
   if (!hasImageSignature(buffer)) {
     return null;
   }
+  return transcoding.run(() => transcode(buffer));
+}
+
+async function transcode(buffer: Buffer): Promise<Buffer | null> {
   try {
     return await sharp(buffer, { limitInputPixels: PHOTO_MAX_INPUT_PIXELS, failOn: 'error' })
       .rotate()
@@ -1106,6 +1142,7 @@ export async function toWebp(buffer: Buffer): Promise<Buffer | null> {
 
 **Co robi:** sprawdza pierwsze bajty pliku (JPEG, PNG, WebP), potem dekoduje obraz i zapisuje go od nowa jako WebP
 o boku do 2048 px. Do storage trafia wyłącznie wynik `sharp`, nigdy bajty od klienta. Każdy błąd dekodowania to odmowa.
+Semafor przetwarza jeden obraz naraz, bo dwa największe dopuszczalne obrazy przekraczały razem limit pamięci kontenera (D49).
 
 **Dlaczego ważne:** `Content-Type` i rozszerzenie ustawia klient (P19, CWE-434). Przekodowanie usuwa dane doklejone do
 obrazu i metadane, w tym GPS miejsca gołębnika (T24). Limit 25 Mpx zatrzymuje bombę dekompresyjną (P36, T28). D11.
@@ -1113,7 +1150,7 @@ obrazu i metadane, w tym GPS miejsca gołębnika (T24). Limit 25 Mpx zatrzymuje 
 **Mechanizm biblioteki:** `sharp` domyślnie nie przepisuje EXIF; `.rotate()` bez argumentu stosuje orientację z EXIF, zanim
 ta zniknie. `failOn: 'error'` odrzuca uszkodzone pliki zamiast zgadywać brakujące piksele.
 
-**Test:** V29, V30, V31 w `backend/src/auctions/image.spec.ts` i `backend/test/photos.e2e-spec.ts`.
+**Test:** V29, V30, V31, VE48 w `backend/src/auctions/image.spec.ts` i `backend/test/photos.e2e-spec.ts`.
 
 ### F43 - Miejsce uploadu: 2 naraz, najwyżej 1 na użytkownika
 
@@ -1220,14 +1257,14 @@ bocznym kanałem (P47, A01). Odmowa to 404, nie 403. D31 p.6. Stan płatności u
 
 ### F46 - Zdjęcia: wszystko albo nic, storage poza transakcją
 
-**Plik i wiersze:** `backend/src/auctions/photos.service.ts:L27-L51`
+**Plik i wiersze:** `backend/src/auctions/photos.service.ts:L32-L51`
 
 ```ts
-    await this.prisma.$transaction((tx) => this.assertRoom(tx, auctionId, user.id, files.length));
+    await lockingTransaction(this.prisma, (tx) => this.assertRoom(tx, auctionId, user.id, files.length));
     const images = await this.transcode(files);
     const storageKeys = await this.uploadAll(auctionId, images);
     try {
-      await this.prisma.$transaction(async (tx) => {
+      await lockingTransaction(this.prisma, async (tx) => {
         const position = await this.assertRoom(tx, auctionId, user.id, storageKeys.length);
         const created = await Promise.all(
           storageKeys.map((storageKey, index) =>
@@ -1388,11 +1425,18 @@ obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
 
 ### F21 - Checkout z kwotą z bazy
 
-**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L25-L53`, `L82-L96`
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L27-L62`, `L116-L130`
 
 ```ts
   async start(user: AuthUser, auctionId: string): Promise<{ url: string }> {
-    const prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    let prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    if ('previous' in prepared) {
+      await this.closePrevious(prepared.previous);
+      prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    }
+    if ('previous' in prepared) {
+      throw new ApiError('SERVICE_BUSY');
+    }
     if ('url' in prepared) {
       return prepared;
     }
@@ -1441,7 +1485,7 @@ obszar osoby B, pozostałe osoby C w `14-plan-implementacji.md`).
 ```
 
 **Co robi:** klient podaje tylko id aukcji. Serwer blokuje konto, aukcję i płatność, sprawdza kupującego i stan, zapisuje próbę
-(`currentAttempt`) i dopiero po commicie woła Stripe. Wynik zapisuje się tylko wtedy, gdy próba jest nadal otwarta.
+(`currentAttempt`) i dopiero po commicie woła Stripe. Wcześniejsza sesja, której kończy się czas, jest najpierw zamykana w Stripe (F54). Wynik zapisuje się tylko wtedy, gdy próba jest nadal otwarta.
 
 **Dlaczego ważne:** kwota z żądania to podatność (P15), a cudza płatność to IDOR: sprzedawca i obcy dostają 404 (P04). Wywołanie Stripe poza
 transakcją nie trzyma blokad (P39). Jeśli w tym czasie płatność wygasła albo kupujący został zablokowany, `store` wygasza świeżą
@@ -1635,7 +1679,7 @@ powstała nowa sesja. Zablokowana aukcja zostaje `BLOCKED`.
 
 ### F48 - Wspólna transakcja z limitem czekania na blokadę
 
-**Plik i wiersze:** `backend/src/prisma/locking-transaction.ts:L7-L26`
+**Plik i wiersze:** `backend/src/prisma/locking-transaction.ts:L6-L22`
 
 ```ts
 export async function lockingTransaction<T>(
@@ -1652,16 +1696,13 @@ export async function lockingTransaction<T>(
     if (isDeadlock(error) && retryDeadlock) {
       return lockingTransaction(prisma, work, false);
     }
-    if (isDeadlock(error) || isDatabaseBusy(error)) {
-      throw new ApiError('SERVICE_BUSY');
-    }
     throw error;
   }
 }
 ```
 
 **Co robi:** oferta, checkout, webhook i wygaszanie używają tej samej funkcji: czekanie na blokadę najwyżej 2 s, jedno ponowienie po
-zakleszczeniu, potem 503 `SERVICE_BUSY`.
+zakleszczeniu. Błąd idzie dalej w oryginalnej postaci, a globalny filtr zamienia go na 503 `SERVICE_BUSY` i zapisuje przyczynę w logu.
 
 **Dlaczego ważne:** bez limitu jedna wisząca transakcja zajęłaby całą pulę połączeń (T27). Stała kolejność blokad (użytkownik → aukcja → płatność →
 sesje, D9) zapobiega zakleszczeniom, a ponowienie jest drugą linią. Webhook odpowiada wtedy 503, więc Stripe wyśle zdarzenie ponownie.
@@ -1678,7 +1719,7 @@ Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Aut
 
 ### F24 - Alerty `HIGH` z odczytu dziennika
 
-**Plik i wiersze:** `backend/src/security-events/security-alerts.service.ts:L20-L52`; harmonogram: `backend/src/scheduler/scheduler.service.ts:L23`
+**Plik i wiersze:** `backend/src/security-events/security-alerts.service.ts:L20-L55`; harmonogram: `backend/src/scheduler/scheduler.service.ts:L23`
 
 ```ts
   async sendPending(): Promise<void> {
@@ -1706,18 +1747,21 @@ Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Aut
     if (first === undefined || last === undefined) {
       return;
     }
-    await this.mail.send({
+    const delivered = await this.mail.send({
       to: this.config.mail.securityAlertEmail,
       template: 'security-alert',
       data: { type, count: events.length, firstAt: first.createdAt, lastAt: last.createdAt, requestId: last.requestId },
     });
+    if (!delivered) {
+      return;
+    }
     this.alertedAt.set(type, now);
     events.forEach(({ id }) => this.reported.add(id));
   }
 ```
 
 **Co robi:** co 30 s czyta zatwierdzone zdarzenia `HIGH` z ostatnich 15 minut i na każdy typ wysyła najwyżej jeden e-mail na 10 minut, z liczbą
-zdarzeń. Zdarzenie jest oznaczane jako zgłoszone dopiero po udanej wysyłce, więc błąd poczty kończy się ponowieniem.
+zdarzeń. Zdarzenie jest oznaczane jako zgłoszone dopiero po przyjęciu e-maila przez dostawcę, więc błąd poczty kończy się ponowieniem w następnym przebiegu (D48).
 
 **Dlaczego ważne:** dziennik, którego nikt nie czyta, nie wykrywa ataku (A09, CWE-778). Wysyłka w miejscu zapisu zgłaszałaby zdarzenia z
 wycofanych transakcji i pomijała te z CLI (P71, D41). E-mail nie zawiera IP, danych użytkownika ani `details`, a dzienny budżet poczty go nie
@@ -1892,3 +1936,259 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 **Mechanizm biblioteki:** Prisma zgłasza naruszenie unikalności jako `P2002`; częściowy indeks unikalny (tylko `OPEN`) powstaje w migracji SQL.
 
 **Test:** VE41, VE42 i V02 w `backend/test/reports.e2e-spec.ts`.
+
+## Wpisy E0b
+
+Zakresy wierszy według gałęzi `feat/e8-ci-fixes`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
+
+### F51 - CI: minimalne uprawnienia, audyt w dwóch krokach, zakazy we froncie
+
+**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L100`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L9-L27`; `eslint.config.mjs:L58-L75`
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+
+```yaml
+      - run: pnpm audit --prod --ignore-workspace
+      - run: pnpm audit --audit-level=high
+      - run: pnpm audit signatures
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan every non-merge commit with gitleaks
+        run: >-
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          git /repo --ignore-gitleaks-allow --redact --no-banner --verbose
+      - name: Scan the checked-out files with gitleaks
+        run: >-
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          dir /repo --ignore-gitleaks-allow --redact --no-banner --verbose
+```
+
+```yaml
+audit:
+  ignore:
+    - GHSA-3f6p-5ww8-9rcr
+    - GHSA-7589-6fvf-x4pw
+    - GHSA-f763-mv98-7rv9
+    - GHSA-ggr8-5vv4-36mx
+```
+
+```js
+const metadataRoute =
+  /^(?:src\/)?app\/(?:.*\/)?(?:sitemap|robots|manifest|(?:icon|apple-icon|opengraph-image|twitter-image)\d*)\.[jt]sx?$/;
+
+const pathRules = [
+  { pattern: /^(?:src\/)?app\/(?:.*\/)?route\.[^/]+$/, message: 'Route Handlers are banned (D2).' },
+  { pattern: /^(?:src\/)?pages\//, message: 'The Pages Router and its API routes are banned (D2).' },
+  { pattern: /^(?:src\/)?middleware\.[^/]+$/, message: 'Middleware is banned, proxy.ts only sets the CSP (D2, D18).' },
+  { pattern: /^(?:src\/)?instrumentation\.[^/]+$/, message: 'Server startup code is banned (D2).' },
+  { pattern: metadataRoute, message: 'Generated metadata routes are banned, use static files (D2).' },
+  { pattern: /\.(?:jsx?|[cm][jt]s)$/, message: 'Use .ts or .tsx, the security lint rules skip other files (D43).' },
+];
+
+const contentRules = [
+  { files: /^(?:src\/)?proxy\./, pattern: /cookie/i, message: 'proxy.ts must not touch cookies (D2).' },
+  { files: sourceFile, pattern: /\.cookies?\b/i, message: 'The frontend never reads or writes cookies (D2, D3).' },
+  { files: sourceFile, pattern: /["'`]next\/headers(?:\.js)?["'`]/, message: 'Frontend has no server-side logic (D2).' },
+  { files: sourceFile, pattern: /["'`]next\/(?:legacy\/)?image(?:\.js)?["'`]/, message: 'Photos use a plain <img> (D11, D18).' },
+  { files: sourceFile, pattern: /["']use server["']/, message: 'Server Actions are banned (D2).' },
+];
+```
+
+**Co robi:** workflow dostaje token tylko do odczytu i żadnych sekretów. Pierwszy audyt sprawdza zależności produkcyjne i pomija listę wyjątków, drugi
+całość z czterema ocenionymi wyjątkami. gitleaks czyta najpierw wszystkie zwykłe commity, potem bieżące pliki (tu widać klucz
+dodany dopiero w commicie scalającym); kontener nie ma sieci, a dopisek `gitleaks:allow` nic nie daje. Skrypt odrzuca pliki i wywołania, które
+przeniosłyby logikę serwerową do Next.js.
+
+**Dlaczego ważne:** PR z forka uruchamia cudzy kod, więc CI nie może mieć nic wartościowego (A08, CWE-829). SHA zamiast tagu: przesunięty tag nie
+podmieni akcji. Wyjątek dla narzędzia nie zasłoni tej samej podatności w produkcji, a nowa podatność `high` nadal zatrzyma scalenie (A03).
+Sekret usunięty w kolejnym commicie zostaje w historii, dlatego skan nie kończy się na bieżących plikach.
+Reguły ESLint odrzucają surowy HTML w każdej z czterech postaci (atrybut, pole obiektu, `innerHTML`/`outerHTML`, `insertAdjacentHTML`, P09).
+
+**Mechanizm biblioteki:** `--ignore-workspace` każe pnpm pominąć `pnpm-workspace.yaml`, w którym jest `audit.ignore`.
+
+**Test:** VX05 w `scripts/check-frontend.test.mjs`, VX05 i VX06 w `scripts/eslint-rules.test.mjs`, V45 (polecenia uruchomione lokalnie; pierwszy
+przebieg na GitHubie jeszcze się nie odbył).
+
+## Wpisy E8
+
+Zakresy wierszy według gałęzi `feat/e8-hardening`. Autor: do ustalenia przy podziale prac.
+
+### F52 - Produkcja: jedna domena, TLS, HSTS i odmowa startu bez konfiguracji
+
+**Plik i wiersze:** `docker-compose.prod.yml:L8-L17`, `:L49-L67`, `caddy/Caddyfile:L8-L10`
+
+```yaml
+  caddy:
+    environment:
+      CADDY_SITE_ADDRESS: ${APP_DOMAIN:?set the public domain without scheme}
+    ports: !override
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+```
+
+```yaml
+  backend:
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: https://${APP_DOMAIN:?set the public domain without scheme}
+      MAIL_TRANSPORT: resend
+```
+
+```
+{$CADDY_SITE_ADDRESS::8080} {
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+```
+
+**Co robi:** jedna zmienna `APP_DOMAIN` daje adres witryny Caddy i `APP_ORIGIN` z `https://`. `${…:?}` zatrzymuje Compose, gdy zmiennej brakuje.
+`!override` zastępuje lokalny port zamiast dopisywać kolejne. HSTS idzie tylko w odpowiedziach po HTTPS.
+
+**Dlaczego ważne:** nie da się przez pomyłkę uruchomić produkcji po HTTP, ze Swaggerem albo z Mailpit, nawet z lokalnym `.env` (A02, CWE-1188).
+TLS i HSTS chronią ciasteczka i hasła przed podsłuchem i degradacją do HTTP (T25, A04, CWE-319). D44.
+
+**Mechanizm biblioteki:** gdy adresem witryny jest domena, Caddy sam zdobywa i odnawia certyfikat, przekierowuje port 80 na HTTPS i domyślnie
+przyjmuje tylko TLS 1.2 i 1.3. HSTS nie dodaje sam. Przeglądarka pamięta HSTS przez rok i potem w ogóle nie wysyła żądania po HTTP;
+pierwsza wizyta w życiu nie jest chroniona, bo nie ma `preload`.
+
+**Test:** VX27 ręcznie 2026-12-26 (`11` §10).
+
+### F53 - Dolny próg czasu odpowiedzi
+
+**Plik i wiersze:** `backend/src/common/http/response-floor.ts:L3-L29`, `backend/src/auth/auth.controller.ts:L36`, `L53`, `L66`, `L129`
+
+```ts
+export const RESPONSE_FLOOR_MS = 300;
+
+async function holdUntilFloor(startedAt: number): Promise<void> {
+  const remaining = startedAt + RESPONSE_FLOOR_MS - performance.now();
+  if (remaining > 0) {
+    await delay(remaining);
+  }
+}
+
+export async function withResponseFloor<T>(work: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  try {
+    return await work();
+  } finally {
+    await holdUntilFloor(startedAt);
+  }
+}
+
+export async function withFailureFloor<T>(work: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  try {
+    return await work();
+  } catch (error) {
+    await holdUntilFloor(startedAt);
+    throw error;
+  }
+}
+```
+
+**Co robi:** rejestracja, prośba o reset i ponowne wysłanie weryfikacji odpowiadają nie wcześniej niż 300 ms od startu, także przy błędzie. Logowanie
+czeka tak samo tylko przy niepowodzeniu.
+
+**Dlaczego ważne:** identyczna treść odpowiedzi nie wystarcza. Przed zmianą sam czas `forgot-password` rozróżniał istniejące i nieistniejące konto w
+99,8% porównań (A07, CWE-208, P22, P49, D45). Pod dużym obciążeniem praca może przekroczyć próg (SD27).
+
+**Test:** V14 w `backend/src/common/http/response-floor.spec.ts` i `backend/test/auth.e2e-spec.ts`; pomiar: `12` §3.9.
+
+### F54 - Poprzednia sesja Stripe zamknięta przed nową
+
+**Plik i wiersze:** `backend/src/payments/checkout.service.ts:L102-L114`
+
+```ts
+  private async closePrevious({ attemptId, stripeSessionId }: PreviousSession): Promise<void> {
+    const state = await this.stripe.expireSession(stripeSessionId);
+    if (state === 'complete') {
+      throw new ApiError('PAYMENT_PROCESSING');
+    }
+    if (state === 'unavailable') {
+      throw new ApiError('PAYMENT_PROVIDER_UNAVAILABLE');
+    }
+    await this.prisma.paymentCheckoutSession.updateMany({
+      where: { id: attemptId, status: 'OPEN' },
+      data: { status: 'EXPIRED' },
+    });
+  }
+```
+
+**Co robi:** zanim powstanie następna sesja, poprzednia jest zamykana w Stripe. Opłacona daje 409 `PAYMENT_PROCESSING`, brak odpowiedzi 503, a dopiero
+potwierdzone zamknięcie pozwala zapisać `EXPIRED` i założyć nową.
+
+**Dlaczego ważne:** bez tego kupujący, którego webhook się spóźnił, mógł zapłacić drugi raz albo jego opłacona aukcja kończyła jako nieopłacona
+(A06, CWE-367, P75, D46). Wywołanie Stripe odbywa się poza transakcją, więc nie trzyma blokady wiersza (P39).
+
+**Test:** VE09 w `backend/test/checkout.e2e-spec.ts`.
+
+### F55 - Ponowne sprawdzenie konta przed założeniem sesji
+
+**Plik i wiersze:** `backend/src/auth/auth.service.ts:L136-L149`
+
+```ts
+    const session = await this.prisma.$transaction(async (tx) => {
+      const [account] = await tx.$queryRaw<{ unchanged: boolean }[]>`
+        SELECT password_hash = ${user.passwordHash} AND status = 'ACTIVE' AND NOT mfa_enabled AS unchanged
+        FROM users WHERE id = ${user.id}::uuid
+        FOR UPDATE`;
+      if (account?.unchanged !== true) {
+        throw new ApiError('INVALID_CREDENTIALS');
+      }
+      await this.lockout.reset(tx, user.id);
+      if (rehashed !== null) {
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash: rehashed } });
+      }
+      return this.sessions.create(user.id, context, tx);
+    });
+```
+
+**Co robi:** tuż przed założeniem sesji blokuje wiersz konta i sprawdza, czy hash hasła, status i brak MFA są takie same jak przy sprawdzaniu hasła.
+
+**Dlaczego ważne:** Argon2id trwa dziesiątki milisekund, a pod obciążeniem czeka w kolejce. Reset hasła albo blokada konta w tym czasie unieważnia
+wszystkie sesje, ale bez tego sprawdzenia chwilę później powstałaby nowa, na stare hasło (A07, CWE-367, P76, D47).
+
+**Mechanizm bazy:** `FOR UPDATE` szereguje logowanie z resetem i blokadą: albo tamta zmiana jest już widoczna i logowanie odpada, albo czeka i
+unieważnia świeżą sesję.
+
+**Test:** VE46 w `backend/test/auth.e2e-spec.ts`.
+
+### F56 - Obraz uruchomieniowy bez menedżerów pakietów
+
+**Plik i wiersze:** `backend/Dockerfile:L13-L24`, `frontend/Dockerfile:L11-L12`
+
+```dockerfile
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
+RUN rm -r /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+```
+
+**Co robi:** z tej okrojonej bazy powstają obrazy backendu i migracji; frontend ma ten sam krok w swoim Dockerfile. `migrate` dostaje z etapu
+budowania tylko `node_modules`, konfigurację Prismy i migracje.
+
+**Dlaczego ważne:** Trivy znajdował 29 podatności w npm, którego nikt nie uruchamia; teraz w pakietach backendu i frontendu jest 0 (A02, A03, D50, P79).
+
+**Mechanizm Dockera:** plik usunięty w późniejszej warstwie zostaje w warstwie bazowej, więc obraz nie maleje, ale kontener go nie widzi.
+
+**Test:** VX28.

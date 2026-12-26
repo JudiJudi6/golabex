@@ -2,7 +2,7 @@ import type { Params } from 'nestjs-pino';
 
 const HEALTH_PATH = '/api/v1/health';
 
-export const REDACTED_PATHS = [
+const REDACTED_PATHS = [
   'req.headers.cookie',
   'req.headers.authorization',
   'req.headers["stripe-signature"]',

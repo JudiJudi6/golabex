@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api-client';
+import { isOtherAccount, isSignedOut, type SessionStatus, statusAfterFailedCheck } from './session-state';
 
 export type Me = {
   id: string;
@@ -13,9 +14,9 @@ export type Me = {
 };
 
 type AuthState = {
-  status: 'loading' | 'guest' | 'user';
+  status: SessionStatus;
   me: Me | null;
-  reload: () => Promise<Me | null>;
+  reload: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -23,25 +24,36 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
-  const [status, setStatus] = useState<AuthState['status']>('loading');
+  const [status, setStatus] = useState<SessionStatus>('loading');
+  const shownId = useRef<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
       const current = await api.get<Me>('/auth/me');
+      if (isOtherAccount(shownId.current, current.id)) {
+        window.location.reload();
+        return;
+      }
+      shownId.current = current.id;
       setMe(current);
       setStatus('user');
-      return current;
-    } catch {
-      setMe(null);
-      setStatus('guest');
-      return null;
+    } catch (error) {
+      if (isSignedOut(error)) {
+        setMe(null);
+      }
+      setStatus((current) => statusAfterFailedCheck(current, error));
     }
   }, []);
 
   const logout = useCallback(async () => {
-    await api.post('/auth/logout').catch(() => undefined);
-    setMe(null);
-    setStatus('guest');
+    try {
+      await api.post('/auth/logout');
+    } catch (error) {
+      if (!isSignedOut(error)) {
+        throw error;
+      }
+    }
+    window.location.assign('/');
   }, []);
 
   useEffect(() => {

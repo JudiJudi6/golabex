@@ -2,6 +2,7 @@ import type { ApiFailure } from './api-client';
 import { ENDING_SOON_MS } from './auction-time';
 import type { AuctionDetail, VisibleStatus } from './auctions';
 import { formatPln } from './money';
+import type { SessionStatus } from './session-state';
 
 export type Bid = { bidderAlias: string; amount: number; createdAt: string };
 
@@ -84,8 +85,8 @@ export function auctionPhase(auction: Pick<AuctionDetail, 'status' | 'endsAt'>, 
 
 export type BidAccess = 'none' | 'guest' | 'admin' | 'leading' | 'maximum' | 'open';
 
-export function bidAccess(auction: AuctionDetail, phase: AuctionPhase, status: 'loading' | 'guest' | 'user', isAdmin: boolean): BidAccess {
-  if (auction.isOwner === true || status === 'loading' || (phase !== 'live' && phase !== 'ending')) {
+export function bidAccess(auction: AuctionDetail, phase: AuctionPhase, status: SessionStatus, isAdmin: boolean): BidAccess {
+  if (auction.isOwner === true || status === 'loading' || status === 'unavailable' || (phase !== 'live' && phase !== 'ending')) {
     return 'none';
   }
   if (status === 'guest') {

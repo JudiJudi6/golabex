@@ -223,7 +223,8 @@ GolabEx/
   scripts/init-env.mjs      generowanie lokalnych sekretów (D32)
   docker-compose.yml        lokalnie: caddy, frontend, backend, postgres, migrate, mailpit, profil stripe
   docker-compose.override.example.yml  opcjonalny Postgres na 127.0.0.1:5432 (sieć devdb)
-  docker-compose.prod.yml   produkcja (E8): bez mailpit, bez override
+  docker-compose.prod.yml   nadpisanie produkcyjne: TLS, tylko porty 80/443, bez mailpit i stripe (D44)
+  db/maintenance/           skrypt retencji (D15 p.6)
   docs/
   .env.example
   README.md

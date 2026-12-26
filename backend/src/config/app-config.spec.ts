@@ -74,9 +74,33 @@ describe('parseConfig', () => {
   });
 
   it('VX01 rejects mailpit transport in production', () => {
-    expect(errorsFor({ ...validEnv, NODE_ENV: 'production' })).toEqual([
+    expect(errorsFor({ ...validEnv, NODE_ENV: 'production', APP_ORIGIN: 'https://golabex.example' })).toEqual([
       expect.stringMatching(/^CONFIG_INVALID MAIL_TRANSPORT: mailpit is allowed only/),
     ]);
+  });
+
+  it.each(['0', '3', '4.5', 'many'])('VE47 rejects a daily e-mail budget of %s, which would leave a pool empty', (budget) => {
+    expect(errorsFor({ ...validEnv, MAIL_DAILY_BUDGET: budget })).toEqual([
+      expect.stringMatching(/^CONFIG_INVALID MAIL_DAILY_BUDGET: must be an integer of at least 4/),
+    ]);
+  });
+
+  it.each([
+    'http://golabex.example',
+    'https://golabex.example:80',
+    'https://golabex.example:443',
+    'https://golabex.example:8443',
+    'https://golabex.example,www.golabex.example',
+    'https://*.golabex.example',
+    'https://*',
+    'https://golabex.example.',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://[::1]',
+  ])('VE51 rejects %s as the production origin', (APP_ORIGIN) => {
+    expect(errorsFor({ ...validEnv, NODE_ENV: 'production', APP_ORIGIN })).toContainEqual(
+      expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must be https:\/\/ and one domain name without a port in production/),
+    );
   });
 
   it('VX01 rejects missing or misspelled NODE_ENV', () => {

@@ -54,13 +54,13 @@ Swagger, zmienne środowiskowe. OWASP 2025: 100% testowanych aplikacji miało ja
 | 4 | Swagger tylko poza produkcją | C | D20 | ZROBIONE | `backend/src/app.setup.ts`; `backend/test/http-baseline.e2e-spec.ts` V39 |
 | 5 | globalny filtr wyjątków: brak stack trace i szczegółów w odpowiedziach | K | D19 | ZROBIONE | `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34 |
 | 6 | kontenery: non-root, read-only, `cap_drop: ALL`, `no-new-privileges`, limity | C | D25 | ZROBIONE | `docker-compose.yml` (`x-hardening`), Dockerfile; V44 ręcznie |
-| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | ZROBIONE | `docker-compose.yml` (`networks`); VX12 ręcznie |
+| 7 | segmentacja: sieć `data` `internal`, Postgres bez publicznego portu, tylko Caddy publikuje | C | D25, D16 | ZROBIONE | `docker-compose.yml` (`networks`), `docker-compose.prod.yml` (tylko 80 i 443); VX12, VX27 ręcznie |
 | 8 | najmniejsze uprawnienia w bazie (migrator vs app) | C | D16 | ZROBIONE | `db/init/01-roles.sh`, migracja `grants`; `backend/test/database-roles.e2e-spec.ts` VX11 |
 | 9 | `trust proxy` = 1 (IP tylko z nagłówka ustawionego przez Caddy) | C | D30 | ZROBIONE | `backend/src/app.setup.ts`; `clientIp` w logu sprawdzony ręcznie 2026-12-23 |
 | 10 | brak kont domyślnych, seed dev zablokowany w produkcji | P | D13 | ZROBIONE | `backend/src/cli/create-admin.ts`, `dev-seed.service.ts` (odmowa poza `development`/`test`); `dev-seed.service.spec.ts` VX03, `admin-cli.e2e-spec.ts` VE27; P31 |
-| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne | C | D25 | ZROBIONE | `backend/Dockerfile`, `frontend/Dockerfile` (standalone, `pnpm deploy --prod`) |
+| 11 | minimalna platforma: obrazy alpine, wieloetapowe, tylko artefakty produkcyjne, bez npm, corepack i yarn | C | D25, D50 | ZROBIONE | `backend/Dockerfile` (`runtime`, `migrate`), `frontend/Dockerfile` (standalone, `pnpm deploy --prod`); VX28 (lokalnie i w `ci.yml`), P79 |
 | 12 | XXE (CWE-611, CWE-776) | - | - | NIE DOTYCZY | aplikacja nie przyjmuje ani nie parsuje XML; SVG odrzucane przy uploadzie |
-| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API; skan nagłówków Caddy w E8) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
+| 13 | weryfikacja konfiguracji: test e2e nagłówków i ciasteczek, skan nagłówków | K | - | ZROBIONE (API automatycznie; Caddy ręcznie w VX27) | `http-baseline.e2e-spec.ts` V41; `backend/test/auth.e2e-spec.ts` V06 |
 
 ## A03:2025 - Software Supply Chain Failures
 
@@ -70,14 +70,14 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 
 | # | Rozwiązanie | Typ | Decyzja | Status | Kod / test |
 |---|---|---|---|---|---|
-| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21 | PLAN | E0a: `--frozen-lockfile` w obu Dockerfile; CI w E0b |
+| 1 | `pnpm-lock.yaml` w repo, `--frozen-lockfile` w Dockerze i CI | C | D21, D43 | ZROBIONE | oba Dockerfile; `.github/actions/setup/action.yml`; pnpm przypięty skrótem sha512 w `packageManager` (skrót obejmuje program startowy; binarkę sprawdza on sam podpisem rejestru, D43 p.5) (pierwszy przebieg na GitHubie jeszcze się nie odbył) |
 | 2 | `minimumReleaseAge` (3 dni) | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`minimumReleaseAge: 4320`, `trustPolicy: no-downgrade`) |
 | 3 | skrypty instalacyjne zablokowane, jawna lista wyjątków | C | D21 | ZROBIONE | `pnpm-workspace.yaml` (`strictDepBuilds`, `allowBuilds`); build bez `ERR_PNPM_IGNORED_BUILDS` |
-| 4 | obrazy Dockera po digest, Actions po SHA | C | D21 | PLAN | E0a: obrazy po digest w `docker-compose.yml` i Dockerfile; Actions w E0b |
-| 5 | `pnpm audit`, Dependabot, gitleaks w CI | C | D21 | PLAN | |
-| 6 | SBOM CycloneDX generowany w CI | C | D21 | PLAN | |
-| 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | PLAN | |
-| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | PLAN | |
+| 4 | obrazy Dockera po digest, Actions po SHA | C | D21, D43 | ZROBIONE | `docker-compose.yml`, oba Dockerfile, `.github/workflows/ci.yml`; lista akcji: `10` §2.5 |
+| 5 | `pnpm audit`, podpisy rejestru, Dependabot, gitleaks w CI | C | D21, D43 | PLAN | kod gotowy: `ci.yml` (`dependencies`, `secrets`: gitleaks na commitach i na bieżących plikach), `.github/dependabot.yml`, wyjątki w `pnpm-workspace.yaml` (`audit.ignore`); polecenia sprawdzone lokalnie (V45), pierwszy przebieg na GitHubie jeszcze się nie odbył; F51 |
+| 6 | SBOM CycloneDX generowany w CI | C | D21, D43 | PLAN | kod gotowy: `pnpm sbom` i artefakt `sbom-cyclonedx` w `ci.yml`; plik wygenerowany lokalnie (CycloneDX 1.7, tylko npm), pierwszy przebieg na GitHubie jeszcze się nie odbył |
+| 7 | minimalna liczba zależności, każda uzasadniona w `10-komponenty-i-cve.md` | P | D1 | ZROBIONE | `10-komponenty-i-cve.md` §2: wersje z `pnpm-lock.yaml` z rolą każdej zależności, §2.2 lista świadomie niedodanych |
+| 8 | analiza CVE każdego komponentu (NVD, GHSA, OSV) z oceną, czy dotyczy naszej wersji i użycia | P | - | ZROBIONE | `10-komponenty-i-cve.md` §3, §4 (2026-12-26): `pnpm audit --prod` bez znalezisk, OSV i Trivy z oceną; dwie podatności w obrazie Caddy zaakceptowane lokalnie do czasu nowego obrazu, do usunięcia przed wdrożeniem publicznym (SD31) |
 | 9 | ochrona repo: brak sekretów, chroniona gałąź `main`, PR z przeglądem | C | CLAUDE.md §7 | PLAN | |
 
 ## A04:2025 - Cryptographic Failures
@@ -91,11 +91,11 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 2 | tokeny refresh i e-mail: 32 B z `crypto.randomBytes`, w bazie SHA-256; kody zapasowe: 100 bitów z `crypto.randomBytes`, w bazie HMAC-SHA-256 | K | D3, D6 p.4 | ZROBIONE | `backend/src/auth/tokens.ts` (`randomBytes(32)`, SHA-256); `backend/src/auth/mfa.crypto.ts` (`generateRecoveryCodes`: 20 znaków base32, `recoveryCodeHash`: HMAC-SHA-256); `backend/test/auth.e2e-spec.ts` V18, `backend/src/auth/mfa.crypto.spec.ts` VE28 ×3 |
 | 3 | sekret TOTP: AES-256-GCM, losowy IV, tag uwierzytelniający | K | D6 | ZROBIONE | `backend/src/auth/mfa.crypto.ts` (`encryptSecret`, `decryptSecret`: `aes-256-gcm`, IV 12 B z `randomBytes`, tag 16 B, bajt wersji formatu), klucz 32 B z `MFA_ENCRYPTION_KEY` walidowany przy starcie (`app-config.ts`); `backend/src/auth/mfa.crypto.spec.ts` V21 ×3, `app-config.spec.ts` VX01, `backend/test/mfa.e2e-spec.ts` VE12 (w bazie tylko szyfrogram sekretu oczekującego) |
 | 4 | JWT: HS256 przypięty, sekret ≥ 256 bitów, `iss`/`aud` | K | D3 | ZROBIONE | `backend/src/auth/auth.module.ts` (`algorithms: ['HS256']`, `issuer`, `audience`), długość sekretu w `app-config.ts`; `backend/test/auth.e2e-spec.ts` V07 |
-| 5 | porównania sekretów w czasie stałym (`timingSafeEqual`) | K | - | PLAN | |
-| 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2 | PLAN | `11-scenariusz-wdrozenia.md` |
+| 5 | porównania sekretów w czasie stałym (`timingSafeEqual`) | K | - | NIE DOTYCZY | własny kod nie porównuje sekretów: tokeny i kody zapasowe wyszukiwane po hashu, resztę porównują `argon2`, `otplib`, Stripe i `@nestjs/jwt` (P26) |
+| 6 | TLS 1.2+/1.3 w Caddy, HSTS, `Secure` cookies (produkcja) | C | D2, D44 | ZROBIONE (uruchomione lokalnie z CA Caddy; Let's Encrypt niesprawdzony) | `docker-compose.prod.yml`, `caddy/Caddyfile` (`@https`); VX27 ręcznie, F52 |
 | 7 | `Cache-Control: no-store` dla odpowiedzi z danymi użytkownika | C | - | ZROBIONE | `security-headers.ts`; `backend/test/http-baseline.e2e-spec.ts` V41 |
 | 8 | brak przechowywania danych kart (Stripe Checkout) | P | D12 | ZROBIONE | karta wpisywana tylko na `checkout.stripe.com`; u nas `payments` z kwotą, statusem i `stripe_payment_intent`; `backend/src/payments/stripe.gateway.ts` (`createSession`), `frontend/lib/payments.ts` (`checkoutAddress`), VX24 |
-| 9 | szyfrowanie danych w spoczynku (dysk, backupy) | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
+| 9 | szyfrowanie danych w spoczynku (dysk, backupy) | C | - | PLAN (dysk); polecenie kopii szyfrowanej `age` sprawdzone | `11-scenariusz-wdrozenia.md` §7.2; VX27 |
 | 10 | kryptografia postkwantowa | - | - | DŁUG | poza zakresem projektu; zależna od TLS Caddy/Go i bibliotek |
 | 11 | rozdział kluczy: klucz HMAC kodów zapasowych wyprowadzony HKDF-SHA-256 z `MFA_ENCRYPTION_KEY` z osobną etykietą | K | D6 p.4 | ZROBIONE | `backend/src/auth/mfa.crypto.ts` (`deriveRecoveryCodeKey`), `auth.constants.ts` (`RECOVERY_CODE_KEY_INFO = 'golabex-recovery-codes'`); `backend/src/auth/mfa.crypto.spec.ts` VE28 (klucz pochodny ≠ klucz szyfrowania) |
 | 12 | ochrona sekretu MFA przed odczytem bazy, nie przed zapisem | - | D6 | DŁUG | SD33 w `13-dlug-bezpieczenstwa.md` |
@@ -115,9 +115,10 @@ i GitHub Actions. Robak „Shai-Hulud” (2025) i React2Shell w ekosystemie Reac
 | 6 | CSP z nonce i `strict-dynamic`, bez `unsafe-inline` | C | D18 | ZROBIONE | `frontend/proxy.ts` + `frontend/lib/csp.ts`; spike `/browse` bez błędów konsoli (D18 p.5, P50) |
 | 7 | e-maile: wartości escapowane w szablonach HTML | K | D22 | ZROBIONE | `backend/src/mail/mail.templates.ts` (`escapeHtml`, linki tylko z `APP_ORIGIN`); `mail.service.spec.ts` |
 | 8 | log injection (CWE-117): logi JSON, wartości jako pola | K | D15 | ZROBIONE | `logger.options.ts` (pino JSON, wartości jako pola) |
-| 9 | OS command injection (CWE-78) | - | - | NIE DOTYCZY | brak wywołań powłoki (`child_process`) w kodzie aplikacji; do potwierdzenia testem grep |
+| 9 | OS command injection (CWE-78) w kodzie | - | - | NIE DOTYCZY | brak modułu `child_process` w `backend/src` oraz `frontend/app`, `components` i `lib` (przeszukane 2026-12-26) |
 | 10 | LDAP, XPath, EL/OGNL injection | - | - | NIE DOTYCZY | brak tych interpreterów w stacku |
 | 11 | NoSQL injection | - | - | NIE DOTYCZY | tylko PostgreSQL; pola `jsonb` nie są odpytywane wyrażeniami od klienta |
+| 12 | CWE-78 w procedurach administratora: polecenia przyjmują tylko UUID, nie e-mail ani powód | C | D44 p.14 | ZROBIONE (procedura ręczna) | `11-scenariusz-wdrozenia.md` §7.3, §7.6; P81; VX27 |
 
 ## A06:2025 - Insecure Design
 
@@ -155,10 +156,10 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 4 | throttling IP + blokada konta czasowa | K/C | D30 | ZROBIONE (logowanie, `mfa/verify` i trasy step-up) | `auth.controller.ts`, `mfa.controller.ts` (`limitPerMinute` z `AUTH_THROTTLE_LIMITS`, 5/min/IP dla tras MFA), `backend/src/auth/lockout.service.ts` (`LockoutService`, wspólny licznik dla hasła i kodu); `backend/test/auth.e2e-spec.ts` V15, VE04; `backend/test/mfa.e2e-spec.ts` VE25 ×4, VE26 ×2, VE04 ×2 |
 | 5 | krótki access token, rotowany refresh z wykrywaniem reuse | K | D3 | ZROBIONE | `backend/src/auth/sessions.service.ts` (`refresh`, `handleReuse`); `backend/test/auth.e2e-spec.ts` V09, VE20, VE03 |
 | 6 | unieważnianie sesji: wylogowanie, zmiana/reset hasła, blokada konta | K | D3, D29 | ZROBIONE (wylogowanie, reset, blokada, zmiany MFA; zmiana hasła w E3) | `sessions.service.ts` (`revoke`, `revokeAll`, `revokeOthers`), `jwt-auth.guard.ts`, `mfa.service.ts` (`enable`/`disable`: inne sesje unieważnione; blokada ze step-upu: wszystkie), `admin-accounts.service.ts` (`resetMfa`: wszystkie), `frontend/lib/api-client.ts` (wylogowanie po wygaśnięciu access tokenu: refresh i ponowienie, P51); `backend/test/auth.e2e-spec.ts` V10, V08; `backend/test/mfa.e2e-spec.ts` VE29, VE25; `backend/test/admin-cli.e2e-spec.ts` VE27; `frontend/lib/api-client.test.ts` VX14 |
-| 7 | brak poświadczeń domyślnych i zaszytych w kodzie | P | D13 | PLAN | |
+| 7 | brak poświadczeń domyślnych i zaszytych w kodzie | P | D13 | ZROBIONE | konto admina tylko z `create-admin` z hasłem ze stdin (`backend/test/create-admin-process.e2e-spec.ts` VX04); `.env.example` bez wartości; build frontendu bez sekretów (`12` V43); skan repozytorium: gitleaks w CI (A03 #5) |
 | 8 | weryfikacja `aud`/`iss` JWT; osobne `aud` dla wyzwania MFA | K | D3, D6 | ZROBIONE | `auth.module.ts`; `sessions.service.ts` (`issueMfaChallenge`, `verifyMfaChallenge`: `audience: 'golabex-mfa'`, osobne ciasteczko `__Host-gx_mfa`); `backend/test/auth.e2e-spec.ts` V07; `backend/test/mfa.e2e-spec.ts` V20 (wyzwanie nie działa jako access token, access token nie działa jako wyzwanie) |
-| 9 | potwierdzenie e-maila przed pierwszym logowaniem | P | D29 | ZROBIONE | `auth.service.ts` (`EMAIL_NOT_VERIFIED` po poprawnym haśle, `verifyEmail`); `backend/test/auth.e2e-spec.ts` V13, V18 |
-| 10 | e-mail o blokadzie konta, zmianie hasła i zmianach MFA | K | D22, D6 p.12 | ZROBIONE | `mail.templates.ts` (`account-locked`, `password-changed`, `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used`), `MAIL_LIMITS_PER_HOUR` (szablony MFA 3/h); `mail.service.spec.ts` VE19; `backend/test/auth.e2e-spec.ts` V10; `backend/test/mfa.e2e-spec.ts` VE29, VE25, VE28; `backend/test/admin-cli.e2e-spec.ts` VE27 |
+| 9 | potwierdzenie e-maila przed pierwszym logowaniem | P | D29 | ZROBIONE | `auth.service.ts` (`login`: 401 także dla konta niepotwierdzonego, D47; `verifyEmail`); `backend/test/auth.e2e-spec.ts` V13, V18 |
+| 10 | e-mail o blokadzie konta, zmianie hasła i zmianach MFA | K | D22, D6 p.12 | ZROBIONE | `mail.templates.ts` (`account-locked`, `password-changed`, `mfa-enabled`, `mfa-disabled`, `mfa-recovery-code-used`), `MAIL_LIMITS_PER_WINDOW` (szablony MFA 3/h); `mail.service.spec.ts` VE19; `backend/test/auth.e2e-spec.ts` V10; `backend/test/mfa.e2e-spec.ts` VE29, VE25, VE28; `backend/test/admin-cli.e2e-spec.ts` VE27 |
 | 11 | sprawdzanie haseł w wyciekach (HIBP) | - | D5 | DŁUG | |
 | 12 | ochrona przed powtórzeniem kodu TOTP: ostatni krok czasowy zapisywany warunkowym `UPDATE`; kod z `enable` nie zaloguje drugi raz | K | D6 p.3 | ZROBIONE | `backend/src/auth/mfa.service.ts` (`consumeTotp`: `mfa_last_step < step`, `enable`: `mfaLastStep`); `backend/test/mfa.e2e-spec.ts` V20 (powtórzony kod, kod z `enable`), VE29, VE03 (równoległe użycie tego samego kodu) |
 | 13 | kody zapasowe jednorazowe, wyszukiwane z `user_id`, e-mail do właściciela po użyciu | K | D6 p.4, p.12 | ZROBIONE | `backend/src/auth/mfa.service.ts` (`consumeSecondFactor`: `updateMany` z `userId`, `codeHash`, `usedAt: null`), `auth.service.ts` (`verifyMfa`: `MFA_RECOVERY_CODE_USED`, e-mail z liczbą pozostałych kodów); `backend/test/mfa.e2e-spec.ts` VE28 ×3, VE03; `mfa.crypto.spec.ts` VE28 ×3 |
@@ -178,9 +179,10 @@ czasem, upload plików, przepływy płatności. Błąd projektu nie da się napr
 | 2 | idempotencja zdarzeń (`stripe_events`) i kontrola krzyżowa kwoty | K | D12 | ZROBIONE | `stripe-webhook.service.ts` (`once`, `assess`); `stripe-webhook.e2e-spec.ts` V27, V28; P17, F22 |
 | 3 | mass assignment (CWE-915): `whitelist` + `forbidNonWhitelisted` | K | D17 | ZROBIONE | `app.module.ts` (`whitelist`, `forbidNonWhitelisted`); `backend/test/http-baseline.e2e-spec.ts` D17 |
 | 4 | brak skryptów z obcych CDN (CWE-829/830): fonty i skrypty z własnej domeny, CSP | C | D18 | ZROBIONE | `next/font` serwuje fonty z własnej domeny, CSP `font-src 'self'` w `frontend/proxy.ts` + `frontend/lib/csp.ts` |
-| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21 | PLAN | E0a: lockfile, digest obrazów; Actions i PR w E0b |
+| 5 | integralność buildu: lockfile, obrazy po digest, Actions po SHA, przegląd PR | C | D21, D43 | PLAN | lockfile, digesty i SHA gotowe (A03 #1, #4), CI tylko z `contents: read` i bez sekretów; brakuje ochrony gałęzi `main` z wymaganymi kontrolami (ustawia właściciel repozytorium); PR może zmienić własne kontrole, chroni przegląd (D43) |
 | 6 | deserializacja niezaufanych danych (CWE-502) | - | - | NIE DOTYCZY | tylko `JSON.parse` (nie wykonuje kodu); brak natywnej serializacji obiektów; ochrona przed prototype pollution: `class-transformer` tworzy instancje DTO, nie scala obiektów |
 | 7 | podpisywanie obrazów (cosign) w produkcji | C | - | PLAN | `11-scenariusz-wdrozenia.md` |
+| 8 | odtworzenie bazy z kopii: pełny odczyt pliku, odtworzenie do nowej bazy, unieważnione sesje, powtórzone blokady kont i aukcji (CWE-354, CWE-613) | C | D44 p.14 | ZROBIONE (procedura ręczna, próba lokalna) | `11-scenariusz-wdrozenia.md` §7.3; P80; VX27; jedna kopia na dobę: SD45 |
 
 ## A09:2025 - Security Logging & Alerting Failures
 
@@ -197,7 +199,7 @@ w końcówce aukcji przejdzie niezauważony.
 | 5 | alert e-mail dla zdarzeń `HIGH` z ograniczeniem częstotliwości | K | D15, D41 | ZROBIONE (ograniczenia: SD42) | `backend/src/security-events/security-alerts.service.ts` (F24), `scheduler.service.ts`; VE43; P71 |
 | 6 | panel admina z filtrami dziennika | K | D15 | ZROBIONE | `backend/src/security-events/security-log.service.ts`, `admin-security-events.controller.ts`, `frontend/app/admin/events/page.tsx`; `backend/test/security-log.e2e-spec.ts` VX26, V02 |
 | 7 | `requestId` w logach i odpowiedziach błędów (korelacja) | K | D19 | ZROBIONE | `request-id.ts`, `logger.options.ts`, `all-exceptions.filter.ts`; `backend/test/http-baseline.e2e-spec.ts` V34, D17 |
-| 8 | retencja 90 dni | C | D15 | PLAN | |
+| 8 | retencja 90 dni | C | D15, D44 | ZROBIONE (skrypt; harmonogram na serwerze: SD16) | `db/maintenance/retention.sql`; VX27 ręcznie; `11` §7.2 |
 | 9 | centralny system logów (Loki/ELK), SIEM | - | - | DŁUG | scenariusz wdrożenia |
 
 ## A10:2025 - Mishandling of Exceptional Conditions

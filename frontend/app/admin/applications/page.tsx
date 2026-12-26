@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { EmptyRow, ListFailure, TD, TH } from '@/components/admin-list';
 import {
   type BadgeTone,
@@ -49,8 +49,9 @@ function ApplicationFields({ application }: { application: AdminApplication }) {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr] sm:gap-y-2">
       <dt className="text-muted">Applicant</dt>
-      <dd className="break-all">
-        {application.applicant.displayName} ({application.applicant.email})
+      <dd>
+        <span className="block break-words">{application.applicant.displayName}</span>
+        <span className="block break-all text-sm text-muted">{application.applicant.email}</span>
       </dd>
       <dt className="text-muted">Farm name</dt>
       <dd className="break-words">{application.farmName}</dd>
@@ -154,13 +155,14 @@ function ApplicationsContent() {
   const list = usePagedList<AdminApplication>(`/admin/breeder-applications${listQuery({ status, page })}`);
   const [reviewing, setReviewing] = useState<AdminApplication | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const data = list.data;
 
   useExistingPage(data, page, (next) => viewPath(status, next));
 
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Breeder applications</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">Breeder applications</h1>
       <nav aria-label="Application status" className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-border">
         {STATUSES.map((tab) => (
           <Link
@@ -230,7 +232,7 @@ function ApplicationsContent() {
                         <span className="flex max-w-56 flex-col items-start gap-1">
                           <StatusBadge tone={STATUS_TONES[application.status]}>{APPLICATION_STATUS_LABELS[application.status]}</StatusBadge>
                           {application.decisionReason === null ? null : (
-                            <span title={application.decisionReason} className="w-full truncate text-sm text-muted">
+                            <span title={application.decisionReason} className="line-clamp-3 break-words text-sm text-muted">
                               {application.decisionReason}
                             </span>
                           )}
@@ -250,6 +252,7 @@ function ApplicationsContent() {
       <Dialog
         open={reviewing !== null}
         title={`Application from ${reviewing?.applicant.displayName ?? ''}`}
+        returnFocus={notice === null ? undefined : heading}
         onClose={() => {
           setReviewing(null);
           list.refresh();

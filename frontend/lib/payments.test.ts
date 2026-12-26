@@ -65,8 +65,8 @@ describe('paymentPhase', () => {
 describe('closedNote', () => {
   it('names the deadline only when it has passed', () => {
     const passed = { dueAt: inMs(-HOUR) };
-    expect(closedNote({ ...passed, status: 'PENDING' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET.');
-    expect(closedNote({ ...passed, status: 'EXPIRED' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET. The sale was cancelled.');
+    expect(closedNote({ ...passed, status: 'PENDING' }, NOW, 'Europe/Warsaw')).toBe('The payment window closed on 25 Dec 2026, 12:00 CET.');
+    expect(closedNote({ ...passed, status: 'EXPIRED' }, NOW, 'Europe/Warsaw')).toBe('The payment window closed on 25 Dec 2026, 12:00 CET. The sale was cancelled.');
     expect(closedNote({ dueAt: inMs(HOUR), status: 'EXPIRED' }, NOW)).toBe('The sale was cancelled before the payment deadline.');
   });
 });
@@ -105,6 +105,9 @@ describe('checkoutFailurePlan', () => {
 
   it('says that nothing was charged when the payment page did not open', () => {
     expect(checkoutFailurePlan(failure('PAYMENT_PROVIDER_UNAVAILABLE')).text).toContain("haven't been charged");
+    const processing = checkoutFailurePlan(failure('PAYMENT_PROCESSING'));
+    expect(processing.next).toBe('stay');
+    expect(processing.text).toContain("Don't pay again");
     expect(checkoutFailurePlan(failure('INTERNAL_ERROR', 'req-1')).text).toBe(`${NOT_OPENED} Reference: req-1`);
     expect(checkoutFailurePlan(new TypeError('network')).text).toBe(NOT_OPENED);
   });

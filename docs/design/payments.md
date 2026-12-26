@@ -28,8 +28,10 @@ transakcja 1 (lock: użytkownik FOR SHARE → aukcja → płatność):
   open = payment_checkout_sessions WHERE payment_id AND status = OPEN
   open z adresem i > 1 min do końca          → return { url: open.url }              (CEO-12)
   open bez stripe_session_id i ≥ 31 min      → attempt = open                        (ponowienie po awarii)
-  inne open                                  → EXPIRED
   due_at - clock_timestamp() < 35 min                                                → 409 PAYMENT_WINDOW_CLOSING
+  open z adresem i ≤ 1 min do końca          → poza transakcją sessions.expire (D46):
+      expired → próba EXPIRED i transakcja 1 od nowa; complete → 409 PAYMENT_PROCESSING; brak odpowiedzi → 503
+  open bez stripe_session_id i < 31 min      → EXPIRED                               (adresu nikt nie dostał)
   attempt = INSERT (payment_id, attempt = n + 1, expires_at = clock_timestamp() + 35 min, OPEN)
 poza transakcją:
   session = stripe.checkout.sessions.create({
@@ -50,7 +52,7 @@ odpowiedź { url }
 - Wywołanie Stripe nigdy nie odbywa się pod blokadą wiersza (sieć poza transakcją).
 - Klucz idempotencji pochodzi z zapisanej próby, nie z licznika w pamięci, więc ponowienie po awarii transportu ma
   identyczny klucz i parametry, a Stripe zwraca tę samą sesję (DX-10, ENG-8).
-- Nowa próba powstaje dopiero po wygaśnięciu poprzedniej.
+- Nowa próba powstaje dopiero, gdy zamknięcie poprzedniej potwierdził Stripe (D46, P75).
 - Frontend: `new URL(url).host === 'checkout.stripe.com'` → `window.location.assign(url)`; inaczej ogólny błąd
   z `requestId`.
 
@@ -296,7 +298,7 @@ Kolejność uwagi: ile, do kiedy, przycisk. Historia ofert zostaje pod blokiem.
 | „Pay” | „Opening Stripe…”, przycisk zablokowany | - | 14.4, przycisk wraca | przejście na `checkout.stripe.com` |
 | `/account/won` | 3 wiersze szkieletu | „You haven't won an auction yet.” + „Browse auctions” | `ListFailure` | lista, licznik „3 auctions” |
 | powrót z sukcesem | „Payment processing. This usually takes a few seconds.” | parametr obcy: bez komunikatu | po 60 s: „Still processing. Stripe hasn't confirmed the payment yet. Reference: <paymentId>.” + „Check again”; płatność wygasła: „The payment window closed before Stripe confirmed the payment. Reference: …” | „Payment received. You paid <kwota>.”, lista odświeżona |
-| powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can try again until <termin>.” |
+| powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can still pay.” (termin stoi tuż pod spodem) |
 
 Zwycięzca wg `myPayment.status`: `PENDING` przed terminem → blok zapłaty; `PENDING` po terminie albo `EXPIRED` → „The payment
 window closed on <termin>. The sale was cancelled.”, a przy wygaszeniu przed terminem (blokada konta) „The sale was cancelled
@@ -325,7 +327,7 @@ time. You can list this pigeon again.” Na „My auctions” pod odznaką: „U
 | 2 | wraca następnego dnia | „miałem coś zrobić” | baner z kwotą i terminem, `/account/won` po logowaniu |
 | 3 | klika „Pay” | ostrożność, pieniądze | kwota na przycisku, zapowiedź strony Stripe, tryb testowy |
 | 4 | wraca po zapłacie | „czy przeszło?” | „Payment processing”, potem potwierdzenie z serwera |
-| 5 | rezygnuje na stronie Stripe | wahanie | „You can try again until …”, przycisk obok |
+| 5 | rezygnuje na stronie Stripe | wahanie | „You can still pay”, termin i przycisk obok |
 | 6 | spóźnia się | rozczarowanie | jedno zdanie z datą, bez przycisku, który by nie zadziałał |
 
 ### 14.6. Responsywność i dostępność

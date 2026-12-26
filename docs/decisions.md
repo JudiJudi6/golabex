@@ -49,7 +49,9 @@ publikowany poza Caddy, więc `X-Forwarded-For` pochodzi zawsze z jednego zaufan
 
 **Uzupełnienie (przegląd 2026-12-23, CEO-3).** Frontend Next.js nie ma Server Actions ani Route Handlers (zakaz
 całkowity): brak plików `route.{ts,tsx,js,jsx,mjs}`, katalogu `pages/api`, importów z `next/headers` i dyrektywy
-`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Pilnuje tego krok CI. Uzasadnienie: frontend bez logiki
+`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Od E8 także brak `instrumentation.*` i generowanych tras metadanych
+(`sitemap.ts`, `robots.ts`, `manifest.ts`, `opengraph-image.tsx` itp.; pliki statyczne są dozwolone). Pilnuje tego krok CI, poza stroną
+`async`, która sama woła `fetch` na serwerze: tej kontrola nie wykrywa (D43). Uzasadnienie: frontend bez logiki
 i sekretów (granica zaufania TB2 jest tylko jedna). Podatności React Server Components (CVE-2025-55182 i pokrewne)
 łagodzi wersja react/next, nie ten zakaz (`10-komponenty-i-cve.md`).
 
@@ -93,7 +95,8 @@ sesji). Bezstanowy JWT nie da się unieważnić przed wygaśnięciem (wylogowani
    tokenu to jedno warunkowe `UPDATE … SET used_at = now() WHERE id = $1 AND used_at IS NULL` z kontrolą liczby
    wierszy (ENG-3). Frontend serializuje odświeżanie między kartami przez Web Locks API (`navigator.locks.request`),
    bez nowej zależności (CEO-11).
-5. Wylogowanie unieważnia sesję w bazie. Zmiana i reset hasła unieważniają wszystkie sesje użytkownika.
+5. Wylogowanie unieważnia sesję w bazie. Reset hasła unieważnia wszystkie sesje użytkownika, zmiana hasła wszystkie poza
+   bieżącą (użytkownik właśnie podał w niej stare hasło).
 6. O MFA sesji decyduje `sessions.mfa` z bazy, czytane przez guard przy każdym żądaniu (`request.user.mfa`), więc po
    `mfa/enable` bieżąca sesja od razu ma dostęp do tras admina (ENG-29). Regułę „admin bez MFA → 403 `MFA_REQUIRED`”
    egzekwuje `RolesGuard` od E3 (poprawka E2: zamiast osobnego `MfaGuard`, D6 p.8).
@@ -143,7 +146,8 @@ ochrony; zapisane w `13-dlug-bezpieczenstwa.md` jako opcja wzmocnienia).
    starcie) i nie może zawierać części lokalnej e-maila użytkownika (bez rozróżniania wielkości liter), gdy ta ma co
    najmniej 4 znaki; krótsza nie jest sprawdzana, bo odrzucałaby zwykłe hasła (uściślenie z przeglądu E1, R4).
 3. Weryfikacja przy logowaniu w czasie stałym względem istnienia konta: gdy konta nie ma, i tak liczymy
-   Argon2id na stałym, fałszywym hashu (brak wycieku istnienia konta przez czas odpowiedzi).
+   Argon2id na stałym, fałszywym hashu. Samo to nie wystarcza: pomiar w E8 pokazał różnicę z pracy w bazie, więc nieudane
+   odpowiedzi mają dolny próg czasu (D45).
 
 **Odrzucone.** bcrypt (limit 72 bajtów, OWASP wskazuje Argon2id jako pierwszy wybór); reguły złożoności
 (NIST 800-63B odradza); sprawdzanie w Have I Been Pwned (dodatkowa zależność zewnętrzna i decyzja „co gdy API nie
@@ -363,7 +367,7 @@ publiczny bucket (zdjęcia zablokowanych aukcji pod stałym adresem); przechowyw
 **Uzupełnienie (przegląd E6, 2026-12-25).**
 1. Sesja żyje 35 min, nie 30. Stripe liczy minimum 30 min od chwili utworzenia sesji u siebie, a my zapisujemy
    `expires_at` wcześniej, więc „dokładnie 30” byłoby odrzucane przy każdym opóźnieniu i przy każdym ponowieniu.
-2. Próba bez `stripe_session_id` jest ponawiana (ten sam klucz i parametry), dopóki zostało jej co najmniej 31 min.
+2. (Zmienione w D46: próba z adresem jest zastępowana dopiero po zamknięciu jej w Stripe.) Próba bez `stripe_session_id` jest ponawiana (ten sam klucz i parametry), dopóki zostało jej co najmniej 31 min.
    Potem dostaje `EXPIRED` i powstaje nowa. Ewentualna sesja po stronie Stripe jest nieszkodliwa: jej adres nie
    trafił do kupującego.
 3. Kolejność: otwarta sesja z adresem wraca zawsze; dopiero przed założeniem nowej sprawdzamy, czy do `due_at` zostało
@@ -552,7 +556,8 @@ Fonty przez `next/font` (pliki serwowane z własnej domeny, bez CDN).
 4. Operacje wieloetapowe (oferta, zamknięcie aukcji, webhook) w transakcji; błąd = rollback całości. Odrzucenie
    z powodu reguły nie jest wyjątkiem z wnętrza callbacku: transakcja zwraca obiekt wyniku, wyjątek HTTP powstaje po
    niej, a zapisy ścieżki odrzucenia (licznik prób, `locked_until`, zdarzenia) są commitowane osobno (ENG-4).
-   Błędy blokad: P2028 i 55P03 → 503 `SERVICE_BUSY` z `Retry-After`, 40P01 → jedno ponowienie, potem 503 (ENG-15).
+   Błędy blokad: P2028 i 55P03 → 503 `SERVICE_BUSY` z `Retry-After` na każdej trasie (globalny filtr, D49 p.7), 40P01 → jedno
+   ponowienie w `lockingTransaction`, potem 503 (ENG-15).
 5. Wywołania zewnętrzne z timeoutem; błąd e-maila nie wycofuje oferty (e-mail wysyłany po commicie), błąd
    zapisu zdarzenia bezpieczeństwa jest logowany, a operacja chroniona (np. logowanie) kończy się odmową.
 6. `process.on('unhandledRejection')` loguje i kończy proces (Docker go podniesie), zamiast działać
@@ -608,9 +613,10 @@ debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (
 ponowienie; uściślenie z przeglądu E1, R1: jeden kod wysyłki dla obu transportów i jedna zależność mniej). Wywoływany po
 zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią HTTP (ENG-10, ENG-22). Błąd wysyłki
 logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
-Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
+Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3 na 30 min, `outbid` 10/h)
 oraz dzienny budżet całkowity z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`),
-żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14).
+żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 budżet dzieli się na trzy osobne pule,
+a e-maile, które da się wywołać masowo, mają najwyżej połowę.
 Treść e-maili: szablony tekstowe + prosty HTML budowany z escapowanych wartości; linki budowane wyłącznie
 z `APP_ORIGIN` (nigdy z nagłówka `Host`, CWE-640 / host header injection w resecie hasła).
 Rejestracja istniejącego e-maila wysyła e-mail „ktoś próbował założyć konto”, odpowiedź API identyczna (D30).
@@ -721,7 +727,7 @@ zapytania i tak zniknęłaby przed zamknięciem. Kwota płatności to `current_p
 
 Konto ma status `PENDING_VERIFICATION`, `ACTIVE` albo `BLOCKED`. Zablokowanie przez admina unieważnia wszystkie
 sesje i działa natychmiast (D3 p. 3). Zablokowany nie zaloguje się (ten sam ogólny komunikat co przy złym haśle).
-Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzenie dopiero po poprawnym haśle.
+Niepotwierdzony e-mail: ten sam ogólny błąd (zmienione w D47; osobny komunikat zdradzał, czy adres był wolny).
 
 **Uzupełnienie (przegląd 2026-12-23).**
 1. `forgot-password` działa także dla konta `PENDING_VERIFICATION`; udany reset ustawia `ACTIVE`,
@@ -747,9 +753,10 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
 **Decyzja.**
 1. Rejestracja, „zapomniałem hasła”, ponowne wysłanie weryfikacji: zawsze ta sama odpowiedź `202` niezależnie od
    istnienia konta; różnica idzie wyłącznie e-mailem do właściciela adresu.
-2. Logowanie: zawsze `Invalid email or password` (zły e-mail, złe hasło, zablokowane konto); czas stały (D5 p. 3).
+2. Logowanie: zawsze `Invalid email or password` (zły e-mail, złe hasło, konto zablokowane albo niepotwierdzone, D47); dolny próg
+   czasu odpowiedzi (D45).
 3. Limity (`@nestjs/throttler`, pamięć procesu, IP brane z `X-Forwarded-For` ustawianego **tylko** przez Caddy,
-   `trust proxy` = 1 hop): globalnie 100 żądań/min/IP; `/auth/login`, `/auth/mfa/verify` 5/min/IP;
+   `trust proxy` = 1 hop, dla IPv6 prefiks /64, D49): domyślnie 100 żądań/min na trasę i IP; `/auth/login`, `/auth/mfa/verify` 5/min/IP;
    rejestracja i reset 3/min/IP; oferty 10/min/użytkownik; upload 20/h/użytkownik; zgłoszenia 10/dzień. Limity per
    użytkownik liczy `UserThrottlerGuard` po uwierzytelnieniu (D14), więc dwóch użytkowników za jednym IP ma osobne
    limity ofert (ENG-9). Testy e2e nie wyłączają throttlera: magazyn limitów resetowany między testami, osobne testy
@@ -758,8 +765,8 @@ Niepotwierdzony e-mail: logowanie zwraca ogólny błąd z prośbą o potwierdzen
    do właściciela, zdarzenie `WARN`. Blokada czasowa, nie stała (nie robimy z niej narzędzia DoS na cudze konta).
    Okno liczone od `users.failed_login_window_start`: gdy starsze niż 15 min, licznik startuje od zera; inkrementacja
    jednym `UPDATE … RETURNING` (ENG-3, ENG-25). Porażki MFA liczą się do tego samego licznika.
-5. Rejestracja na istniejący e-mail też liczy Argon2id hasła, a e-maile nie są wysyłane przed odpowiedzią, więc czas
-   odpowiedzi nie zdradza istnienia konta; pozostała różnica (zapis do bazy) opisana w `09` (ENG-10).
+5. Rejestracja na istniejący e-mail też liczy Argon2id hasła, a e-maile nie są wysyłane przed odpowiedzią. Pozostałą różnicę
+   (zapis do bazy) zakrywa dolny próg czasu odpowiedzi (D45, ENG-10).
 
 **OWASP.** A07 (CWE-307, CWE-204), API4:2023, API6:2023.
 
@@ -784,7 +791,8 @@ staje się nieważna, gdy szkic leży kilka dni, i oznacza czas wybrany przez kl
    `ACTIVE`, `AWAITING_PAYMENT`.
 6. Widoczność rozstrzyga jedna czysta funkcja `canViewAuction(auction, viewer)` (DRAFT tylko właściciel; BLOCKED
    i CANCELLED właściciel i admin; reszta publicznie), używana przez szczegóły, historię ofert, podpisywanie zdjęć,
-   WS `join`, checkout i katalog (ENG-19).
+   WS `join`, checkout i katalog (ENG-19). Wyjątek: `GET /account/bids` i `GET /account/won` pokazują licytującemu i zwycięzcy tytuł i
+   status ich własnej aukcji także po blokadzie lub anulowaniu, bez zdjęć i opisu; inaczej wpis znikałby bez wyjaśnienia.
 7. Publikacja najpierw blokuje wiersz sprzedawcy (`SELECT status FROM users … FOR SHARE`) i odmawia 401, gdy konto
    nie jest `ACTIVE` (/review E4). Guard sprawdza konto przed transakcją, a blokada konta (D29, D34) przełącza tylko
    aukcje `ACTIVE`. Bez wspólnej blokady szkic opublikowany w trakcie blokady konta zostawał aktywną aukcją
@@ -1075,12 +1083,13 @@ więc odwrotna zależność tworzy cykl.
 3. Treść: typ (stała z kodu), liczba, czas pierwszego i ostatniego, `requestId` ostatniego, link do panelu z filtrem. Bez `details`, IP
    i danych użytkownika: skrzynka pocztowa nie jest drugim dziennikiem.
 4. `security-alert` nie zużywa dziennego budżetu e-maili i nie jest przez niego wstrzymywany. Inaczej atakujący najpierw
-   wyczerpałby budżet (np. rejestracjami), a potem działał bez alertu. Własny limit: 10 min na typ i 60/h na skrzynkę.
+   wyczerpałby budżet (np. rejestracjami), a potem działał bez alertu. Własny limit: 10 min na typ i 60 dostarczonych/h na skrzynkę (D48).
 5. Odbiorca: `SECURITY_ALERT_EMAIL` przy `resend` (wymagany), stały adres lokalny przy `mailpit`.
 6. `EMAIL_FAILED` ma poziom `WARN`, więc nieudany alert nie tworzy następnego alertu.
 
 **Ograniczenia (SD42).** Pamięć zgłoszonych id znika przy restarcie: możliwy jeden powtórzony alert z ostatnich 15 min. Przy wielu
-instancjach alerty się powielają. Backend wyłączony ponad 15 min nie zgłosi starszych zdarzeń (zostają w dzienniku).
+instancjach alerty się powielają. Backend albo dostawca poczty niedostępny ponad 15 min oznacza brak alertu o starszych zdarzeniach
+(zostają w dzienniku).
 
 **Odrzucone.** Wysyłka w `record()` (zdarzenia wycofane i z CLI); trigger `NOTIFY` w bazie (drugi mechanizm obok harmonogramu);
 tabela wysłanych alertów (zmiana schematu dla jednego możliwego duplikatu).
@@ -1119,3 +1128,294 @@ wewnętrzną (kolejna treść, która może wyciec do sprzedawcy przez pomyłkę
 **Weryfikacja.** VE38-VE42, VE44.
 
 **OWASP.** A01, A06, A09.
+
+---
+
+## D43 - CI na GitHub Actions: co blokuje scalenie i jak traktujemy znane podatności narzędzi -> PRZYJĘTE (2026-12-26, etap E0b)
+
+**Problem.** D21 p.5 wymaga `pnpm audit --audit-level=high`. Cztery ostrzeżenia `high` są znane i dotyczą tylko CLI Prismy (SD31), więc
+kontrola albo zawsze świeci na czerwono (i nikt jej nie czyta), albo ktoś ją wyłącza w całości. Drugi problem: samo CI jest celem
+ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z dostępem do repozytorium.
+
+**Decyzja.**
+1. **Audyt w dwóch krokach.** `pnpm audit --prod --ignore-workspace`: zależności produkcyjne, każdy poziom blokuje, a
+   `--ignore-workspace` pomija listę wyjątków, więc wyjątek dla narzędzia nigdy nie zasłoni podatności w produkcji. Potem
+   `pnpm audit --audit-level=high`: całość, `high` i `critical` blokują poza listą `audit.ignore` w `pnpm-workspace.yaml`. Na liście są
+   wyłącznie identyfikatory GHSA (nigdy pakiet ani poziom), każdy z oceną w `10` §4 i terminem w SD31. Log podaje liczbę pominiętych.
+   `moderate` w narzędziach wypisujemy, ale nie blokują (D21 p.5).
+2. `pnpm audit signatures`: podpisy rejestru npm dla wszystkich pakietów z lockfile'a. SBOM CycloneDX z `pnpm sbom`, bez nowego narzędzia.
+3. **Uprawnienia.** `permissions: contents: read` dla całego workflow, `persist-credentials: false`, zdarzenia `pull_request` i `push` na `main`.
+   Żadnych sekretów repozytorium i nigdy `pull_request_target`: PR z forka wykonuje cudzy kod, więc nie może dostać nic wartościowego.
+4. **Tylko akcje z organizacji `actions`**, przypięte po pełnym SHA (tabela w `10` §2.5). gitleaks to obraz po digest, uruchamiany bez sieci i z
+   repozytorium tylko do odczytu. Bez pamięci podręcznej zależności: zatruty cache przenosi się między przebiegami.
+5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę `pnpm`, a nie tylko inną wersję. Skrót obejmuje tylko tę paczkę:
+   od pnpm 12 to program startowy, który osobno pobiera binarkę (`@pnpm/exe.*`) i sam sprawdza jej sumę i podpis rejestru npm.
+6. **E2e na bazie z `docker-compose.yml`**, nie na `services:` w workflow: ten sam digest, skrypt ról i utwardzenie, bez drugiej kopii digestu.
+   Hasła losuje `pnpm env:init` na maszynie CI. Dwa shardy to dwie osobne maszyny, każda ze swoim Postgresem.
+   Healthcheck Postgresa pyta po TCP (`-h 127.0.0.1`): w czasie inicjalizacji obraz uruchamia tymczasowy serwer tylko na gnieździe, więc
+   dotychczasowa kontrola zgłaszała gotowość, zanim baza przyjmowała połączenia.
+   E2e nie wychodzi do sieci: `backend/test/block-fetch.ts` zastępuje `fetch` odrzuceniem, a testy podstawiają własne odpowiedzi. Wcześniej
+   testy bez atrapy poczty pytały DNS o `mailpit`; w kontenerze trwało to ponad 2 s na e-mail i 11 testów padało na limicie 5 s.
+7. **VX05 i VX06**: `scripts/check-frontend.mjs` jako część `pnpm lint` odrzuca to, czego ESLint nie widzi: pliki `route.*`, `pages/`,
+   `middleware.*`, `instrumentation.*`, generowane trasy metadanych, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki
+   JavaScript, których reguły ESLint nie obejmują. ESLint odrzuca surowy HTML nie tylko jako atrybut JSX: także `dangerouslySetInnerHTML` jako
+   pole obiektu (spread, `createElement`), przypisanie do `innerHTML`/`outerHTML` i `insertAdjacentHTML`. ESLint dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
+8. **gitleaks działa dwa razy:** `git` na wszystkich zwykłych commitach i `dir` na bieżących plikach. Tryb `git` nie widzi zmian zrobionych dopiero w
+   commicie scalającym (np. klucz wklejony przy rozwiązywaniu konfliktu), a `dir` je widzi, dopóki są w plikach.
+   `--ignore-gitleaks-allow` wyłącza dopisek `gitleaks:allow`, więc wyjątki są tylko w `.gitleaksignore`. Jest tam jeden fałszywy alarm (sam
+   nagłówek JWT w przykładach z `06`), po dokładnym odcisku (plik + reguła + wiersz, w historii także commit), a nie jako wyjątek dla pliku lub reguły.
+   Gdy wiersz w `06` się przesunie, skan `dir` zgłosi go ponownie: wtedy poprawiamy numer.
+9. Dependabot: npm, Actions, Dockerfile i compose, raz w tygodniu, `cooldown` 3 dni jak `minimumReleaseAge`. Wersje główne obrazów `node` i `postgres`
+   pominięte: Node jest przypięty w `engines`, a zmiana wersji Postgresa wymaga migracji danych.
+
+**Ograniczenia.** SBOM i audyt obejmują npm, nie pakiety systemowe w obrazach (Trivy i OSV w E8, V45). Dependabot nie widzi digestu gitleaksa w
+poleceniu `docker run`: aktualizacja ręczna. Workflow nie wymusza sam siebie: blokadę scalenia daje dopiero ochrona gałęzi `main`
+z wymaganymi kontrolami, ustawiana przez właściciela repozytorium. Poprawki bezpieczeństwa Dependabota omijają `cooldown`, ale nie
+`minimumReleaseAge`: świeża wersja nadal wymaga procedury wyjątku z D21.
+Sekret dodany w jednym commicie scalającym i usunięty przed uruchomieniem CI nie zostanie wykryty przez żaden z dwóch skanów.
+Reguły frontu to analiza składni: nie wykryją strony `async` wołającej `fetch` na serwerze ani nazwy właściwości złożonej w trakcie działania.
+Skutek ogranicza brak sekretów we froncie i sieć `web` bez wyjścia (D2, D25) oraz CSP (D18).
+
+**Ryzyko resztkowe.** PR może zmienić sam `ci.yml`, `.gitleaksignore`, `audit.ignore` albo skrypty kontroli i w ten sposób zazielenić własne
+kontrole; wymagane kontrole tego nie zatrzymają. Chroni przed tym tylko przegląd: zmiana w tych plikach wymaga osobnego uzasadnienia w PR.
+`CODEOWNERS` nie dodajemy, bo scala jedno konto, więc wymóg zgody właściciela nie dałby drugiej pary oczu.
+
+**Odrzucone.** `--audit-level=critical` albo `continue-on-error` (ukrywa też nowe podatności); sam `--prod` (narzędzia budują obraz, więc nowa
+podatność w nich też ma zatrzymać scalenie); `pnpm/action-setup`, `gitleaks-action`, generatory SBOM (kolejne akcje firm trzecich, a
+wystarcza corepack, obraz i pnpm); nadpisanie wersji `mysql2` i `effect` przez `overrides` (inne wersje niż te, z którymi wydano Prismę).
+
+**Weryfikacja.** V45, VX05, VX06.
+
+**OWASP.** A03 (CWE-1395, CWE-1104), A08 (CWE-494, CWE-829), A02 (CWE-798 przez skan sekretów).
+
+---
+
+## D44 - Produkcja jako nadpisanie compose: jedna domena, TLS i HSTS w Caddy, tylko porty 80/443 -> PRZYJĘTE (2026-12-26, E8)
+
+**Problem.** `docker-compose.yml` jest lokalny: HTTP na `127.0.0.1`, Mailpit bez uwierzytelnienia, certyfikaty w tmpfs, tryb i origin
+z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z lokalnych wartości nie może do niej przejść.
+
+**Decyzja.**
+1. `docker-compose.prod.yml` jest nadpisaniem `docker-compose.yml`, nie kopią: utwardzenie, sieci, role bazy i kolejność startu (D25) mają
+   jedno źródło. `mailpit`, `stripe` i sieć `mail` są usunięte (`!reset`), więc nie włączy ich nawet `--profile stripe`.
+   Wymaga Compose ≥ 2.24.4 (`!override`).
+2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
+   Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
+3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. `http://…` albo ścieżka w
+   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. W produkcji przechodzi tylko
+   `https://` i jedna nazwa domeny z kropką: lista po przecinku, `*`, adres IP i kropka na końcu dawałyby linki w e-mailach pod zły adres.
+   **Port też jest odrzucany:** przy `<domena>:80` Caddy podawał stronę po HTTP, bez TLS i HSTS (zmierzone, `11` §10). Zalogować się nie dało (`Origin` z
+   `http://` → 403, ciasteczka `Secure`), ale formularz wysyłał hasło otwartym tekstem. Chroni to pierwszy start: gdy backend już działa, a
+   ktoś odtworzy sam kontener Caddy z innym adresem, backend tego nie zobaczy, więc smoke test z `11` §7.1 sprawdza przekierowanie i HSTS.
+4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
+   warstwą jest `parseConfig` (D19), który sprawdza też format.
+5. **Jeden `Caddyfile`** dla obu środowisk. Z nazwą domeny Caddy sam pobiera certyfikat (ACME), przekierowuje HTTP → HTTPS (308) i przyjmuje
+   tylko TLS 1.2 i 1.3. HSTS `max-age=31536000; includeSubDomains` jest dodawany warunkowo (`protocol https`), bo RFC 6797 §7.2
+   zabrania wysyłać go po HTTP; lokalnie nagłówka nie ma. Bez `preload`: wpis na listę przeglądarek trudno cofnąć.
+6. Tylko HTTP/1.1 i HTTP/2. HTTP/3 wymagałby otwarcia 443/udp i nic nam nie daje.
+7. Publikowane są tylko `0.0.0.0:80` i `0.0.0.0:443`. Jawny IPv4: sieci Dockera są IPv4, więc ruch IPv6 przeszedłby przez proxy
+   Dockera i wszyscy klienci IPv6 mieliby adres bramy, czyli wspólny limit per IP (D30). Domena ma tylko rekord A.
+8. Caddy nadal działa jako 65534 bez capabilities. Klucze TLS i konto ACME są w wolumenie `caddy_data` (w tmpfs każdy restart prosiłby o nowy
+   certyfikat i wyczerpał limity Let's Encrypt). Nowy wolumen należy do roota, więc jednorazowy kontener `caddy-data` bez sieci, tylko z
+   `CAP_CHOWN`, zmienia właściciela.
+9. Obrazy mają tag `APP_VERSION` (tag gita), żeby wycofanie było uruchomieniem poprzedniego obrazu, a nie budowaniem.
+10. Limity `cpus` i `pids_limit` obok `mem_limit`; logi `json-file` 5 × 10 MB na kontener, żeby zalew żądań nie zapełnił dysku bazy.
+    Dziennik bezpieczeństwa jest w bazie (D15), więc rotacja go nie skraca.
+11. Caddy nie zapisuje logu dostępu: żądania API loguje backend z `requestId` i redakcją (D15 p.4).
+12. Retencja z D15 p.6 to `db/maintenance/retention.sql`: jedna transakcja, trigger dziennika wyłączony tylko w niej, uruchamiana z
+    crona hosta przez superusera w kontenerze bazy. Rola aplikacji nadal nie może kasować dziennika; `golabex_migrator` jako właściciel
+    tabeli może wyłączyć trigger (SD15), dlatego backend nie zna jego hasła (D16).
+13. `create-admin` uruchamia się z `AppModule`, a nie z własną listą modułów. Poprzednia lista nie miała `ThrottlerModule`, którego od E5
+    wymaga gateway WebSocket, więc polecenie nie startowało i nie dało się założyć pierwszego administratora. Zadania cykliczne nie ruszają w
+    poleceniu, bo `SchedulerService.start()` woła tylko `main.ts`. Przed powtórką chroni test, który uruchamia zbudowany program (VX04).
+14. **Kopię odtwarza się do nowej bazy**, a nazwy zamienia dopiero po pełnym odczycie pliku i udanym `pg_restore --exit-on-error`. Odtwarzanie na
+    żywą bazę najpierw kasuje tabele, więc ucięta kopia zostawiała pustą bazę bez triggera i kluczy obcych (P80). Przed startem backendu
+    wszystkie sesje są unieważnione, a blokady kont i aukcji, zmiany haseł i MFA od czasu kopii powtórzone: kopia pamięta stan sprzed nich.
+    Blokad aukcji nie można odłożyć do panelu: harmonogram zamyka zaległe aukcje od razu po starcie, więc zablokowane oszustwo mogłoby
+    znaleźć zwycięzcę i zostać opłacone. **Polecenia utrzymania dostają z bazy tylko UUID**, nigdy e-mail, tytuł ani powód: poprawny
+    adres może zawierać `` ` `` albo `$(…)`, a polecenia wkleja się w powłoce roota (P81).
+15. Polecenia utrzymania to bloki `( set -euo pipefail … )` w `11` §7, nie skrypty: przerywają się na pierwszym błędzie, a czytelnik widzi każdy
+    krok. Aktualizacja i wycofanie odtwarzają kontener Caddy, bo Compose nie zauważa zmiany treści montowanego `Caddyfile`.
+16. **Migracja rusza przed podmianą kontenerów**, na działającej starej wersji. `docker compose up` najpierw usuwa stary backend, a dopiero potem
+    czeka na `migrate`, więc nieudana migracja kładła stronę, a wycofanie też się nie udawało: Prisma odmawia pracy (`P3009`), dopóki
+    nieudana migracja nie jest oznaczona. Prisma nie cofa też częściowo wykonanego pliku, więc każda nowa migracja ma własne `BEGIN` i
+    `COMMIT`. Zmierzone na osobnym stosie (`11` §10).
+
+**Odrzucone.** Osobny `Caddyfile` produkcyjny (dwie kopie tras i limitów ciała, które się rozjadą); `APP_ORIGIN` jako osobna zmienna w
+produkcji (rozjazd z domeną albo `http://` po cichu wyłącza HTTPS); Caddy jako root z `NET_BIND_SERVICE` (niepotrzebne: Docker pozwala zwykłym
+użytkownikom otwierać niskie porty w kontenerze); własny obraz Caddy tylko dla właściciela katalogu (kolejny obraz do aktualizowania);
+Cloudflare przed Caddy w tej konfiguracji (bez `trusted_proxies` wszyscy klienci mieliby adres Cloudflare; warunki w `11` §4);
+`pg_restore --clean` na żywej bazie (nie ma powrotu po błędzie w połowie); `docker system prune` po aktualizacji (usuwa obrazy do wycofania).
+
+**Weryfikacja.** VX27, VX04; kroki i wyniki w `11` §10.
+
+**OWASP.** A02 (CWE-1188), A04 (CWE-319, CWE-523), A09.
+
+---
+
+## D45 - Dolny próg czasu odpowiedzi zamiast „prawie stałego" czasu -> PRZYJĘTE (2026-12-26, pomiar E8)
+
+**Problem.** D5 p.3 i D30 p.5 zakładały, że atrapa Argon2id i e-mail po odpowiedzi wystarczą, żeby czas nie zdradzał istnienia
+konta. Pomiar (V14, `12` §3.9) pokazał, że nie: `forgot-password` 14,8 ms dla istniejącego i 4,4 ms dla nieistniejącego adresu
+(jedna próba rozróżnia je w 99,8% przypadków), rejestracja 31 i 44 ms (91%), nieudane logowanie 33 i 28 ms (69%). Różnicę robi praca
+w bazie: transakcja, blokada wiersza, zapis zdarzenia.
+
+**Decyzja.**
+1. `register`, `resend-verification` i `forgot-password` odpowiadają nie wcześniej niż 300 ms od startu, także przy błędzie
+   (`withResponseFloor`, `common/http/response-floor.ts`).
+2. `login` trzyma tak samo tylko **nieudane** odpowiedzi (`withFailureFloor`). Udane logowanie samo mówi, że konto istnieje,
+   więc opóźnianie go niczego nie chroni.
+3. Atrapa Argon2id zostaje. Bez niej praca dla nieistniejącego konta byłaby dużo krótsza i pod obciążeniem różnica wychodziłaby
+   ponad próg.
+4. Próg to stała w kodzie, około 7 razy większa niż najwolniejsza mediana z pomiaru. Żądanie czekające kosztuje jeden
+   timer, a limity per IP (D30 p.3) działają przed nim.
+
+**Ograniczenie (SD27).** Gdy sama praca trwa dłużej niż próg (kolejka Argon2id przy ataku, wolna baza), różnica znów jest widoczna.
+
+**Odrzucone.** Losowe opóźnienie (uśrednia się po kilkudziesięciu próbach); wykonywanie całej pracy po odpowiedzi (`202` mimo
+niedziałającej bazy, a logowania i tak nie da się tak zrobić); sztuczne zapisy do bazy dla nieistniejących kont (zaśmiecają dziennik i
+trzeba je utrzymywać zgodne z prawdziwą ścieżką).
+
+**Weryfikacja.** V14.
+
+**OWASP.** A07 (CWE-208, CWE-204).
+
+---
+
+## D46 - Nowa sesja Stripe dopiero po potwierdzeniu, że poprzednia jest zamknięta -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Problem.** Gdy poprzedniej sesji zostawało najwyżej 60 s, checkout oznaczał ją w bazie jako `EXPIRED` i tworzył następną, nie pytając
+Stripe. Jeśli kupujący zapłacił poprzednią, a webhook się spóźnił, mógł zapłacić drugi raz. Jeśli nie zapłacił drugi raz,
+wygaszanie pytało już tylko o nową sesję i opłacona aukcja kończyła jako `UNPAID`.
+
+**Decyzja.** (uzupełnia D12)
+1. Przed utworzeniem następnej sesji `CheckoutService` wygasza poprzednią w Stripe, poza transakcją. `expired` → zapis `EXPIRED` i nowa
+   sesja. `complete` → 409 `PAYMENT_PROCESSING`, bez nowej sesji. Brak odpowiedzi → 503 `PAYMENT_PROVIDER_UNAVAILABLE`.
+2. Niezmiennik: `EXPIRED` przy próbie z `stripe_session_id` znaczy, że zamknięcie potwierdził Stripe. Dlatego wygaszanie płatności może
+   pytać tylko o próby `OPEN`.
+3. Próba bez `stripe_session_id` jest zastępowana od razu: jej adresu nikt nie dostał, więc nikt jej nie opłaci. Jeśli równoległe
+   żądanie zdąży w tej chwili zapisać jej sesję, zamknięcie nie trafia w żaden wiersz i checkout odpowiada 503 `SERVICE_BUSY` bez nowej
+   sesji. Ponowione żądanie zwróci adres z zapisanej próby.
+
+**Odrzucone.** Pytanie Stripe tylko przy wygaszaniu płatności (naprawia `UNPAID`, zostawia podwójną zapłatę); wywołanie Stripe w
+transakcji (blokada wiersza na czas żądania do cudzego serwera).
+
+**Weryfikacja.** VE09. **OWASP.** A06 (CWE-367, CWE-841), A10.
+
+---
+
+## D47 - Odzyskiwanie i zakładanie konta bez wycieku i bez blokowania cudzego konta -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Decyzja.** (zmienia D29 p.1, D30 p.1-2; uzupełnia D33)
+1. **Logowanie na niepotwierdzone konto daje zwykłe 401 `INVALID_CREDENTIALS`.** Wcześniej 403 `EMAIL_NOT_VERIFIED` po poprawnym haśle
+   zdradzało istnienie konta: atakujący rejestrował cudzy adres z własnym hasłem i logował się nim. 403 znaczyło „adres był wolny",
+   401 „konto już było". Kod znika z rejestru, zdarzenie `LOGIN_FAILED` ma `reason: pending`. Ekran logowania przy każdym 401 podpowiada
+   potwierdzenie adresu.
+2. **Nowy link nie unieważnia poprzednich.** Wcześniej cztery prośby o reset dla cudzego adresu unieważniały ostatni dostarczony link, a
+   czwarty e-mail zatrzymywał limit 3/h, więc obcy człowiek mógł trwale odciąć właściciela od odzyskania konta. Linki wygasają po
+   30 min (reset) i 24 h (weryfikacja); użycie jednego unieważnia wszystkie tego samego rodzaju.
+3. **Sesja z hasła powstaje po ponownym sprawdzeniu konta pod blokadą wiersza.** Hash hasła, status `ACTIVE` i brak MFA muszą być takie
+   same jak przy weryfikacji. Bez tego logowanie czekające w kolejce Argon2id przeżywało reset hasła. Zapis przeliczonego hasha
+   jest warunkowy względem starego.
+   Zmiana hasha w trakcie logowania zawsze kończy się 401, także wtedy, gdy zmieniło go równoległe logowanie po zmianie parametrów
+   Argon2id. Ponowna próba się powiedzie.
+4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd. Brak sesji oznacza tylko 401
+   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie, także przy sprawdzaniu sesji po powrocie do karty. Gdy nie uda się już pierwsze
+   sprawdzenie, strona wymagająca konta pokazuje „Try again” zamiast odsyłać do logowania. Po zalogowaniu i po wykryciu innego konta
+   w tej samej przeglądarce strona ładuje się od nowa, żeby dane poprzedniego użytkownika nie zostały na ekranie.
+5. **Okno limitu e-maili z resetem jest równe życiu linku (30 min).** Przy oknie 60 min trzy obce prośby co godzinę zostawiały właściciela
+   przez pół godziny bez ważnego linku i bez możliwości zamówienia nowego. Teraz odmowa wysyłki znaczy, że w skrzynce są trzy linki,
+   które jeszcze działają. E-mail, którego dostawca nie przyjął, nie zużywa limitu.
+6. Użycie linku zaczyna się od blokady wiersza konta, więc dwa linki użyte naraz czekają na siebie, zamiast się zakleszczyć.
+
+**Ograniczenie (SD43).** Właściciel adresu, który kliknie link weryfikacyjny do konta założonego przez kogoś innego, aktywuje konto z
+hasłem tej osoby. Odzyska je resetem hasła, o ile tamta osoba nie włączyła wcześniej MFA; wtedy pomoże tylko operator (`create-admin --reset-mfa` działa dla
+każdego konta). Podpowiedź na ekranie logowania („potwierdź adres”) może
+do takiego kliknięcia zachęcić.
+
+**Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
+
+**Weryfikacja.** V13, V18, VE45, VE46, VX14. **OWASP.** A07 (CWE-204, CWE-640, CWE-367).
+
+---
+
+## D48 - Budżet e-maili z rezerwą i alert zgłoszony dopiero po dostarczeniu -> PRZYJĘTE (2026-12-26, niezależny przegląd E8)
+
+**Problem.** Rejestracje z obcych adresów zużywały wspólny budżet dzienny i do północy UTC uciszały e-maile o zmianie hasła, wyłączeniu MFA
+i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wtedy, gdy `MailService` zapisał `EMAIL_FAILED`.
+
+**Decyzja.** (zmienia D22, uzupełnia D41)
+1. Budżet dzieli się na trzy rozłączne pule, z których żadna nie sięga do cudzej:
+   - **masowa, 50%**: wszystko, co obcy wywoła bez logowania poza resetem potwierdzonego konta (`verify-email`, `registration-attempt`,
+     `account-locked`), `outbid` oraz reset dla konta niepotwierdzonego (takie konta każdy może założyć);
+   - **odzyskiwanie, 25%**: `password-reset` dla kont potwierdzonych;
+   - **powiadomienia, 25%**: reszta, czyli e-maile o bezpieczeństwie konta i sprzedaży.
+
+   Sam limit na e-maile masowe nie wystarczał. Jeden klient zakładał konta i blokował je złym hasłem, a ostrzeżenia `account-locked` spoza
+   limitu zjadały pozostałe pule w 250 minut (symulacja na `MailService`).
+2. `MailService.send` zwraca, czy e-mail został przyjęty przez dostawcę. Alert, który nie wyszedł, wraca w następnym przebiegu (30 s),
+   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa ani limitu na skrzynkę, ani puli; inaczej awaria dostawcy
+   wyciszałaby alerty na następną godzinę, a resety do północy.
+
+**Ograniczenie (SD44).** Atakujący nadal może wyczerpać pierwszą pulę rejestracjami, więc do północy UTC nowe konta nie dostaną linku.
+Zginą wtedy też ostrzeżenia o blokadzie konta, a blokada zostaje w dzienniku. Pulę resetów może wyczerpać tylko prośbami dla istniejących,
+potwierdzonych kont (3 na konto na 30 min), a pulę powiadomień tylko z własnych potwierdzonych kont: jedno konto wywoła zmianami hasła i MFA do 12
+e-maili na godzinę, więc pulę 125 (budżet 500) zużyje w około 10 godzin, a 11 kont w godzinę. Dzienny limit na adres tylko podniósłby liczbę
+potrzebnych kont, a każde z nich zakłada się za darmo.
+Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`). Budżet poniżej 4 zatrzymuje start aplikacji, bo któraś pula miałaby zero.
+
+**Odrzucone.** Reset w pierwszej puli dla wszystkich (rejestracje blokowałyby odzyskanie konta).
+
+**Weryfikacja.** VE43, VE47. **OWASP.** A09, A07; API4:2023.
+
+---
+
+## D49 - Drobne utwardzenia po niezależnym przeglądzie -> PRZYJĘTE (2026-12-26)
+
+1. **Jeden obraz naraz** (przywraca D25): `toWebp` przechodzi przez semafor 1. Dwa obrazy 25 Mpx RGBA 16 bit zajmowały razem 571 MB przy
+   limicie kontenera 512 MB. Dwa równoległe uploady (D11) zostają, ale obrabiają obrazy po kolei.
+2. **Klucz limitów dla IPv6 to prefiks /64**: jeden abonent dostaje zwykle całe /64, więc pełny adres nie ogranicza nikogo. Dotyczy
+   throttlera, WebSocket i agregacji zdarzeń. W dzienniku zostaje pełny adres.
+3. **`ACCESS_DENIED` zalogowanego użytkownika jest agregowane** (jeden wiersz na użytkownika, powód i trasę na minutę, potem podsumowanie):
+   dziennika nie da się czyścić z aplikacji, więc nie może rosnąć na życzenie użytkownika. Trasa to szablon z kodu, więc liczba wierszy
+   ma stałą górną granicę, a przegląd wielu tras administratora zostawia każdą z nich w dzienniku.
+4. **`APP_ORIGIN` w produkcji to `https://` i sama nazwa domeny, bez portu** (D44 p.3), inaczej start się zatrzymuje (linki w e-mailach niosą tokeny).
+5. **CSP na każdej odpowiedzi strony**, także na żądania z nagłówkiem `purpose: prefetch`. `frontend/proxy.ts` pomija tylko
+   `/_next/static/` i dokładnie `/favicon.ico`.
+6. **`next` po logowaniu jest parsowany przez `URL`**, a nie porównywany z listą prefiksów: `/..//evil.host/` przechodziło listę i po
+   normalizacji wskazywało obcy host.
+7. **Zajęta baza to 503, nie 500**: filtr błędów mapuje przekroczenie czasu blokady i puli na `SERVICE_BUSY` dla każdej trasy. Zapisy aukcji
+   i zdjęć używają `lockingTransaction` jak oferty i płatności. Przyczyna trafia do logu (`warn` z `requestId`), bo sam kod 503 nie
+   mówi operatorowi, czy zawiodła blokada, zakleszczenie czy pula.
+
+**Weryfikacja.** VE48-VE51, V34, P34, VX06. **OWASP.** A01 (CWE-601), A02, A09, A10; API4:2023.
+
+## D50 - Obrazy uruchomieniowe bez menedżerów pakietów -> PRZYJĘTE (2026-12-26, E8)
+
+**Problem.** Obraz bazowy `node:24-alpine` zawiera npm, npx, corepack i yarn. Aplikacja ich nie uruchamia, a Trivy znajduje w pakietach
+npm 29 znanych podatności na obraz (`10` §4.3). Są też gotowym narzędziem dla kogoś, kto wykona kod w kontenerze backendu: ten kontener ma
+wyjście do internetu, a `/tmp` jest zapisywalne. Obraz `migrate` powstawał z etapu budowania, więc miał dodatkowo pnpm, jego magazyn
+i pamięć podręczną oraz kod źródłowy.
+
+**Decyzja.**
+1. Ostatnie etapy obu Dockerfile usuwają `/usr/local/lib/node_modules`, `/opt/yarn-*` i polecenia `npm`, `npx`, `corepack`, `yarn`, `yarnpkg`.
+   Obraz bazowy i jego digest zostają te same co w etapie budowania.
+2. `migrate` ma własny etap z tej samej okrojonej bazy. Kopiuje z etapu budowania tylko `node_modules`, `package.json`, `prisma.config.ts`
+   i katalog `prisma`. Polecenie `prisma migrate deploy` nie potrzebuje menedżera pakietów, bo silniki Prismy są już w `node_modules`.
+3. Powłoka i busybox zostają: korzystają z nich `HEALTHCHECK` (`wget`), skrypt startowy obrazu Node i skrypt `.bin/prisma`.
+4. CI po zbudowaniu każdego obrazu sprawdza, że nie ma w nim tych poleceń i że proces nie działa jako root.
+
+**Ograniczenia.** Usunięcie w późniejszej warstwie nie zmniejsza obrazu: pliki zostają w warstwie bazowej, ale działający kontener ich nie widzi
+i nie może ich odzyskać. Atakujący, który wykonuje kod w Node, nadal może pobrać pliki przez `fetch`; decyzja usuwa gotowe narzędzia i podatny
+kod, a nie samą możliwość. CLI Prismy w `migrate` zachowuje ostrzeżenia z SD31.
+
+**Odrzucone.** Czysty Alpine ze skopiowanym plikiem `node` (drugi obraz z osobnym digestem i ręczne pilnowanie zgodności `libstdc++` i musl z
+wersją Node; oszczędza kilkadziesiąt MB); spłaszczenie przez `FROM scratch` i `COPY / /` (gubi zmienne i skrypt startowy obrazu, a
+backend i frontend przestają współdzielić warstwy); obraz distroless (glibc: inne binaria `sharp` i `argon2`, brak `wget` do healthchecku);
+usunięcie busyboksa (psuje punkt 3).
+
+**Weryfikacja.** VX28; Trivy przed i po w `10` §4.3.
+
+**OWASP.** A02 (CWE-1188), A03 (CWE-1395, CWE-1104).
+
+---

@@ -6,6 +6,7 @@ import { lockActiveAccount } from '../common/auth/lock-active-account.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { type Page, pageWindow, toPage } from '../common/http/pagination.js';
 import { type AuctionStatus, Prisma } from '../generated/prisma/client.js';
+import { lockingTransaction } from '../prisma/locking-transaction.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import type {
@@ -153,7 +154,7 @@ export class AuctionsService {
     }
     let auctionId: string;
     try {
-      auctionId = await this.prisma.$transaction(async (tx) => {
+      auctionId = await lockingTransaction(this.prisma, async (tx) => {
         const pigeonId = await this.pigeonForListing(tx, user, dto);
         const auction = await tx.auction.create({
           data: {
@@ -194,7 +195,7 @@ export class AuctionsService {
   }
 
   async publish(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
-    await this.prisma.$transaction(async (tx) => {
+    await lockingTransaction(this.prisma, async (tx) => {
       await lockActiveAccount(tx, user.id);
       const published = await tx.$queryRaw<{ ends_at: Date }[]>`
         UPDATE auctions
@@ -214,7 +215,7 @@ export class AuctionsService {
   }
 
   async update(user: AuthUser, auctionId: string, dto: UpdateAuctionDto): Promise<AuctionDetailView> {
-    await this.prisma.$transaction(async (tx) => {
+    await lockingTransaction(this.prisma, async (tx) => {
       const current = await lockEditableAuction(tx, auctionId, user.id);
       const changes = Object.fromEntries(
         (['title', 'description'] as const)
@@ -231,7 +232,7 @@ export class AuctionsService {
   }
 
   async cancel(user: AuthUser, auctionId: string): Promise<AuctionDetailView> {
-    await this.prisma.$transaction(async (tx) => {
+    await lockingTransaction(this.prisma, async (tx) => {
       const current = await lockEditableAuction(tx, auctionId, user.id);
       await tx.$executeRaw`
         UPDATE auctions SET status = 'CANCELLED', ends_at = clock_timestamp() WHERE id = ${auctionId}::uuid`;

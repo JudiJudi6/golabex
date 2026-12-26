@@ -6,6 +6,7 @@ import { canViewAuction } from '../auctions/can-view-auction.js';
 import { Public } from '../common/auth/public.decorator.js';
 import { GLOBAL_THROTTLE } from '../common/security.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { clientKey } from '../common/http/client-key.js';
 import { clientIpOf } from './client-ip.js';
 import { JOIN_THROTTLER, MAX_ROOMS_PER_CONNECTION, REALTIME_NAMESPACE } from './realtime.constants.js';
 
@@ -66,7 +67,7 @@ export class AuctionsGateway {
 
   private async exceedsJoinLimit(socket: Socket): Promise<boolean> {
     const { ttlMs, limit } = GLOBAL_THROTTLE;
-    const key = `${JOIN_THROTTLER}:${clientIpOf(socket.request) ?? 'unknown'}`;
+    const key = `${JOIN_THROTTLER}:${clientKey(clientIpOf(socket.request))}`;
     const { isBlocked } = await this.throttler.increment(key, ttlMs, limit, ttlMs, JOIN_THROTTLER);
     return isBlocked;
   }

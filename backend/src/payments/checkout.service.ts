@@ -13,7 +13,9 @@ type LockedAuction = { status: AuctionStatus; sellerId: string; ringNumber: stri
 
 type LockedPayment = { id: string; buyerId: string; amount: number; status: PaymentStatus; dueAt: Date; now: Date };
 
-type PreparedCheckout = { url: string } | { request: CheckoutRequest };
+type PreviousSession = { attemptId: string; stripeSessionId: string };
+
+type PreparedCheckout = { url: string } | { request: CheckoutRequest } | { previous: PreviousSession };
 
 @Injectable()
 export class CheckoutService {
@@ -23,7 +25,14 @@ export class CheckoutService {
   ) {}
 
   async start(user: AuthUser, auctionId: string): Promise<{ url: string }> {
-    const prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    let prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    if ('previous' in prepared) {
+      await this.closePrevious(prepared.previous);
+      prepared = await lockingTransaction(this.prisma, (tx) => this.prepare(tx, user, auctionId));
+    }
+    if ('previous' in prepared) {
+      throw new ApiError('SERVICE_BUSY');
+    }
     if ('url' in prepared) {
       return prepared;
     }
@@ -72,11 +81,36 @@ export class CheckoutService {
     if (dueAt.getTime() - now.getTime() < CHECKOUT_SESSION_MS) {
       throw new ApiError('PAYMENT_WINDOW_CLOSING', undefined, { dueAt });
     }
-    await tx.paymentCheckoutSession.updateMany({ where: { paymentId, status: 'OPEN' }, data: { status: 'EXPIRED' } });
+    if (last?.status === 'OPEN' && last.stripeSessionId !== null) {
+      return { previous: { attemptId: last.id, stripeSessionId: last.stripeSessionId } };
+    }
+    if (last?.status === 'OPEN') {
+      const replaced = await tx.paymentCheckoutSession.updateMany({
+        where: { id: last.id, status: 'OPEN', stripeSessionId: null },
+        data: { status: 'EXPIRED' },
+      });
+      if (replaced.count === 0) {
+        throw new ApiError('SERVICE_BUSY');
+      }
+    }
     const created = await tx.paymentCheckoutSession.create({
       data: { paymentId, attempt: (last?.attempt ?? 0) + 1, expiresAt: new Date(now.getTime() + CHECKOUT_SESSION_MS) },
     });
     return { request: { ...request, attemptId: created.id, expiresAt: created.expiresAt } };
+  }
+
+  private async closePrevious({ attemptId, stripeSessionId }: PreviousSession): Promise<void> {
+    const state = await this.stripe.expireSession(stripeSessionId);
+    if (state === 'complete') {
+      throw new ApiError('PAYMENT_PROCESSING');
+    }
+    if (state === 'unavailable') {
+      throw new ApiError('PAYMENT_PROVIDER_UNAVAILABLE');
+    }
+    await this.prisma.paymentCheckoutSession.updateMany({
+      where: { id: attemptId, status: 'OPEN' },
+      data: { status: 'EXPIRED' },
+    });
   }
 
   private async store(attemptId: string, session: CheckoutSession): Promise<string> {

@@ -1,3 +1,4 @@
+import { config } from '../proxy';
 import { contentSecurityPolicy, photoOrigin } from './csp';
 
 describe('photo origin for img-src', () => {
@@ -9,6 +10,19 @@ describe('photo origin for img-src', () => {
   it('adds no origin for a missing, plain-http, credentialed or malformed URL', () => {
     for (const value of [undefined, '', 'http://abcd.supabase.co', 'https://user:pass@abcd.supabase.co', 'not a url', 'https://a.co;x', "https://a.co; script-src *"]) {
       expect(photoOrigin(value)).toBeNull();
+    }
+  });
+});
+
+describe('proxy matcher', () => {
+  const covered = (path: string) => config.matcher.some((source) => new RegExp(`^${source}$`).test(path));
+
+  it('VX06 covers every page, including paths that only start like a static file', () => {
+    for (const path of ['/', '/login', '/admin/users', '/favicon.icox', '/faviconxico', '/_next/staticx', '/_next/image']) {
+      expect({ path, covered: covered(path) }).toEqual({ path, covered: true });
+    }
+    for (const path of ['/favicon.ico', '/_next/static/chunks/main.js']) {
+      expect({ path, covered: covered(path) }).toEqual({ path, covered: false });
     }
   });
 });

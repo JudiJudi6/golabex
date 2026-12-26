@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import type { Response } from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -544,6 +545,25 @@ describe('Auctions: drafts and publishing', () => {
       const response = await update(breeder.session, active.id, { description: 'Now with pedigree papers.' });
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({ status: 'ACTIVE', description: 'Now with pedigree papers.' });
+    });
+
+    it('VX20 answers 503 and changes nothing when another transaction holds the auction', async () => {
+      const breeder = await signedInAs(app, 'BREEDER');
+      const active = await activeOf(breeder.session);
+      const stored = () => prisma.auction.findUniqueOrThrow({ where: { id: active.id }, select: { title: true, description: true } });
+      const before = await stored();
+      let locked = (): void => undefined;
+      const ready = new Promise<void>((resolve) => (locked = resolve));
+      const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM auctions WHERE id = ${active.id}::uuid FOR UPDATE`;
+        locked();
+        await delay(3_000);
+      });
+      await ready;
+      const response = await update(breeder.session, active.id, { title: 'Changed while locked' });
+      await holder;
+      expect({ status: response.status, code: errorOf(response).code }).toEqual({ status: 503, code: 'SERVICE_BUSY' });
+      expect(await stored()).toEqual(before);
     });
 
     it('V03 answers 404 when another breeder edits or cancels the auction and leaves it unchanged', async () => {

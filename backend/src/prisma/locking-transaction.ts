@@ -1,6 +1,5 @@
 import { LOCK_TIMEOUT } from '../common/database.constants.js';
-import { ApiError } from '../common/errors/api-error.js';
-import { isDatabaseBusy, isDeadlock } from '../common/errors/database-errors.js';
+import { isDeadlock } from '../common/errors/database-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from './prisma.service.js';
 
@@ -17,9 +16,6 @@ export async function lockingTransaction<T>(
   } catch (error) {
     if (isDeadlock(error) && retryDeadlock) {
       return lockingTransaction(prisma, work, false);
-    }
-    if (isDeadlock(error) || isDatabaseBusy(error)) {
-      throw new ApiError('SERVICE_BUSY');
     }
     throw error;
   }

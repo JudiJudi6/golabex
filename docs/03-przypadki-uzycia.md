@@ -25,7 +25,7 @@ i przypadki moderacji.
 | UC2 | Podgląd aukcji z ofertami na żywo | Gość+ | - | pseudonimy zamiast tożsamości; WS tylko do odczytu; signed URL zdjęć 5 min |
 | UC3 | Rejestracja | Gość | - | odpowiedź niezależna od istnienia e-maila; polityka haseł; throttling |
 | UC3a | Potwierdzenie e-maila | Gość | e-mail z tokenem | token 32 B, w bazie SHA-256, 24 h, jednorazowy |
-| UC4 | Logowanie | Gość, Admin | konto `ACTIVE` | ogólny komunikat błędu, czas stały, blokada po 5 próbach, ciasteczka httpOnly |
+| UC4 | Logowanie | Gość, Admin | konto `ACTIVE` | ogólny komunikat błędu, dolny próg czasu odpowiedzi, blokada po 5 próbach, ciasteczka httpOnly |
 | UC4a | Weryfikacja kodu MFA | Kupujący+, Admin | MFA włączone | ciasteczko wyzwania 5 min, ochrona przed powtórzeniem kodu, limit prób |
 | UC5 | Reset hasła | Gość | - | odpowiedź niezależna od istnienia konta, token 30 min jednorazowy, unieważnienie wszystkich sesji, link z `APP_ORIGIN` |
 | UC6 | Zarządzanie kontem | Kupujący+ | sesja | zmiana hasła wymaga obecnego hasła; unieważnia inne sesje |
