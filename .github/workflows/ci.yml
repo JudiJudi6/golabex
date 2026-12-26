@@ -102,5 +102,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: docker build --file backend/Dockerfile .
-      - run: docker build --file frontend/Dockerfile .
+      - run: docker build --file backend/Dockerfile --tag ci/backend .
+      - run: docker build --file backend/Dockerfile --target migrate --tag ci/migrate .
+      - run: docker build --file frontend/Dockerfile --tag ci/frontend .
+      - name: VX28 images run as non-root and ship no package manager
+        run: |
+          for image in ci/backend ci/migrate ci/frontend; do
+            docker run --rm --network none "$image" sh -c '
+              [ "$(id -u)" -ne 0 ] || { echo "runs as root"; exit 1; }
+              for tool in npm npx corepack yarn yarnpkg pnpm pnpx; do
+                ! command -v "$tool" || exit 1
+              done
+            '
+          done

@@ -81,6 +81,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F53 | dolny próg czasu odpowiedzi | `backend/src/common/http/response-floor.ts`, `backend/src/auth/auth.controller.ts` | E8 |
 | F54 | poprzednia sesja Stripe zamknięta przed nową | `backend/src/payments/checkout.service.ts` | E8 |
 | F55 | ponowne sprawdzenie konta przed założeniem sesji | `backend/src/auth/auth.service.ts` | E8 |
+| F56 | obraz uruchomieniowy bez menedżerów pakietów | `backend/Dockerfile` | E8 |
 
 ## Wpisy
 
@@ -237,7 +238,7 @@ V36 (trigger dla właściciela).
 ### F07 - Utwardzenie kontenerów i segmentacja sieci
 
 **Plik i wiersze:** `docker-compose.yml:L3-L7` (`x-hardening`), `docker-compose.yml:L147-L153` (sieci),
-`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L19-L27`
+`caddy/Caddyfile:L1-L45`, `backend/Dockerfile:L26-L35`
 
 ```yaml
 x-hardening: &hardening
@@ -2166,3 +2167,21 @@ wszystkie sesje, ale bez tego sprawdzenia chwilę później powstałaby nowa, na
 unieważnia świeżą sesję.
 
 **Test:** VE46 w `backend/test/auth.e2e-spec.ts`.
+
+### F56 - Obraz uruchomieniowy bez menedżerów pakietów
+
+**Plik i wiersze:** `backend/Dockerfile:L13-L24`, `frontend/Dockerfile:L11-L12`
+
+```dockerfile
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
+RUN rm -r /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+```
+
+**Co robi:** z tej okrojonej bazy powstają obrazy backendu i migracji; frontend ma ten sam krok w swoim Dockerfile. `migrate` dostaje z etapu
+budowania tylko `node_modules`, konfigurację Prismy i migracje.
+
+**Dlaczego ważne:** Trivy znajdował 29 podatności w npm, którego nikt nie uruchamia; teraz w pakietach backendu i frontendu jest 0 (A02, A03, D50, P79).
+
+**Mechanizm Dockera:** plik usunięty w późniejszej warstwie zostaje w warstwie bazowej, więc obraz nie maleje, ale kontener go nie widzi.
+
+**Test:** VX28.
