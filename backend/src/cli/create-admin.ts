@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { parseArgs } from 'node:util';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminAccountError, AdminAccountsService } from '../auth/admin-accounts.service.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { type AppConfig, parseConfig } from '../config/app-config.js';
@@ -19,7 +20,10 @@ const BACKSPACE = new Set(['\u007f', '\b']);
 @Module({})
 class CliModule {
   static register(config: AppConfig): DynamicModule {
-    return { module: CliModule, imports: [ConfigModule.register(config), PrismaModule, SecurityEventsModule, AuthModule] };
+    return {
+      module: CliModule,
+      imports: [ConfigModule.register(config), PrismaModule, SecurityEventsModule, AuthModule, ThrottlerModule.forRoot([])],
+    };
   }
 }
 
