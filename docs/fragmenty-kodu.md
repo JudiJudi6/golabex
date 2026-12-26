@@ -514,17 +514,10 @@ wywołania asynchroniczne bez obsługi.
 
 ### F28 - Limity wysyłki e-maili per odbiorca i dzienny budżet
 
-**Plik i wiersze:** `backend/src/mail/mail.service.ts:L64-L87`, `backend/src/mail/mail.constants.ts:L10-L25`
+**Plik i wiersze:** `backend/src/mail/mail.service.ts:L60-L77`, `backend/src/mail/mail.constants.ts:L11-L26`
 
 ```ts
-    const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    const { dailyBudget } = this.config.mail;
-    if (budgeted && this.dailyCount.count >= dailyBudget) {
-      return false;
-    }
-    if (pool !== undefined && this.dailyCount.pools[pool] >= Math.floor(dailyBudget * BUDGET_POOL_SHARES[pool])) {
-      return false;
-    }
+  private admit(to: string, template: MailTemplateName, pool: BudgetPool | null, now: number): boolean {
     this.prune(now);
     const key = rateKey(to, template);
     const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
@@ -532,22 +525,24 @@ wywołania asynchroniczne bez obsługi.
     if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
       return false;
     }
+    if (pool !== null) {
+      const used = this.usedToday(pool, now);
+      if (used >= Math.floor(this.config.mail.dailyBudget * BUDGET_POOL_SHARES[pool])) {
+        return false;
+      }
+      this.poolUsage.set(pool, { day: utcDay(now), count: used + 1 });
+    }
     this.recentSends.set(key, [...recent, now]);
-    if (budgeted) {
-      this.dailyCount.count += 1;
-    }
-    if (pool !== undefined) {
-      this.dailyCount.pools[pool] += 1;
-    }
     return true;
   }
 ```
 
-**Co robi:** każdy szablon ma limit na odbiorcę na godzinę (weryfikacja 3, reset 3, zmiana hasła 3, próba
-rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. E-maile, które obcy może wywołać masowo
-(weryfikacja, próba rejestracji, przebicie, reset konta niepotwierdzonego), mają dostęp tylko do połowy budżetu, a resety do ćwierci (D48, P78).
+**Co robi:** każdy szablon ma limit na odbiorcę (weryfikacja 3/h, reset 3 na 30 min, zmiana hasła 3/h, próba
+rejestracji 1/h, blokada 1/h), a dzienny budżet z konfiguracji dzieli się na trzy osobne pule: połowa dla e-maili, które obcy może
+wywołać masowo (weryfikacja, próba rejestracji, blokada po błędnych hasłach, przebicie, reset konta niepotwierdzonego), ćwierć dla resetów
+kont potwierdzonych i ćwierć dla pozostałych powiadomień. Wyczerpanie jednej puli nie zabiera miejsca innym (D48, P78). Alert `HIGH` jest poza pulami.
 Okno limitu resetów (30 min) jest równe życiu linku, więc odmowa znaczy, że w skrzynce są działające linki (D47 p.5). Wiadomość ponad limit nie wychodzi i zapisuje
-`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED`.
+`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED` i oddaje miejsce w limicie i w puli.
 
 **Dlaczego ważne:** formularze publiczne (rejestracja, reset, ponowna weryfikacja) nie stają się narzędziem do
 zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, D22).
@@ -1944,11 +1939,11 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 
 ## Wpisy E0b
 
-Zakresy wierszy według gałęzi `feat/e0b-ci`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
+Zakresy wierszy według gałęzi `feat/e8-ci-fixes`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
 
 ### F51 - CI: minimalne uprawnienia, audyt w dwóch krokach, zakazy we froncie
 
-**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L80`, `L82-L95`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L10-L23`
+**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L100`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L9-L27`; `eslint.config.mjs:L58-L75`
 
 ```yaml
 on:
@@ -1973,16 +1968,21 @@ concurrency:
     name: Secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scan the full history with gitleaks
+      - name: Scan every non-merge commit with gitleaks
         run: >-
-          docker run --rm --network none --volume "$PWD:/repo:ro"
-          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-          git /repo --redact --no-banner --verbose
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          git /repo --ignore-gitleaks-allow --redact --no-banner --verbose
+      - name: Scan the checked-out files with gitleaks
+        run: >-
+          docker run --rm --network none --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          dir /repo --ignore-gitleaks-allow --redact --no-banner --verbose
 ```
 
 ```yaml
@@ -1995,10 +1995,15 @@ audit:
 ```
 
 ```js
+const metadataRoute =
+  /^(?:src\/)?app\/(?:.*\/)?(?:sitemap|robots|manifest|(?:icon|apple-icon|opengraph-image|twitter-image)\d*)\.[jt]sx?$/;
+
 const pathRules = [
   { pattern: /^(?:src\/)?app\/(?:.*\/)?route\.[^/]+$/, message: 'Route Handlers are banned (D2).' },
   { pattern: /^(?:src\/)?pages\//, message: 'The Pages Router and its API routes are banned (D2).' },
   { pattern: /^(?:src\/)?middleware\.[^/]+$/, message: 'Middleware is banned, proxy.ts only sets the CSP (D2, D18).' },
+  { pattern: /^(?:src\/)?instrumentation\.[^/]+$/, message: 'Server startup code is banned (D2).' },
+  { pattern: metadataRoute, message: 'Generated metadata routes are banned, use static files (D2).' },
   { pattern: /\.(?:jsx?|[cm][jt]s)$/, message: 'Use .ts or .tsx, the security lint rules skip other files (D43).' },
 ];
 
@@ -2012,12 +2017,14 @@ const contentRules = [
 ```
 
 **Co robi:** workflow dostaje token tylko do odczytu i żadnych sekretów. Pierwszy audyt sprawdza zależności produkcyjne i pomija listę wyjątków, drugi
-całość z czterema ocenionymi wyjątkami. gitleaks czyta całą historię, a kontener nie ma sieci. Skrypt odrzuca pliki i wywołania, które
+całość z czterema ocenionymi wyjątkami. gitleaks czyta najpierw wszystkie zwykłe commity, potem bieżące pliki (tu widać klucz
+dodany dopiero w commicie scalającym); kontener nie ma sieci, a dopisek `gitleaks:allow` nic nie daje. Skrypt odrzuca pliki i wywołania, które
 przeniosłyby logikę serwerową do Next.js.
 
 **Dlaczego ważne:** PR z forka uruchamia cudzy kod, więc CI nie może mieć nic wartościowego (A08, CWE-829). SHA zamiast tagu: przesunięty tag nie
 podmieni akcji. Wyjątek dla narzędzia nie zasłoni tej samej podatności w produkcji, a nowa podatność `high` nadal zatrzyma scalenie (A03).
 Sekret usunięty w kolejnym commicie zostaje w historii, dlatego skan nie kończy się na bieżących plikach.
+Reguły ESLint odrzucają surowy HTML w każdej z czterech postaci (atrybut, pole obiektu, `innerHTML`/`outerHTML`, `insertAdjacentHTML`, P09).
 
 **Mechanizm biblioteki:** `--ignore-workspace` każe pnpm pominąć `pnpm-workspace.yaml`, w którym jest `audit.ignore`.
 

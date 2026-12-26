@@ -100,7 +100,7 @@ W YAML nie ma komentarzy, więc wersję odpowiadającą skrótowi podaje ta tabe
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | kod repozytorium, `persist-credentials: false` |
 | `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | Node według `.nvmrc`, bez pamięci podręcznej |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | artefakt `sbom-cyclonedx` |
-| gitleaks (`ghcr.io/gitleaks/gitleaks`) | v8.30.1 | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | skan sekretów w całej historii, kontener bez sieci |
+| gitleaks (`ghcr.io/gitleaks/gitleaks`) | v8.30.1 | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | skan sekretów w historii gita (ograniczenie dla commitów scalających: D43), kontener bez sieci |
 | pnpm | 12.30.1 | sha512 w `packageManager` | instalacja, audyt, podpisy rejestru, SBOM |
 
 Bez nowych pakietów npm. Akcje, Dockerfile i compose aktualizuje Dependabot; digest gitleaksa zmieniamy ręcznie w `ci.yml` i tutaj.

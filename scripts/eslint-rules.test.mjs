@@ -21,6 +21,12 @@ const rejected = [
   ['VX05', page, "'use server';\nexport const value = 1;", 'no-restricted-syntax'],
   ['VX06', page, 'export default function Page() { return <p style={{ color: "red" }} />; }', 'no-restricted-syntax'],
   ['VX06', page, 'export default function Page() { return <p dangerouslySetInnerHTML={{ __html: "x" }} />; }', 'no-restricted-syntax'],
+  ['VX06', page, 'export default function Page() { return <p {...{ dangerouslySetInnerHTML: { __html: "x" } }} />; }', 'no-restricted-syntax'],
+  ['VX06', page, 'export const props = { "dangerouslySetInnerHTML": { __html: "x" } };', 'no-restricted-syntax'],
+  ['VX06', page, 'export const set = (element: HTMLElement) => { element.innerHTML = "x"; };', 'no-restricted-syntax'],
+  ['VX06', page, 'export const set = (element: HTMLElement) => { element.outerHTML += "x"; };', 'no-restricted-syntax'],
+  ['VX06', page, 'export const set = (element: HTMLElement) => { element["innerHTML"] = "x"; };', 'no-restricted-syntax'],
+  ['VX06', page, 'export const add = (element?: HTMLElement) => element?.insertAdjacentHTML("beforeend", "x");', 'no-restricted-syntax'],
   ['VX06', page, '/* eslint-disable */\nexport default function Page() { return <p style={{}} />; }', 'no-restricted-syntax'],
   ['V33', service, 'export const run = (db: { $queryRawUnsafe(sql: string): unknown }) => db.$queryRawUnsafe("x");', 'no-restricted-properties'],
 ];
@@ -30,6 +36,10 @@ for (const [id, filePath, code, rule] of rejected) {
     assert.ok((await reportedRules(filePath, code)).includes(rule));
   });
 }
+
+test('VX06 ESLint accepts reading innerHTML', async () => {
+  assert.deepEqual(await reportedRules(page, 'export const read = (element: HTMLElement) => element.innerHTML;'), []);
+});
 
 test('VX06 ESLint accepts a page styled with classes', async () => {
   assert.deepEqual(await reportedRules(page, 'export default function Page() { return <p className="p-4" />; }'), []);

@@ -49,7 +49,9 @@ publikowany poza Caddy, więc `X-Forwarded-For` pochodzi zawsze z jednego zaufan
 
 **Uzupełnienie (przegląd 2026-12-23, CEO-3).** Frontend Next.js nie ma Server Actions ani Route Handlers (zakaz
 całkowity): brak plików `route.{ts,tsx,js,jsx,mjs}`, katalogu `pages/api`, importów z `next/headers` i dyrektywy
-`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Pilnuje tego krok CI. Uzasadnienie: frontend bez logiki
+`'use server'`; `proxy.ts` nie czyta ciasteczek (ENG-40). Od E8 także brak `instrumentation.*` i generowanych tras metadanych
+(`sitemap.ts`, `robots.ts`, `manifest.ts`, `opengraph-image.tsx` itp.; pliki statyczne są dozwolone). Pilnuje tego krok CI, poza stroną
+`async`, która sama woła `fetch` na serwerze: tej kontrola nie wykrywa (D43). Uzasadnienie: frontend bez logiki
 i sekretów (granica zaufania TB2 jest tylko jedna). Podatności React Server Components (CVE-2025-55182 i pokrewne)
 łagodzi wersja react/next, nie ten zakaz (`10-komponenty-i-cve.md`).
 
@@ -611,10 +613,10 @@ debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (
 ponowienie; uściślenie z przeglądu E1, R1: jeden kod wysyłki dla obu transportów i jedna zależność mniej). Wywoływany po
 zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią HTTP (ENG-10, ENG-22). Błąd wysyłki
 logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
-Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
+Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3 na 30 min, `outbid` 10/h)
 oraz dzienny budżet całkowity z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`),
-żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 e-maile, które da się wywołać masowo, mają dostęp
-tylko do połowy budżetu.
+żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 budżet dzieli się na trzy osobne pule,
+a e-maile, które da się wywołać masowo, mają najwyżej połowę.
 Treść e-maili: szablony tekstowe + prosty HTML budowany z escapowanych wartości; linki budowane wyłącznie
 z `APP_ORIGIN` (nigdy z nagłówka `Host`, CWE-640 / host header injection w resecie hasła).
 Rejestracja istniejącego e-maila wysyła e-mail „ktoś próbował założyć konto”, odpowiedź API identyczna (D30).
@@ -1146,7 +1148,8 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
    Żadnych sekretów repozytorium i nigdy `pull_request_target`: PR z forka wykonuje cudzy kod, więc nie może dostać nic wartościowego.
 4. **Tylko akcje z organizacji `actions`**, przypięte po pełnym SHA (tabela w `10` §2.5). gitleaks to obraz po digest, uruchamiany bez sieci i z
    repozytorium tylko do odczytu. Bez pamięci podręcznej zależności: zatruty cache przenosi się między przebiegami.
-5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę pnpm, a nie tylko inną wersję.
+5. `packageManager` ma skrót sha512, więc corepack odrzuca podmienioną paczkę `pnpm`, a nie tylko inną wersję. Skrót obejmuje tylko tę paczkę:
+   od pnpm 12 to program startowy, który osobno pobiera binarkę (`@pnpm/exe.*`) i sam sprawdza jej sumę i podpis rejestru npm.
 6. **E2e na bazie z `docker-compose.yml`**, nie na `services:` w workflow: ten sam digest, skrypt ról i utwardzenie, bez drugiej kopii digestu.
    Hasła losuje `pnpm env:init` na maszynie CI. Dwa shardy to dwie osobne maszyny, każda ze swoim Postgresem.
    Healthcheck Postgresa pyta po TCP (`-h 127.0.0.1`): w czasie inicjalizacji obraz uruchamia tymczasowy serwer tylko na gnieździe, więc
@@ -1154,10 +1157,14 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
    E2e nie wychodzi do sieci: `backend/test/block-fetch.ts` zastępuje `fetch` odrzuceniem, a testy podstawiają własne odpowiedzi. Wcześniej
    testy bez atrapy poczty pytały DNS o `mailpit`; w kontenerze trwało to ponad 2 s na e-mail i 11 testów padało na limicie 5 s.
 7. **VX05 i VX06**: `scripts/check-frontend.mjs` jako część `pnpm lint` odrzuca to, czego ESLint nie widzi: pliki `route.*`, `pages/`,
-   `middleware.*`, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki JavaScript, których reguły ESLint nie obejmują. ESLint
-   dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
-8. gitleaks skanuje całą historię. Jeden fałszywy alarm (sam nagłówek JWT w przykładzie z `06`) jest w `.gitleaksignore` po
-   odcisku commit + plik + reguła + wiersz, a nie jako wyjątek dla pliku lub reguły.
+   `middleware.*`, `instrumentation.*`, generowane trasy metadanych, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki
+   JavaScript, których reguły ESLint nie obejmują. ESLint odrzuca surowy HTML nie tylko jako atrybut JSX: także `dangerouslySetInnerHTML` jako
+   pole obiektu (spread, `createElement`), przypisanie do `innerHTML`/`outerHTML` i `insertAdjacentHTML`. ESLint dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.
+8. **gitleaks działa dwa razy:** `git` na wszystkich zwykłych commitach i `dir` na bieżących plikach. Tryb `git` nie widzi zmian zrobionych dopiero w
+   commicie scalającym (np. klucz wklejony przy rozwiązywaniu konfliktu), a `dir` je widzi, dopóki są w plikach.
+   `--ignore-gitleaks-allow` wyłącza dopisek `gitleaks:allow`, więc wyjątki są tylko w `.gitleaksignore`. Jest tam jeden fałszywy alarm (sam
+   nagłówek JWT w przykładach z `06`), po dokładnym odcisku (plik + reguła + wiersz, w historii także commit), a nie jako wyjątek dla pliku lub reguły.
+   Gdy wiersz w `06` się przesunie, skan `dir` zgłosi go ponownie: wtedy poprawiamy numer.
 9. Dependabot: npm, Actions, Dockerfile i compose, raz w tygodniu, `cooldown` 3 dni jak `minimumReleaseAge`. Wersje główne obrazów `node` i `postgres`
    pominięte: Node jest przypięty w `engines`, a zmiana wersji Postgresa wymaga migracji danych.
 
@@ -1165,6 +1172,13 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
 poleceniu `docker run`: aktualizacja ręczna. Workflow nie wymusza sam siebie: blokadę scalenia daje dopiero ochrona gałęzi `main`
 z wymaganymi kontrolami, ustawiana przez właściciela repozytorium. Poprawki bezpieczeństwa Dependabota omijają `cooldown`, ale nie
 `minimumReleaseAge`: świeża wersja nadal wymaga procedury wyjątku z D21.
+Sekret dodany w jednym commicie scalającym i usunięty przed uruchomieniem CI nie zostanie wykryty przez żaden z dwóch skanów.
+Reguły frontu to analiza składni: nie wykryją strony `async` wołającej `fetch` na serwerze ani nazwy właściwości złożonej w trakcie działania.
+Skutek ogranicza brak sekretów we froncie i sieć `web` bez wyjścia (D2, D25) oraz CSP (D18).
+
+**Ryzyko resztkowe.** PR może zmienić sam `ci.yml`, `.gitleaksignore`, `audit.ignore` albo skrypty kontroli i w ten sposób zazielenić własne
+kontrole; wymagane kontrole tego nie zatrzymają. Chroni przed tym tylko przegląd: zmiana w tych plikach wymaga osobnego uzasadnienia w PR.
+`CODEOWNERS` nie dodajemy, bo scala jedno konto, więc wymóg zgody właściciela nie dałby drugiej pary oczu.
 
 **Odrzucone.** `--audit-level=critical` albo `continue-on-error` (ukrywa też nowe podatności); sam `--prod` (narzędzia budują obraz, więc nowa
 podatność w nich też ma zatrzymać scalenie); `pnpm/action-setup`, `gitleaks-action`, generatory SBOM (kolejne akcje firm trzecich, a
@@ -1298,7 +1312,7 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
    Zmiana hasha w trakcie logowania zawsze kończy się 401, także wtedy, gdy zmieniło go równoległe logowanie po zmianie parametrów
    Argon2id. Ponowna próba się powiedzie.
 4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd. Brak sesji oznacza tylko 401
-   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie.
+   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie, także przy sprawdzaniu sesji po powrocie do karty.
 5. **Okno limitu e-maili z resetem jest równe życiu linku (30 min).** Przy oknie 60 min trzy obce prośby co godzinę zostawiały właściciela
    przez pół godziny bez ważnego linku i bez możliwości zamówienia nowego. Teraz odmowa wysyłki znaczy, że w skrzynce są trzy linki,
    które jeszcze działają. E-mail, którego dostawca nie przyjął, nie zużywa limitu.
@@ -1321,17 +1335,22 @@ do takiego kliknięcia zachęcić.
 i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wtedy, gdy `MailService` zapisał `EMAIL_FAILED`.
 
 **Decyzja.** (zmienia D22, uzupełnia D41)
-1. Budżet ma dwie pule z limitem i nienaruszalną resztę. `verify-email`, `registration-attempt` i `outbid` (można je wywołać masowo)
-   zużywają najwyżej 50%, `password-reset` najwyżej 25%. Pozostałe 25% zostaje dla e-maili o bezpieczeństwie konta i sprzedaży.
-   Reset dla konta niepotwierdzonego liczy się do pierwszej puli: takie konta każdy może założyć, więc inaczej jeden klient
-   wyczerpałby rejestracjami i resetami cały budżet w około 90 minut.
+1. Budżet dzieli się na trzy rozłączne pule, z których żadna nie sięga do cudzej:
+   - **masowa, 50%**: wszystko, co obcy wywoła bez logowania (`verify-email`, `registration-attempt`, `account-locked`), `outbid` oraz reset
+     dla konta niepotwierdzonego (takie konta każdy może założyć);
+   - **odzyskiwanie, 25%**: `password-reset` dla kont potwierdzonych;
+   - **powiadomienia, 25%**: reszta, czyli e-maile o bezpieczeństwie konta i sprzedaży.
+
+   Sam limit na e-maile masowe nie wystarczał. Jeden klient zakładał konta i blokował je złym hasłem, a ostrzeżenia `account-locked` spoza
+   limitu zjadały pozostałe pule w 250 minut (symulacja na `MailService`).
 2. `MailService.send` zwraca, czy e-mail został przyjęty przez dostawcę. Alert, który nie wyszedł, wraca w następnym przebiegu (30 s),
-   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa limitu 60/h na skrzynkę; inaczej 15 min awarii
-   dostawcy z dwoma typami zdarzeń wyciszałoby alerty na następną godzinę.
+   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa ani limitu na skrzynkę, ani puli; inaczej awaria dostawcy
+   wyciszałaby alerty na następną godzinę, a resety do północy.
 
 **Ograniczenie (SD44).** Atakujący nadal może wyczerpać pierwszą pulę rejestracjami, więc do północy UTC nowe konta nie dostaną linku.
-Pulę resetów może wyczerpać tylko prośbami dla istniejących, potwierdzonych kont (3 na konto na 30 min). Jedno i drugie zobaczy
-administrator (`EMAIL_SUPPRESSED`).
+Zginą wtedy też ostrzeżenia o blokadzie konta, a blokada zostaje w dzienniku. Pulę resetów może wyczerpać tylko prośbami dla istniejących,
+potwierdzonych kont (3 na konto na 30 min), a pulę powiadomień tylko z kilkudziesięciu własnych potwierdzonych kont, np. zmianami hasła.
+Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`).
 
 **Odrzucone.** Reset w pierwszej puli dla wszystkich (rejestracje blokowałyby odzyskanie konta).
 
