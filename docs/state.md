@@ -22,10 +22,8 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-Kod aplikacji jest skończony (E0a-E8). PR #1-#9 scalone do `main`; PR #10 (E0b i E8, gałąź `feat/e8-hardening`) jest otwarty, CI zielone
-(7 z 7 zadań na `a3bda1b`).
-E9 (PR #11, gałąź `feat/e9-report`, na wierzchu PR #10): raport jest gotowy jako `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu);
-diagramy, linki do kodu i scenariusz obrony też. Zostają decyzje i dane zespołu z tabeli „Czeka na użytkownika”.
+Projekt jest skończony: wszystkie etapy E0-E9 są na `main` (PR #1-#11), CI zielone. Dalej prowadzi go zespół (od 2026-12-26).
+Raport do oddania to `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu), pokaz opisuje `docs/scenariusz-obrony.md`.
 Testy 2026-12-26: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
 Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
@@ -33,16 +31,12 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0
 
 ## W toku
 
-| Sprawa | Gdzie | Stan | Dalej |
-|---|---|---|---|
-| E0b i E8 | PR #10 | CI zielone | scala użytkownik: „merge commit”, nie squash (raport linkuje do `a3bda1b`) |
-| E9 | PR #11 | raport i scenariusz obrony gotowe | scala użytkownik po PR #10 |
+Nic.
 
 ## Następny krok
 
-1. Scalić PR #10, potem PR #11. Od tego miejsca projekt kontynuuje zespół (decyzja użytkownika z 2026-12-26).
-2. Po scaleniu PR #10 usunąć worktree w `.claude/worktrees/` i ich gałęzie.
-3. Gdy zespół poda podział prac: uzupełnić tabelę w rozdziale 11 `docs/raport.md` i uruchomić `node docs/report/build.mjs --skip-diagrams`.
+Nic obowiązkowego. Opcjonalnie: poprawki wyglądu frontendu (zasady w `docs/design/ui.md`, ekrany w `frontend/app`, sprawdzenie przez
+`/design-review`, `pnpm lint` i `pnpm --filter frontend test`).
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -53,7 +47,7 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Podział prac w zespole | kto odpowiada za obszary A, B i C (`14`); w raporcie, rozdział 11, jest „do uzupełnienia”. Decyzja z 2026-12-24: zespół przejmuje gotowy projekt i wtedy ustala podział i autorstwo commitów (PDF §8) | 2026-12-23 |
+| Podział prac w zespole | kto odpowiada za obszary A, B i C (`14`); w raporcie, rozdział 11, jest „do uzupełnienia” (po wpisaniu: `node docs/report/build.mjs --skip-diagrams`). Decyzja z 2026-12-24: zespół przejmuje gotowy projekt i wtedy ustala podział i autorstwo commitów (PDF §8) | 2026-12-23 |
 | Nazwiska zespołu w `docs/raport.md` | nazwiska są na stronie tytułowej raportu, a repozytorium jest publiczne: zostawić czy wpisać tylko w pliku oddawanym na platformę | 2026-12-24 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 | Ustawienia GitHuba | CI jest zielone, więc można włączyć: ochrona `main` z wymaganymi sprawdzeniami i alerty Dependabota | 2026-12-26 |
@@ -91,7 +85,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
 | E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR #9) | 2026-12-26 |
 | E8 Utwardzenie i weryfikacja | ZROBIONE (gałąź `feat/e8-hardening`, PR #10) | 2026-12-26 |
-| E9 Raport i obrona | W TOKU (PR #11; brakuje podziału prac zespołu) | |
+| E9 Raport i obrona | ZROBIONE (gałąź `feat/e9-report`, PR #11) | 2026-12-26 |
 
 ## Ostatnio zrobione
 
