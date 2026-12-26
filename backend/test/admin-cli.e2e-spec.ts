@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../src/app.module.js';
 import { AdminAccountError, AdminAccountsService } from '../src/auth/admin-accounts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { accessCookie, Client, createUser, eventsOf, login, MailCatcher, STRONG_PASSWORD, uniqueEmail } from './auth-helpers.js';
-import { createApp } from './create-app.js';
+import { createApp, testConfig } from './create-app.js';
 
 describe('create-admin CLI services', () => {
   let app: INestApplication;
@@ -32,6 +34,12 @@ describe('create-admin CLI services', () => {
     const events = await eventsOf(app, { userId: admin.id, type: 'ADMIN_CREATED' });
     expect(events.map((event) => [event.severity, event.details])).toEqual([['HIGH', { actor: 'cli' }]]);
     expect((await login(app, email)).access).not.toBe('');
+  });
+
+  it('VE27 resolves the CLI services without an HTTP server', async () => {
+    const context = await NestFactory.createApplicationContext(AppModule.register(testConfig()), { logger: false });
+    expect(context.get(AdminAccountsService)).toBeInstanceOf(AdminAccountsService);
+    await context.close();
   });
 
   it('VE27 refuses an existing email without changing the role of that account', async () => {
