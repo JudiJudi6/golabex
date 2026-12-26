@@ -24,7 +24,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Kod aplikacji jest skończony (E0a-E8). PR #1-#9 scalone do `main`; PR #10 (E0b i E8, gałąź `feat/e8-hardening`) jest otwarty, CI zielone
 (7 z 7 zadań na `a3bda1b`).
-E9 (gałąź `feat/e9-report`, na wierzchu PR #10): raport jest gotowy jako `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu);
+E9 (PR #11, gałąź `feat/e9-report`, na wierzchu PR #10): raport jest gotowy jako `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu);
 diagramy, linki do kodu i scenariusz obrony też. Zostają decyzje i dane zespołu z tabeli „Czeka na użytkownika”.
 Testy 2026-12-26: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
 Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
@@ -35,12 +35,12 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0b i E8 | PR #10 | CI zielone | scala użytkownik |
-| E9 | `feat/e9-report` | raport i scenariusz obrony gotowe lokalnie | push i PR za zgodą użytkownika |
+| E0b i E8 | PR #10 | CI zielone | scala użytkownik: „merge commit”, nie squash (raport linkuje do `a3bda1b`) |
+| E9 | PR #11 | raport i scenariusz obrony gotowe | scala użytkownik po PR #10 |
 
 ## Następny krok
 
-1. Za zgodą użytkownika push `feat/e9-report` i PR do `main` (po scaleniu PR #10 diff pokaże tylko E9).
+1. Scalić PR #10, potem PR #11. Od tego miejsca projekt kontynuuje zespół (decyzja użytkownika z 2026-12-26).
 2. Po scaleniu PR #10 usunąć worktree w `.claude/worktrees/` i ich gałęzie.
 3. Gdy zespół poda podział prac: uzupełnić tabelę w rozdziale 11 `docs/raport.md` i uruchomić `node docs/report/build.mjs --skip-diagrams`.
 
@@ -91,7 +91,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
 | E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR #9) | 2026-12-26 |
 | E8 Utwardzenie i weryfikacja | ZROBIONE (gałąź `feat/e8-hardening`, PR #10) | 2026-12-26 |
-| E9 Raport i obrona | W TOKU (gotowe lokalnie; brakuje danych zespołu) | |
+| E9 Raport i obrona | W TOKU (PR #11; brakuje podziału prac zespołu) | |
 
 ## Ostatnio zrobione
 
