@@ -76,6 +76,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
 | F49 | blokada i odblokowanie aukcji | `backend/src/auctions/auction-moderation.service.ts`, `block-auctions.ts` | E7 |
 | F50 | zgłoszenie i jedna decyzja o nim | `backend/src/reports/reports.service.ts` | E7 |
+| F51 | CI bez sekretów, audyt w dwóch krokach, zakaz logiki serwerowej we froncie | `.github/workflows/ci.yml`, `pnpm-workspace.yaml`, `scripts/check-frontend.mjs` | E0b |
 
 ## Wpisy
 
@@ -1892,3 +1893,85 @@ na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
 **Mechanizm biblioteki:** Prisma zgłasza naruszenie unikalności jako `P2002`; częściowy indeks unikalny (tylko `OPEN`) powstaje w migracji SQL.
 
 **Test:** VE41, VE42 i V02 w `backend/test/reports.e2e-spec.ts`.
+
+## Wpisy E0b
+
+Zakresy wierszy według gałęzi `feat/e0b-ci`. Autor: do ustalenia przy podziale prac (obszar osoby C w `14-plan-implementacji.md`).
+
+### F51 - CI: minimalne uprawnienia, audyt w dwóch krokach, zakazy we froncie
+
+**Plik i wiersze:** `.github/workflows/ci.yml:L3-L13`, `L78-L80`, `L82-L95`; `pnpm-workspace.yaml:L19-L24`; `scripts/check-frontend.mjs:L10-L23`
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+
+```yaml
+      - run: pnpm audit --prod --ignore-workspace
+      - run: pnpm audit --audit-level=high
+      - run: pnpm audit signatures
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the full history with gitleaks
+        run: >-
+          docker run --rm --network none --volume "$PWD:/repo:ro"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner --verbose
+```
+
+```yaml
+audit:
+  ignore:
+    - GHSA-3f6p-5ww8-9rcr
+    - GHSA-7589-6fvf-x4pw
+    - GHSA-f763-mv98-7rv9
+    - GHSA-ggr8-5vv4-36mx
+```
+
+```js
+const pathRules = [
+  { pattern: /^(?:src\/)?app\/(?:.*\/)?route\.[^/]+$/, message: 'Route Handlers are banned (D2).' },
+  { pattern: /^(?:src\/)?pages\//, message: 'The Pages Router and its API routes are banned (D2).' },
+  { pattern: /^(?:src\/)?middleware\.[^/]+$/, message: 'Middleware is banned, proxy.ts only sets the CSP (D2, D18).' },
+  { pattern: /\.(?:jsx?|[cm][jt]s)$/, message: 'Use .ts or .tsx, the security lint rules skip other files (D43).' },
+];
+
+const contentRules = [
+  { files: /^(?:src\/)?proxy\./, pattern: /cookie/i, message: 'proxy.ts must not touch cookies (D2).' },
+  { files: sourceFile, pattern: /\.cookies?\b/i, message: 'The frontend never reads or writes cookies (D2, D3).' },
+  { files: sourceFile, pattern: /["'`]next\/headers(?:\.js)?["'`]/, message: 'Frontend has no server-side logic (D2).' },
+  { files: sourceFile, pattern: /["'`]next\/(?:legacy\/)?image(?:\.js)?["'`]/, message: 'Photos use a plain <img> (D11, D18).' },
+  { files: sourceFile, pattern: /["']use server["']/, message: 'Server Actions are banned (D2).' },
+];
+```
+
+**Co robi:** workflow dostaje token tylko do odczytu i żadnych sekretów. Pierwszy audyt sprawdza zależności produkcyjne i pomija listę wyjątków, drugi
+całość z czterema ocenionymi wyjątkami. gitleaks czyta całą historię, a kontener nie ma sieci. Skrypt odrzuca pliki i wywołania, które
+przeniosłyby logikę serwerową do Next.js.
+
+**Dlaczego ważne:** PR z forka uruchamia cudzy kod, więc CI nie może mieć nic wartościowego (A08, CWE-829). SHA zamiast tagu: przesunięty tag nie
+podmieni akcji. Wyjątek dla narzędzia nie zasłoni tej samej podatności w produkcji, a nowa podatność `high` nadal zatrzyma scalenie (A03).
+Sekret usunięty w kolejnym commicie zostaje w historii, dlatego skan nie kończy się na bieżących plikach.
+
+**Mechanizm biblioteki:** `--ignore-workspace` każe pnpm pominąć `pnpm-workspace.yaml`, w którym jest `audit.ignore`.
+
+**Test:** VX05 w `scripts/check-frontend.test.mjs`, VX05 i VX06 w `scripts/eslint-rules.test.mjs`, V45 (polecenia uruchomione lokalnie; pierwszy
+przebieg na GitHubie jeszcze się nie odbył).

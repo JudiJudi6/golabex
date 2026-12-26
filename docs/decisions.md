@@ -1144,6 +1144,8 @@ ataku na łańcuch dostaw. Podmieniony tag akcji albo narzędzia wykonuje kod z 
    Hasła losuje `pnpm env:init` na maszynie CI. Dwa shardy to dwie osobne maszyny, każda ze swoim Postgresem.
    Healthcheck Postgresa pyta po TCP (`-h 127.0.0.1`): w czasie inicjalizacji obraz uruchamia tymczasowy serwer tylko na gnieździe, więc
    dotychczasowa kontrola zgłaszała gotowość, zanim baza przyjmowała połączenia.
+   E2e nie wychodzi do sieci: `backend/test/block-fetch.ts` zastępuje `fetch` odrzuceniem, a testy podstawiają własne odpowiedzi. Wcześniej
+   testy bez atrapy poczty pytały DNS o `mailpit`; w kontenerze trwało to ponad 2 s na e-mail i 11 testów padało na limicie 5 s.
 7. **VX05 i VX06**: `scripts/check-frontend.mjs` jako część `pnpm lint` odrzuca to, czego ESLint nie widzi: pliki `route.*`, `pages/`,
    `middleware.*`, ciasteczka w `proxy.ts`, dynamiczny import `next/headers` i pliki JavaScript, których reguły ESLint nie obejmują. ESLint
    dostaje `noInlineConfig`: bez tego `/* eslint-disable */` wyłączał wszystkie reguły bezpieczeństwa razem z zakazem komentarzy.

@@ -92,6 +92,21 @@ serializacja odświeżania przez Web Locks API przeglądarki.
 | `qrcode` | 1.5.4 | QR jako data URL w `mfa/setup` | używamy tylko `toDataURL`; `yargs` z jego zależności służy wyłącznie binarce CLI |
 | `@types/qrcode` | 1.5.6 | typy (dev) | - |
 
+### 2.6. CI i łańcuch dostaw, dodane w E0b (2026-12-26, D43)
+
+W YAML nie ma komentarzy, więc wersję odpowiadającą skrótowi podaje ta tabela. SHA odczytane z tagów przez API GitHuba, commity z poprawnym podpisem.
+
+| Akcja albo narzędzie | Wersja | Przypięcie | Rola |
+|---|---|---|---|
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | kod repozytorium, `persist-credentials: false` |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | Node według `.nvmrc`, bez pamięci podręcznej |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | artefakt `sbom-cyclonedx` |
+| gitleaks (`ghcr.io/gitleaks/gitleaks`) | v8.30.1 | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | skan sekretów w całej historii, kontener bez sieci |
+| pnpm | 12.30.1 | sha512 w `packageManager` | instalacja, audyt, podpisy rejestru, SBOM |
+
+Bez nowych pakietów npm. Akcje, Dockerfile i compose aktualizuje Dependabot; digest gitleaksa zmieniamy ręcznie w `ci.yml` i tutaj.
+Nową akcję przypinamy po SHA z `gh api repos/<właściciel>/<repo>/git/ref/tags/<tag>` (tag z adnotacją trzeba rozwinąć do commita).
+
 ## 3. Znane podatności do sprawdzenia (historyczne, w komponentach tego stacku)
 
 Lista **kandydatów do analizy**, znanych z historii tych komponentów. Przy analizie dla każdego potwierdzamy
@@ -124,5 +139,6 @@ Wypełniamy po scaffoldzie (E0) i przed oddaniem projektu.
 | 2026-12-25 (E4) | `pnpm audit` po dodaniu `sharp` 0.35.6 | te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1, żadne w `sharp` | brak działań; ocena z E1 bez zmian (SD31) |
 | 2026-12-25 (E5) | `pnpm audit` po dodaniu `socket.io` i `socket.io-client` | zależności produkcyjne: 0; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
 | 2026-12-25 (E6) | `pnpm audit --prod`, `pnpm audit` i zapytanie do OSV o `stripe` 23.4.0 | zależności produkcyjne: 0; OSV bez wpisów dla `stripe`; te same 9 ostrzeżeń (4 high, 5 moderate) w narzędziach co w E1 | brak działań; ocena z E1 bez zmian (SD31) |
-| - | OSV-Scanner na `pnpm-lock.yaml` | - | - |
+| 2026-12-26 (E0b) | `pnpm audit --prod --ignore-workspace`, `pnpm audit --audit-level=high`, `pnpm audit signatures` | zależności produkcyjne: 0; te same 9 ostrzeżeń (4 high, 5 moderate) co w E1; 858 pakietów z poprawnym podpisem rejestru | 4 `high` (GHSA-3f6p-5ww8-9rcr, GHSA-f763-mv98-7rv9, GHSA-7589-6fvf-x4pw, GHSA-ggr8-5vv4-36mx) wpisane do `audit.ignore` z oceną z E1 (D43, SD31). Sprawdzone, że w `node_modules` obrazu backendu nie ma `prisma`, `mysql2`, `effect` ani `deepmerge-ts` |
+| 2026-12-26 (E0b) | OSV-Scanner 2.8.1 na `pnpm-lock.yaml` (ręcznie, nie w CI) | 858 pakietów; 9 identyfikatorów, te same co w `pnpm audit` | brak działań |
 | - | Trivy na obrazach Dockera | - | - |

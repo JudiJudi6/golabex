@@ -352,7 +352,7 @@ V31, VE24; reszta ryzyka: SD39.
 **Źle:** ochrona `/admin` wyłącznie przez `middleware.ts`/`proxy.ts` Next.js. CVE-2025-29927: nagłówek
 `x-middleware-subrequest` pozwalał całkowicie ominąć middleware w podatnych wersjach.
 **Dobrze:** frontend tylko ukrywa ekrany; każda decyzja w backendzie (D2, D14). `proxy.ts` służy wyłącznie do CSP.
-**Kod:** -
+**Kod:** `frontend/proxy.ts`; `scripts/check-frontend.mjs` odrzuca `middleware.*`, Route Handlers i ciasteczka w `proxy.ts` (VX05).
 
 ### P38 - Sekret w zmiennej `NEXT_PUBLIC_*`
 **Źle:** `NEXT_PUBLIC_STRIPE_SECRET_KEY`: wszystko z prefiksem `NEXT_PUBLIC_` trafia do bundla w przeglądarce.
