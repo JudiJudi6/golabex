@@ -613,10 +613,10 @@ debugowych. Lista tras utrzymywana w `docs/06-rest-api.md` i sprawdzana testem (
 ponowienie; uściślenie z przeglądu E1, R1: jeden kod wysyłki dla obu transportów i jedna zależność mniej). Wywoływany po
 zatwierdzeniu transakcji przez `runAfterCommit`, bez czekania przed odpowiedzią HTTP (ENG-10, ENG-22). Błąd wysyłki
 logowany jako zdarzenie `WARN` (`EMAIL_FAILED`, bez tokenów i linków), nie wpływa na wynik operacji.
-Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3/h, `outbid` 10/h)
+Limity: per odbiorca i szablon (`account-locked` 1/h, `registration-attempt` 1/h, `password-reset` 3 na 30 min, `outbid` 10/h)
 oraz dzienny budżet całkowity z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`),
-żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 e-maile, które da się wywołać masowo, mają dostęp
-tylko do połowy budżetu.
+żeby aplikacji nie dało się użyć do spamowania cudzej skrzynki (ENG-14). Od D48 budżet dzieli się na trzy osobne pule,
+a e-maile, które da się wywołać masowo, mają najwyżej połowę.
 Treść e-maili: szablony tekstowe + prosty HTML budowany z escapowanych wartości; linki budowane wyłącznie
 z `APP_ORIGIN` (nigdy z nagłówka `Host`, CWE-640 / host header injection w resecie hasła).
 Rejestracja istniejącego e-maila wysyła e-mail „ktoś próbował założyć konto”, odpowiedź API identyczna (D30).

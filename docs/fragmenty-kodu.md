@@ -514,17 +514,10 @@ wywołania asynchroniczne bez obsługi.
 
 ### F28 - Limity wysyłki e-maili per odbiorca i dzienny budżet
 
-**Plik i wiersze:** `backend/src/mail/mail.service.ts:L64-L87`, `backend/src/mail/mail.constants.ts:L10-L25`
+**Plik i wiersze:** `backend/src/mail/mail.service.ts:L60-L77`, `backend/src/mail/mail.constants.ts:L11-L26`
 
 ```ts
-    const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    const { dailyBudget } = this.config.mail;
-    if (budgeted && this.dailyCount.count >= dailyBudget) {
-      return false;
-    }
-    if (pool !== undefined && this.dailyCount.pools[pool] >= Math.floor(dailyBudget * BUDGET_POOL_SHARES[pool])) {
-      return false;
-    }
+  private admit(to: string, template: MailTemplateName, pool: BudgetPool | null, now: number): boolean {
     this.prune(now);
     const key = rateKey(to, template);
     const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
@@ -532,22 +525,24 @@ wywołania asynchroniczne bez obsługi.
     if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
       return false;
     }
+    if (pool !== null) {
+      const used = this.usedToday(pool, now);
+      if (used >= Math.floor(this.config.mail.dailyBudget * BUDGET_POOL_SHARES[pool])) {
+        return false;
+      }
+      this.poolUsage.set(pool, { day: utcDay(now), count: used + 1 });
+    }
     this.recentSends.set(key, [...recent, now]);
-    if (budgeted) {
-      this.dailyCount.count += 1;
-    }
-    if (pool !== undefined) {
-      this.dailyCount.pools[pool] += 1;
-    }
     return true;
   }
 ```
 
-**Co robi:** każdy szablon ma limit na odbiorcę na godzinę (weryfikacja 3, reset 3, zmiana hasła 3, próba
-rejestracji 1, blokada 1), a całość dzienny budżet z konfiguracji. E-maile, które obcy może wywołać masowo
-(weryfikacja, próba rejestracji, przebicie, reset konta niepotwierdzonego), mają dostęp tylko do połowy budżetu, a resety do ćwierci (D48, P78).
+**Co robi:** każdy szablon ma limit na odbiorcę (weryfikacja 3/h, reset 3 na 30 min, zmiana hasła 3/h, próba
+rejestracji 1/h, blokada 1/h), a dzienny budżet z konfiguracji dzieli się na trzy osobne pule: połowa dla e-maili, które obcy może
+wywołać masowo (weryfikacja, próba rejestracji, blokada po błędnych hasłach, przebicie, reset konta niepotwierdzonego), ćwierć dla resetów
+kont potwierdzonych i ćwierć dla pozostałych powiadomień. Wyczerpanie jednej puli nie zabiera miejsca innym (D48, P78). Alert `HIGH` jest poza pulami.
 Okno limitu resetów (30 min) jest równe życiu linku, więc odmowa znaczy, że w skrzynce są działające linki (D47 p.5). Wiadomość ponad limit nie wychodzi i zapisuje
-`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED`.
+`EMAIL_SUPPRESSED`; błąd dostawcy po jednej ponownej próbie zapisuje `EMAIL_FAILED` i oddaje miejsce w limicie i w puli.
 
 **Dlaczego ważne:** formularze publiczne (rejestracja, reset, ponowna weryfikacja) nie stają się narzędziem do
 zasypywania czyjejś skrzynki ani do wyczerpania limitu konta Resend (A06, A04, D22).
