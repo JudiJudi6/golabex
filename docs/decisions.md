@@ -1187,9 +1187,11 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
    Wymaga Compose ≥ 2.24.4 (`!override`).
 2. `NODE_ENV=production` i `MAIL_TRANSPORT=resend` są wpisane na stałe. `.env` skopiowany z komputera deweloperskiego nie włączy
    Swaggera, `seed-dev` ani Mailpit (D13, D20, D22). `SEED_DEMO_PASSWORD` nie trafia do kontenera.
-3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. Produkcja bez HTTPS nie jest
-   możliwa do skonfigurowania: `http://…` albo ścieżka w `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy
-   backend.
+3. **Jedna zmienna na domenę:** `APP_DOMAIN` daje i adres witryny Caddy, i `APP_ORIGIN=https://<domena>`. `http://…` albo ścieżka w
+   `APP_DOMAIN` daje zły `APP_ORIGIN`, backend odmawia startu (D19), a Caddy czeka na zdrowy backend. **Port nie jest odrzucany:**
+   `<domena>:80` przechodzi walidację, a Caddy podaje wtedy stronę po HTTP, bez TLS i HSTS. Logować się nie da (`Origin` z `http://` → 403,
+   ciasteczka `Secure`), ale formularz wysyła hasło otwartym tekstem. Dlatego `APP_DOMAIN` to sama domena, a smoke test z `11` §7.1
+   sprawdza przekierowanie i HSTS.
 4. Każda zmienna wymagana w produkcji ma `${ZMIENNA:?}`: brak zatrzymuje `docker compose` przed zmianą czegokolwiek. Drugą
    warstwą jest `parseConfig` (D19), który sprawdza też format.
 5. **Jeden `Caddyfile`** dla obu środowisk. Z nazwą domeny Caddy sam pobiera certyfikat (ACME), przekierowuje HTTP → HTTPS (308) i przyjmuje
@@ -1206,15 +1208,22 @@ z `.env`. Produkcja ma używać tych samych obrazów, sieci i ról, ale żadna z
     Dziennik bezpieczeństwa jest w bazie (D15), więc rotacja go nie skraca.
 11. Caddy nie zapisuje logu dostępu: żądania API loguje backend z `requestId` i redakcją (D15 p.4).
 12. Retencja z D15 p.6 to `db/maintenance/retention.sql`: jedna transakcja, trigger dziennika wyłączony tylko w niej, uruchamiana z
-    crona hosta przez superusera w kontenerze bazy. Aplikacja i migrator nadal nie mogą kasować dziennika.
+    crona hosta przez superusera w kontenerze bazy. Rola aplikacji nadal nie może kasować dziennika; `golabex_migrator` jako właściciel
+    tabeli może wyłączyć trigger (SD15), dlatego backend nie zna jego hasła (D16).
 13. `create-admin` uruchamia się z `AppModule`, a nie z własną listą modułów. Poprzednia lista nie miała `ThrottlerModule`, którego od E5
     wymaga gateway WebSocket, więc polecenie nie startowało i nie dało się założyć pierwszego administratora. Zadania cykliczne nie ruszają w
     poleceniu, bo `SchedulerService.start()` woła tylko `main.ts`. Przed powtórką chroni test, który uruchamia zbudowany program (VX04).
+14. **Kopię odtwarza się do nowej bazy**, a nazwy zamienia dopiero po pełnym odczycie pliku i udanym `pg_restore --exit-on-error`. Odtwarzanie na
+    żywą bazę najpierw kasuje tabele, więc ucięta kopia zostawiała pustą bazę bez triggera i kluczy obcych (P80). Przed startem backendu
+    wszystkie sesje są unieważnione, a blokady, zmiany haseł i MFA od czasu kopii powtórzone: kopia pamięta stan sprzed nich.
+15. Polecenia utrzymania to bloki `( set -euo pipefail … )` w `11` §7, nie skrypty: przerywają się na pierwszym błędzie, a czytelnik widzi każdy
+    krok. Aktualizacja i wycofanie odtwarzają kontener Caddy, bo Compose nie zauważa zmiany treści montowanego `Caddyfile`.
 
 **Odrzucone.** Osobny `Caddyfile` produkcyjny (dwie kopie tras i limitów ciała, które się rozjadą); `APP_ORIGIN` jako osobna zmienna w
 produkcji (rozjazd z domeną albo `http://` po cichu wyłącza HTTPS); Caddy jako root z `NET_BIND_SERVICE` (niepotrzebne: Docker pozwala zwykłym
 użytkownikom otwierać niskie porty w kontenerze); własny obraz Caddy tylko dla właściciela katalogu (kolejny obraz do aktualizowania);
-Cloudflare przed Caddy w tej konfiguracji (bez `trusted_proxies` wszyscy klienci mieliby adres Cloudflare; warunki w `11` §4).
+Cloudflare przed Caddy w tej konfiguracji (bez `trusted_proxies` wszyscy klienci mieliby adres Cloudflare; warunki w `11` §4);
+`pg_restore --clean` na żywej bazie (nie ma powrotu po błędzie w połowie); `docker system prune` po aktualizacji (usuwa obrazy do wycofania).
 
 **Weryfikacja.** VX27, VX04; kroki i wyniki w `11` §10.
 
