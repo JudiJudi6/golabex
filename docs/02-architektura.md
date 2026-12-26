@@ -22,43 +22,43 @@ granice zaufania”). Decyzje: D1, D2, D3, D10, D11, D12, D16, D25.
 
 ```mermaid
 flowchart LR
-    subgraph Z0["Strefa 0: Internet (niezaufana)"]
+    subgraph Z0["Strefa 0: Internet"]
         U["Przeglądarka<br/>gość / kupujący / hodowca / admin"]
         ATT["Atakujący"]
     end
 
-    subgraph EXT["Strefa 3: usługi zewnętrzne"]
+    subgraph EXT["Strefa 3: usługi"]
         STRIPE["Stripe API<br/>Checkout + webhook"]
         RESEND["Resend API"]
         SUPA["Supabase Storage<br/>prywatny bucket"]
     end
 
-    subgraph HOST["Host Docker"]
-        subgraph EDGE["Strefa 1: sieci edge + web (internal)"]
+    subgraph HOST[" "]
+        subgraph EDGE["Strefa 1: edge + web"]
             CADDY["Caddy<br/>:8080 lokalnie / :443 prod"]
             FE["Frontend Next.js<br/>bez sekretów, tylko sieć web"]
             BE["Backend NestJS<br/>REST /api/v1 + WS /socket.io<br/>guardy, walidacja, logika"]
         end
-        subgraph DATA["Strefa 2: sieć data (internal)"]
+        subgraph DATA["Strefa 2: data"]
             DB[("PostgreSQL<br/>golabex_app / golabex_migrator")]
             MIG["migrate<br/>(jednorazowo)"]
         end
     end
 
-    U -- "HTTPS: strony" --> CADDY
-    U -- "HTTPS: /api JSON + ciasteczka" --> CADDY
-    U -- "WSS: /socket.io (tylko odczyt)" --> CADDY
+    U -- "TB1 HTTPS: strony" --> CADDY
+    U -- "TB1 HTTPS: /api JSON, ciasteczka" --> CADDY
+    U -- "TB1 WSS: /socket.io, tylko odczyt" --> CADDY
     ATT -. "dowolne żądania" .-> CADDY
-    CADDY -- "/ " --> FE
-    CADDY -- "/api, /socket.io" --> BE
-    BE -- "SQL (Prisma, parametry)" --> DB
+    CADDY -- "strony" --> FE
+    CADDY -- "TB2 /api, /socket.io" --> BE
+    BE -- "TB3 SQL (parametry)" --> DB
     MIG -- "DDL" --> DB
-    BE -- "HTTPS: Checkout Session" --> STRIPE
-    STRIPE -- "HTTPS: webhook + Stripe-Signature" --> CADDY
-    BE -- "HTTPS: e-mail" --> RESEND
-    BE -- "HTTPS: upload, signed URL" --> SUPA
-    U -- "HTTPS: zdjęcia przez signed URL" --> SUPA
-    U -- "HTTPS: płatność kartą" --> STRIPE
+    BE -- "TB4 Checkout Session" --> STRIPE
+    STRIPE -- "TB5 webhook + podpis" --> CADDY
+    BE -- "TB4 e-mail" --> RESEND
+    BE -- "TB4 upload, signed URL" --> SUPA
+    U -- "TB7 zdjęcia przez signed URL" --> SUPA
+    U -- "płatność kartą na stronie Stripe" --> STRIPE
 
     classDef tb stroke:#C53030,stroke-width:2px,stroke-dasharray: 6 4;
     class Z0,EXT,EDGE,DATA tb;
@@ -126,14 +126,14 @@ sequenceDiagram
     participant M as Resend
     B->>API: POST /api/v1/auctions/:id/bids {amount}
     API->>API: guardy (sesja, rola BUYER/BREEDER), DTO, throttling 10/min
-    API->>DB: BEGIN; SET LOCAL lock_timeout = '2s'; SELECT auction FOR UPDATE
+    API->>DB: BEGIN, SET LOCAL lock_timeout = '2s', SELECT auction FOR UPDATE
     API->>DB: SELECT clock_timestamp() (czas po uzyskaniu blokady)
     API->>API: reguły: ACTIVE, czas < ends_at, nie właściciel, nie najwyższy, krok, limit górny
     alt reguła odrzuca
-        API->>DB: ROLLBACK; osobno INSERT security_event BID_REJECTED
+        API->>DB: ROLLBACK, osobno INSERT security_event BID_REJECTED
         API-->>B: 409 (kod reguły, details)
     else przyjęta
-        API->>DB: INSERT bid; UPDATE auction ... WHERE status='ACTIVE' AND ends_at > clock_timestamp(); COMMIT
+        API->>DB: INSERT bid, UPDATE auction ... WHERE status='ACTIVE' AND ends_at > clock_timestamp(), COMMIT
         API-->>B: 201 {bid, auction, myAlias, serverNow}
     end
     API->>WS: bid.placed (runAfterCommit, dane publiczne, pseudonim, serverNow)
@@ -151,12 +151,12 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant S as Stripe
     B->>API: POST /api/v1/auctions/:id/checkout
-    API->>DB: BEGIN; płatność PENDING FOR UPDATE (winner = użytkownik, otwarta sesja albo due_at - teraz >= 35 min)
+    API->>DB: BEGIN, płatność PENDING FOR UPDATE (winner = użytkownik, otwarta sesja albo due_at - teraz >= 35 min)
     alt otwarta sesja istnieje
         API->>DB: COMMIT
         API-->>B: {url} istniejącej sesji
     else
-        API->>DB: INSERT payment_checkout_sessions (attempt, expires_at = teraz + 35 min); COMMIT
+        API->>DB: INSERT payment_checkout_sessions (attempt, expires_at = teraz + 35 min), COMMIT
         API->>S: Checkout Session poza transakcją (kwota z bazy, card, metadata.paymentId, idempotencyKey checkout-<id próby>)
         S-->>API: session.url, session.id (timeout/5xx → 503, ponowienie z tą samą próbą)
         API->>DB: UPDATE próby SET stripe_session_id WHERE stripe_session_id IS NULL AND status = OPEN
@@ -165,9 +165,9 @@ sequenceDiagram
     B->>S: płatność kartą testową na checkout.stripe.com
     S->>API: POST /api/v1/payments/stripe/webhook (Stripe-Signature)
     API->>API: constructEvent(rawBody, sig, secret)
-    API->>DB: BEGIN; INSERT stripe_event (unikalny id); blokady: aukcja → płatność → sesje
+    API->>DB: BEGIN, INSERT stripe_event (unikalny id), blokady: aukcja → płatność → sesje
     API->>API: payment_status = paid, kwota/waluta/paymentId zgodne, płatność PENDING, aukcja nie BLOCKED
-    API->>DB: payment PAID (stripe_payment_intent), auction PAID, sesja COMPLETE; COMMIT
+    API->>DB: payment PAID (stripe_payment_intent), auction PAID, sesja COMPLETE, COMMIT
     Note over API,DB: płatność EXPIRED albo aukcja BLOCKED → bez zmian + PAID_AFTER_EXPIRY (HIGH)
     API-->>S: 200
     B->>API: GET /api/v1/account/won (odpytywanie statusu)

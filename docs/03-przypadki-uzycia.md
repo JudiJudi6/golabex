@@ -8,7 +8,7 @@ systemowych (Stripe, Harmonogram).
 Render do raportu:
 
 ```bash
-docker run --rm -v "$PWD/docs/diagrams:/data" plantuml/plantuml -tpng /data/przypadki-uzycia.puml
+node docs/report/build.mjs
 ```
 
 ## 1. Hierarchia aktorów
