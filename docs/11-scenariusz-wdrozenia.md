@@ -136,23 +136,40 @@ Elementy inne niż utwardzenie kontenerów (D25, D44) są PROPONOWANE.
 
 ## 7. Administrowanie, aktualizacje, utrzymanie
 
-Polecenia wykonuje administrator serwera jako root w `/opt/golabex`. Działają dzięki `COMPOSE_FILE` w `.env`; pełna postać to
-`docker compose -f docker-compose.yml -f docker-compose.prod.yml …`. Co z nich sprawdzono, mówi §10.
+Polecenia wykonuje administrator serwera jako root w `/opt/golabex`, jeśli krok nie mówi inaczej. Działają dzięki `COMPOSE_FILE` w `.env`;
+pełna postać to `docker compose -f docker-compose.yml -f docker-compose.prod.yml …`. Co z nich sprawdzono, mówi §10.
+
+Blok w nawiasach `( … )` wklejaj w całości. `set -euo pipefail` przerywa go na pierwszym błędzie, więc następny krok nie ruszy, a sesja SSH
+zostaje otwarta. Po błędzie nie wykonuj kolejnego bloku.
 
 ### 7.1. Pierwsze wdrożenie
 
 ```bash
 git clone https://github.com/JudiJudi6/golabex.git /opt/golabex && cd /opt/golabex
-git checkout <tag>
-docker run --rm -v "$PWD:/w" -w /w node:24-alpine node scripts/init-env.mjs
-echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml' >> .env
-nano .env
-docker compose config -q
-docker compose build
-docker compose up -d --wait
+```
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/golabex
+  git checkout <tag>
+  node_image=$(grep -om1 'node:[^ ]*@sha256:[0-9a-f]*' backend/Dockerfile)
+  docker run --rm --network none -v "$PWD:/w" -w /w "$node_image" node scripts/init-env.mjs
+  echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml' >> .env
+  nano .env
+  docker compose config -q
+  docker compose build
+  docker compose up -d --wait
+)
+```
+
+```bash
 docker compose exec backend node dist/cli/create-admin.js --email <e-mail>
 docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_test' -c 'DROP DATABASE golabex_test_2' -c 'DROP DATABASE golabex_shadow'
 ```
+
+Sekrety losuje ten sam obraz Node co w `backend/Dockerfile`, po digest (D21) i bez sieci: kontener widzi katalog z `.env`, więc podmieniony obraz
+mógłby je zapisać albo wysłać.
 
 Przed startem: rekord A domeny wskazuje serwer, porty 80 i 443 są otwarte (wyzwanie ACME). Ostatnie polecenie usuwa puste bazy testowe,
 które tworzy `db/init`. Administrator loguje się i włącza MFA **od razu** (SD32). W panelu Stripe: endpoint
@@ -182,62 +199,224 @@ Plik `/etc/cron.daily/golabex-nightly` (`chmod 700`):
 set -euo pipefail
 umask 077
 cd /opt/golabex
-target="/var/backups/golabex/$(date -u +%Y%m%dT%H%M%SZ).dump.age"
-docker compose exec -T postgres pg_dump -U postgres -Fc golabex | age -r "$(cat /etc/golabex/backup.pub)" -o "$target.part"
-mv "$target.part" "$target"
-find /var/backups/golabex -name '*.dump.age' -mtime +30 -delete
-docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 < db/maintenance/retention.sql | logger -t golabex-retention
+backups=/var/backups/golabex
+target="$backups/$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+{
+  find "$backups" -name '*.dump.age.part' -mmin +60 -delete
+  docker compose exec -T postgres pg_dump -U postgres -Fc golabex | age -r "$(cat /etc/golabex/backup.pub)" -o "$target.part"
+  mv "$target.part" "$target"
+  find "$backups" -name '*.dump.age' -mtime +30 -delete
+  docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 < db/maintenance/retention.sql
+} 2>&1 | logger -s -t golabex-nightly
 ```
 
-`pipefail` i nazwa `.part` sprawiają, że przerwany zrzut nigdy nie wygląda jak dobra kopia, a retencja nie rusza bez udanej kopii. Kopię katalogu
-wysyła się poza serwer (np. `rclone` do object storage w UE), PROPONOWANE. Ta kopia **nie
+`pipefail` i nazwa `.part` sprawiają, że przerwany zrzut nigdy nie wygląda jak dobra kopia, a retencja nie rusza bez udanej kopii. Resztki
+przerwanych zrzutów usuwa następny przebieg. Wynik i błędy trafiają do dziennika systemowego (`journalctl -t golabex-nightly`) i na
+ekran. **Brak kopii nikogo nie alarmuje** (SD45): do czasu monitoringu administrator raz w tygodniu sprawdza `ls -l /var/backups/golabex`.
+
+Kopię katalogu wysyła się poza serwer (np. `rclone` do object storage w UE), PROPONOWANE. Ta kopia **nie
 obejmuje zdjęć** (Supabase Storage): po utracie bucketu aukcje zostają bez zdjęć. Osobne kopiowanie bucketu: PROPONOWANE.
 
 **Retencja** (D15 p.6): zdarzenia 90 dni, sesje 30 dni po wygaśnięciu, konta `PENDING_VERIFICATION` 7 dni. Jedna transakcja; trigger
-append-only jest wyłączony tylko w niej, więc błąd przywraca i dane, i trigger. Zdarzenia usuwanych kont zostają bez `user_id`, bo ich
-skasowanie skróciłoby 90 dni. Liczby usuniętych wierszy trafiają do dziennika systemowego. Dane usunięte z bazy są jeszcze do 30 dni w kopiach.
+append-only jest wyłączony tylko w niej, więc błąd przywraca i dane, i trigger. Wyłączenie triggera wstrzymuje zapisy do dziennika do końca
+transakcji, dlatego jest tuż przed jej końcem, a `statement_timeout` ogranicza czas każdego polecenia. Zdarzenia usuwanych kont zostają bez
+`user_id`, bo ich skasowanie skróciłoby 90 dni. Dane usunięte z bazy są jeszcze do 30 dni w kopiach.
 
 ### 7.3. Odtworzenie
 
+Kopia trafia do **nowej** bazy `golabex_restore`, a działająca `golabex` zostaje nietknięta do zamiany nazw w kroku 5. Uszkodzona kopia nie może więc
+zniszczyć danych, które jeszcze są. Potrzebne jest miejsce na drugą bazę.
+
+**Krok 1, na komputerze administratora**, gdzie jest klucz prywatny i pobrana kopia:
+
 ```bash
-docker compose stop caddy backend
-age -d -i golabex-backup.key <plik>.dump.age | docker compose exec -T postgres pg_restore -U postgres --clean --if-exists --create --exit-on-error -d postgres
-docker compose up -d --wait
+(
+  set -euo pipefail
+  age -d -i golabex-backup.key <kopia>.dump.age | ssh <konto>@<serwer> 'umask 077 && cat > golabex.dump'
+)
 ```
 
-Zrzut zawiera właściciela bazy, `GRANT`y i trigger, ale nie role i ich hasła. Na nowej VM najpierw przywróć `.env` (ten sam
-`MFA_ENCRYPTION_KEY`) i uruchom `docker compose up -d --wait postgres`: `db/init` założy role. Żeby klucz prywatny nie trafił na serwer,
-odszyfruj na komputerze administratora i prześlij strumień przez SSH. Odtworzenie próbne raz w miesiącu na osobnej maszynie.
+**Krok 2, na serwerze.** Pełny odczyt pliku, odtworzenie obok i unieważnienie wszystkich sesji:
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/golabex
+  dump=/home/<konto>/golabex.dump
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres pg_restore -f /dev/null < "$dump"
+  docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+DROP DATABASE IF EXISTS golabex_restore;
+CREATE DATABASE golabex_restore OWNER golabex_migrator;
+REVOKE ALL ON DATABASE golabex_restore FROM PUBLIC;
+GRANT CONNECT ON DATABASE golabex_restore TO golabex_app;
+SQL
+  docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d golabex_restore < "$dump"
+  docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+UPDATE sessions SET revoked_at = now(), revoked_reason = 'database_restore' WHERE revoked_at IS NULL;
+UPDATE email_tokens SET used_at = now() WHERE used_at IS NULL;
+INSERT INTO security_events (type, severity, details)
+  VALUES ('ADMIN_ACTION', 'HIGH', '{"action":"restore_database","actor":"sql"}');
+COMMIT;
+SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM auctions) AS auctions, (SELECT count(*) FROM payments) AS payments;
+SQL
+)
+```
+
+Kopia pamięta stan sprzed doby: sesje unieważnione później znów byłyby ważne (refresh token żyje 7 dni), a zablokowane konta aktywne. Dlatego
+unieważnienie jest w tym samym bloku co odtworzenie.
+
+**Krok 3. Zatrzymanie aplikacji i lista zmian od kopii.** Czas bierz z nazwy pliku kopii:
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/golabex
+  docker compose stop caddy backend
+  docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 -v since='<RRRR-MM-DD GG:MM:SS+00>' <<'SQL'
+SELECT e.created_at, e.type, e.details->>'action' AS action, u.email, e.details->>'auctionId' AS auction
+FROM security_events e
+LEFT JOIN users u ON u.id = CASE WHEN e.type = 'ADMIN_ACTION' THEN (e.details->>'targetUserId')::uuid ELSE e.user_id END
+WHERE e.created_at >= :'since'
+  AND e.type IN ('ADMIN_ACTION', 'ADMIN_CREATED', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'MFA_ENABLED', 'MFA_DISABLED', 'MFA_RECOVERY_CODE_USED')
+ORDER BY e.created_at;
+SQL
+)
+```
+
+Gdy starej bazy nie ma (nowa VM) albo mógł ją zmienić włamywacz, źródłem są e-maile wysłane od tego czasu w panelu Resend (zmiana hasła, MFA,
+blokada konta), skrzynka `SECURITY_ALERT_EMAIL` i dziennik incydentów.
+
+**Krok 4. Powtórzenie zmian w `golabex_restore`, zanim ruszy backend.** Dla każdego konta z `block_user`, którego później nie odblokowano:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v email=<e-mail> <<'SQL'
+BEGIN;
+SELECT id FROM users WHERE email = :'email' \gset
+UPDATE users SET status = 'BLOCKED' WHERE id = :'id';
+UPDATE auctions SET status = 'BLOCKED', blocked_reason = 'Seller account blocked'
+  WHERE seller_id = :'id' AND status IN ('ACTIVE', 'AWAITING_PAYMENT');
+INSERT INTO security_events (type, severity, details)
+  VALUES ('ADMIN_ACTION', 'HIGH', jsonb_build_object('action', 'block_user', 'actor', 'sql', 'targetUserId', :'id'));
+COMMIT;
+SQL
+```
+
+Dla każdego konta ze zmianą hasła albo MFA (`PASSWORD_*`, `MFA_*`):
+
+```bash
+docker compose exec -T postgres psql -U postgres -d golabex_restore -v ON_ERROR_STOP=1 -v email=<e-mail> <<'SQL'
+BEGIN;
+SELECT id FROM users WHERE email = :'email' \gset
+UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_pending_secret_enc = NULL, mfa_last_step = NULL,
+  password_hash = '$argon2id$v=19$m=19456,t=2,p=1$' || rtrim(encode(uuid_send(gen_random_uuid()), 'base64'), '=')
+    || '$' || rtrim(encode(sha256(uuid_send(gen_random_uuid())), 'base64'), '=')
+  WHERE id = :'id';
+DELETE FROM mfa_recovery_codes WHERE user_id = :'id';
+INSERT INTO security_events (type, severity, user_id, details)
+  VALUES ('MFA_DISABLED', 'WARN', :'id', '{"actor":"sql","reason":"database_restore"}');
+COMMIT;
+SQL
+```
+
+Stare hasło, być może znane napastnikowi, przestaje działać: w bazie jest losowy skrót, do którego nikt nie zna hasła. Właściciel ustawia nowe przez
+„Forgot password” i od nowa włącza MFA. Gdy listy zmian nie da się ustalić, usuń z obu `UPDATE` i `DELETE` warunek na konto i zrób to wszystkim.
+Konto z `ADMIN_CREATED` trzeba po starcie założyć ponownie.
+
+**Płatności.** W panelu Stripe przejrzyj płatności od czasu kopii; `client_reference_id` to `payments.id`. Opłacone w Stripe, a u nas `PENDING`:
+gdy sesja jest w `payment_checkout_sessions`, po starcie wyślij zdarzenie ponownie z panelu; gdy jej nie ma, webhook ją odrzuci
+(`PAYMENT_MISMATCH`), więc zwróć pieniądze, zanim ruszy backend, inaczej kupujący mógłby zapłacić drugi raz.
+
+**Krok 5. Zamiana baz i start:**
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/golabex
+  docker compose stop caddy backend
+  docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+ALTER DATABASE golabex RENAME TO golabex_old;
+ALTER DATABASE golabex_restore RENAME TO golabex;
+COMMIT;
+SQL
+  docker compose up -d --wait
+  rm /home/<konto>/golabex.dump
+)
+```
+
+Obie nazwy zmieniają się razem albo wcale. Powrót: te same `ALTER DATABASE` w odwrotną stronę. Zaraz po starcie powtórz w panelu blokady pojedynczych
+aukcji (`block_auction`) i decyzje z listy. Po sprawdzeniu aplikacji:
+`docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_old'`; zostawiona blokuje krok 5 następnego odtworzenia i nie podlega retencji.
+
+Zrzut zawiera `GRANT`y i trigger, ale nie role i ich hasła, a uprawnienia do samej bazy nadaje krok 2. Na nowej VM najpierw przywróć `.env` (ten sam
+`MFA_ENCRYPTION_KEY`); role i pustą `golabex` założy `db/init` przy pierwszym starcie Postgresa w kroku 2, a krok 3 się pomija. Oferty i rejestracje
+od czasu kopii przepadają (SD45). `age` nie dowodzi, kto zrobił kopię: po włamaniu użyj kopii sprzed włamania. Odtworzenie próbne (kroki 1 i 2) raz w
+miesiącu na osobnej maszynie.
 
 ### 7.4. Aktualizacja i wycofanie
 
 ```bash
-/etc/cron.daily/golabex-nightly
-git fetch --tags && git checkout <nowy tag>
-sed -i 's/^APP_VERSION=.*/APP_VERSION=<nowy tag>/' .env
-docker compose build
-docker compose up -d --wait
+(
+  set -euo pipefail
+  cd /opt/golabex
+  new=<nowy tag>
+  /etc/cron.daily/golabex-nightly
+  git fetch --tags
+  git checkout "$new"
+  APP_VERSION="$new" docker compose build
+  sed -i "s/^APP_VERSION=.*/APP_VERSION=$new/" .env
+  docker compose up -d --wait
+  docker compose up -d --wait --force-recreate --no-deps caddy
+)
 ```
 
-`migrate` wykonuje migracje przed startem backendu; nieudana migracja zatrzymuje wdrożenie. Przerwa trwa kilkanaście sekund.
+Bez udanej kopii, checkoutu i budowania `.env` wskazuje stary tag, więc nowa nazwa nigdy nie oznacza starego kodu. `migrate` wykonuje migracje
+przed startem backendu; nieudana migracja zatrzymuje wdrożenie. Caddy jest odtwarzany osobno, bo Compose nie widzi zmiany treści montowanego
+`Caddyfile`, a `admin off` wyklucza przeładowanie. Przerwa trwa kilkanaście sekund.
 
 ```bash
-git checkout <poprzedni tag>
-sed -i 's/^APP_VERSION=.*/APP_VERSION=<poprzedni tag>/' .env
-docker compose up -d --wait --no-build
+(
+  set -euo pipefail
+  cd /opt/golabex
+  old=<poprzedni tag>
+  docker image inspect "golabex/backend:$old" "golabex/frontend:$old" "golabex/migrate:$old" > /dev/null
+  git checkout "$old"
+  sed -i "s/^APP_VERSION=.*/APP_VERSION=$old/" .env
+  docker compose up -d --wait --no-build
+  docker compose up -d --wait --no-build --force-recreate --no-deps caddy
+)
 ```
 
 Wycofanie używa istniejących obrazów i **nie cofa migracji**, więc migracje muszą być zgodne wstecz (expand → contract). Jeśli nie są:
-odtworzenie kopii z §7.3. Poprawki zależności: krytyczne w 48 h, wysokie w 7 dni, każda z wpisem w `10-komponenty-i-cve.md`.
-System hosta: `unattended-upgrades`.
+odtworzenie kopii z §7.3, a przed krokiem 5 `git checkout` i `APP_VERSION` poprzedniego tagu.
+
+Po sprawdzeniu nowej wersji zostają obrazy bieżące i poprzednie. Starsze usuwa się po dokładnym tagu (`docker image ls 'golabex/*'` pokazuje listę), bo
+zapełniają dysk wspólny z bazą; `docker system prune` usunąłby też obrazy potrzebne do wycofania:
+
+```bash
+docker image rm golabex/backend:<stary tag> golabex/frontend:<stary tag> golabex/migrate:<stary tag>
+```
+
+Poprawki zależności: krytyczne w 48 h, wysokie w 7 dni, każda z wpisem w `10-komponenty-i-cve.md`. System hosta: `unattended-upgrades`.
 
 ### 7.5. Rotacja sekretów
+
+Nowe wartości losuje `init-env.mjs`, który wypełnia tylko puste pola i wypisuje same nazwy. Sekret nie pojawia się w liście procesów ani w historii
+powłoki, inaczej niż przy `sed` z wartością w argumencie.
 
 **`JWT_ACCESS_SECRET`** (co 90 dni i po incydencie):
 
 ```bash
-sed -i "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=$(openssl rand -base64 48)|" .env
-docker compose up -d --wait
+(
+  set -euo pipefail
+  cd /opt/golabex
+  node_image=$(grep -om1 'node:[^ ]*@sha256:[0-9a-f]*' backend/Dockerfile)
+  sed -i 's/^JWT_ACCESS_SECRET=.*/JWT_ACCESS_SECRET=/' .env
+  docker run --rm --network none -v "$PWD:/w" -w /w "$node_image" node scripts/init-env.mjs
+  docker compose up -d --wait
+)
 ```
 
 To unieważnia tokeny dostępu, ale **nie wylogowuje**: refresh token jest losowy i sprawdzany w bazie, więc przeglądarka od razu dostaje nowy
@@ -249,29 +428,44 @@ UPDATE sessions SET revoked_at = now(), revoked_reason = 'secret_rotation' WHERE
 SQL
 ```
 
-**Hasła bazy** (nowe hasła czyta `psql` ze środowiska kontenera, więc nie ma ich w liście procesów):
+**Hasła bazy** (`psql` czyta je ze środowiska kontenera):
 
 ```bash
-for v in POSTGRES_PASSWORD DB_MIGRATOR_PASSWORD DB_APP_PASSWORD; do sed -i "s|^$v=.*|$v=$(openssl rand -hex 24)|" .env; done
-docker compose up -d --wait postgres
-docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+(
+  set -euo pipefail
+  cd /opt/golabex
+  node_image=$(grep -om1 'node:[^ ]*@sha256:[0-9a-f]*' backend/Dockerfile)
+  sed -i -E 's/^(POSTGRES_PASSWORD|DB_MIGRATOR_PASSWORD|DB_APP_PASSWORD)=.*/\1=/' .env
+  docker run --rm --network none -v "$PWD:/w" -w /w "$node_image" node scripts/init-env.mjs
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 \getenv migrator DB_MIGRATOR_PASSWORD
 \getenv app DB_APP_PASSWORD
 \getenv superuser POSTGRES_PASSWORD
+BEGIN;
 ALTER ROLE golabex_migrator PASSWORD :'migrator';
 ALTER ROLE golabex_app PASSWORD :'app';
 ALTER ROLE postgres PASSWORD :'superuser';
+COMMIT;
 SQL
-docker compose up -d --wait
+  docker compose up -d --wait
+)
 ```
+
+Gdy blok przerwie się po zmianie `.env`, wklej go jeszcze raz: `psql` łączy się przez gniazdo w kontenerze i nie potrzebuje starego hasła.
 
 **`MFA_ENCRYPTION_KEY`** (tylko po wycieku). Nie ma narzędzia do ponownego szyfrowania: rotacja wyłącza MFA wszystkim i każdy konfiguruje je od
 nowa. Bez kroku SQL logowanie kont z MFA kończy się błędem 500 (odmowa, nie obejście).
 
 ```bash
-docker compose stop backend
-sed -i "s|^MFA_ENCRYPTION_KEY=.*|MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
-docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 <<'SQL'
+(
+  set -euo pipefail
+  cd /opt/golabex
+  node_image=$(grep -om1 'node:[^ ]*@sha256:[0-9a-f]*' backend/Dockerfile)
+  docker compose stop backend
+  sed -i 's/^MFA_ENCRYPTION_KEY=.*/MFA_ENCRYPTION_KEY=/' .env
+  docker run --rm --network none -v "$PWD:/w" -w /w "$node_image" node scripts/init-env.mjs
+  docker compose exec -T postgres psql -U postgres -d golabex -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN;
 INSERT INTO security_events (type, severity, user_id, details)
   SELECT 'MFA_DISABLED', 'WARN', id, '{"actor":"sql","reason":"mfa_key_rotation"}' FROM users WHERE mfa_enabled;
@@ -282,7 +476,8 @@ UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_pending_secret_
 DELETE FROM mfa_recovery_codes;
 COMMIT;
 SQL
-docker compose up -d --wait
+  docker compose up -d --wait
+)
 ```
 
 **Stripe, Resend, Supabase:** nowy klucz w panelu dostawcy, wpis w `.env`, `docker compose up -d --wait`, potem unieważnienie starego. Po
