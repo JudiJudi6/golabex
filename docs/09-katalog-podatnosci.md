@@ -89,6 +89,8 @@ Szybki indeks:
 | P76 | Stan konta sprawdzony przed wolnym hashowaniem, a sesja założona po nim | A07 | ZROBIONE |
 | P77 | Limit żądań na pełny adres IPv6 | A07 | ZROBIONE |
 | P78 | Wspólny budżet e-maili zużywany przez rejestracje | A09 | ZROBIONE |
+| P79 | Menedżer pakietów w obrazie uruchomieniowym | A03 | ZROBIONE |
+| P80 | Kopia odtwarzana wprost na żywą bazę, ze starymi sesjami | A08 | ZROBIONE |
 
 ---
 
@@ -734,3 +736,12 @@ uruchamia, przynosi własne podatności (29 w npm), a przejęty proces dostaje g
 **Dobrze:** etap uruchomieniowy bez menedżerów pakietów; obraz migracji kopiuje tylko `node_modules`, konfigurację i migracje. D50. Granica: Node
 nadal potrafi pobrać plik, więc to ograniczenie skutków, a nie bariera.
 Status: ZROBIONE. **Test:** VX28. **Kod:** `backend/Dockerfile`, `frontend/Dockerfile`, `.github/workflows/ci.yml` (`images`).
+
+### P80 - Kopia odtwarzana wprost na żywą bazę, ze starymi sesjami
+**Źle:** `pg_restore --clean -d golabex < kopia` i start aplikacji. `--clean` najpierw kasuje tabele, a ucięty plik daje błąd dopiero przy danych: zostaje
+baza bez użytkowników, kluczy obcych i triggera dziennika, a kontenery są `healthy` (CWE-354). Dobra kopia też szkodzi: pamięta stan sprzed doby,
+więc przywraca wylogowane sesje, zablokowane konta i hasło, które właściciel zmienił po włamaniu (CWE-613).
+**Dobrze:** pełny odczyt pliku, odtworzenie do nowej bazy z `--exit-on-error`, zamiana nazw w jednej transakcji na końcu. Przed startem backendu
+unieważnione wszystkie sesje i powtórzone blokady oraz zmiany haseł i MFA od czasu kopii. D44 p.14. Granica: listę zmian powtarza człowiek, a dane z
+ostatniej doby przepadają (SD45).
+Status: ZROBIONE. **Test:** VX27. **Kod:** `docs/11-scenariusz-wdrozenia.md` §7.3.

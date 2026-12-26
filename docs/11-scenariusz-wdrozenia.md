@@ -103,7 +103,7 @@ Cloudflare, `header_up X-Forwarded-For {client_ip}` (backend ufa jednemu hopowi)
 
 | Zmienna | Wartość |
 |---|---|
-| `APP_DOMAIN` | sama domena, np. `golabex.example` |
+| `APP_DOMAIN` | sama domena bez schematu i **bez portu**, np. `golabex.example`; port nie jest odrzucany, a `:80` wyłącza HTTPS (D44 p.3) |
 | `APP_VERSION` | wdrożony tag gita; tag obrazów |
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml`; bez tego samo `docker compose up` uruchomiłoby stos lokalny |
 | `POSTGRES_PASSWORD`, `DB_MIGRATOR_PASSWORD`, `DB_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `MFA_ENCRYPTION_KEY` | generuje `init-env.mjs` |
@@ -320,9 +320,10 @@ COMMIT;
 SQL
 ```
 
-Stare hasło, być może znane napastnikowi, przestaje działać: w bazie jest losowy skrót, do którego nikt nie zna hasła. Właściciel ustawia nowe przez
-„Forgot password” i od nowa włącza MFA. Gdy listy zmian nie da się ustalić, usuń z obu `UPDATE` i `DELETE` warunek na konto i zrób to wszystkim.
-Konto z `ADMIN_CREATED` trzeba po starcie założyć ponownie.
+Stare hasło, być może znane napastnikowi, przestaje działać: w bazie jest losowy skrót, do którego nikt nie zna hasła. Właściciel ustawia nowe
+przez „Forgot password” i od nowa włącza MFA. Jeśli po wykonaniu kopii zmieniono `MFA_ENCRYPTION_KEY`, wykonaj też na `golabex_restore` sam blok
+SQL z rotacji tego klucza (§7.5): bez niego logowanie kont z MFA kończy się błędem 500. Gdy listy zmian nie da się ustalić, usuń z obu `UPDATE` i
+`DELETE` warunek na konto i zrób to wszystkim. Konto z `ADMIN_CREATED` trzeba po starcie założyć ponownie.
 
 **Płatności.** W panelu Stripe przejrzyj płatności od czasu kopii; `client_reference_id` to `payments.id`. Opłacone w Stripe, a u nas `PENDING`:
 gdy sesja jest w `payment_checkout_sessions`, po starcie wyślij zdarzenie ponownie z panelu; gdy jej nie ma, webhook ją odrzuci
@@ -346,9 +347,11 @@ SQL
 )
 ```
 
-Obie nazwy zmieniają się razem albo wcale. Powrót: te same `ALTER DATABASE` w odwrotną stronę. Zaraz po starcie powtórz w panelu blokady pojedynczych
-aukcji (`block_auction`) i decyzje z listy. Po sprawdzeniu aplikacji:
-`docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_old'`; zostawiona blokuje krok 5 następnego odtworzenia i nie podlega retencji.
+Obie nazwy zmieniają się razem albo wcale. Gdy zamiana się nie uda (otwarte połączenie, stara `golabex_old`), usuń przyczynę i wklej blok jeszcze
+raz. Gdy błąd wystąpi po niej, uruchom już tylko `docker compose up -d --wait` i usuń plik zrzutu: ponowne wklejenie zatrzymałoby aplikację.
+Powrót: te same `ALTER DATABASE` w odwrotną stronę. Zaraz po starcie powtórz w panelu blokady pojedynczych aukcji (`block_auction`) i decyzje z
+listy. Po sprawdzeniu aplikacji: `docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE golabex_old'`; zostawiona blokuje krok 5
+następnego odtworzenia i nie podlega retencji.
 
 Zrzut zawiera `GRANT`y i trigger, ale nie role i ich hasła, a uprawnienia do samej bazy nadaje krok 2. Na nowej VM najpierw przywróć `.env` (ten sam
 `MFA_ENCRYPTION_KEY`); role i pustą `golabex` założy `db/init` przy pierwszym starcie Postgresa w kroku 2, a krok 3 się pomija. Oferty i rejestracje
@@ -372,9 +375,10 @@ miesiącu na osobnej maszynie.
 )
 ```
 
-Bez udanej kopii, checkoutu i budowania `.env` wskazuje stary tag, więc nowa nazwa nigdy nie oznacza starego kodu. `migrate` wykonuje migracje
-przed startem backendu; nieudana migracja zatrzymuje wdrożenie. Caddy jest odtwarzany osobno, bo Compose nie widzi zmiany treści montowanego
-`Caddyfile`, a `admin off` wyklucza przeładowanie. Przerwa trwa kilkanaście sekund.
+Bez udanej kopii, checkoutu i budowania `.env` wskazuje stary tag, więc nowa nazwa nigdy nie oznacza starego kodu. Po takim błędzie wróć też do
+plików starej wersji (`git checkout <stary tag>`), bo restart Caddy wczytałby nowy `Caddyfile`. `migrate` wykonuje migracje przed startem
+backendu; nieudana migracja zatrzymuje wdrożenie. Caddy jest odtwarzany osobno, bo Compose nie widzi zmiany treści montowanego `Caddyfile`, a
+`admin off` wyklucza przeładowanie. Przerwa trwa kilkanaście sekund.
 
 ```bash
 (
@@ -534,7 +538,7 @@ Po każdym incydencie: wpis w dzienniku incydentów, analiza przyczyny, nowa dec
 | brak ochrony brzegowej w konfiguracji podstawowej | zalew żądań dociera do VM (T27) | limity w aplikacji i Caddy; Cloudflare po zmianach z §4, wtedy dostawca widzi odszyfrowany ruch (umowa powierzenia) |
 | zależność od Stripe/Resend/Supabase (dostępność, wiarygodność) | brak płatności, e-maili, zdjęć | stan krytyczny (oferty, wyniki) w naszej bazie; usługi zewnętrzne nie decydują o wyniku licytacji |
 | baza na tej samej VM co aplikacja | przejęcie VM = dostęp do bazy | segmentacja sieci Dockera, rola bazy z minimalnymi uprawnieniami, sekrety szyfrowane kluczem spoza bazy |
-| ręczne kroki administracyjne | błąd ludzki | polecenia w §7 sprawdzone lokalnie; docelowo wdrożenie z CI |
+| ręczne kroki administracyjne | błąd ludzki | bloki w §7 przerywają się na pierwszym błędzie i były wykonane lokalnie w zakresie z §10; docelowo wdrożenie z CI |
 | HSTS na rok z `includeSubDomains` | po utracie certyfikatu strona i poddomeny są niedostępne, a nie dostępne po HTTP | świadomy wybór; certyfikat odnawia Caddy, alarm z monitoringu |
 
 ## 10. Co sprawdzono (VX27, 2026-12-26)
@@ -558,11 +562,31 @@ skierowane na `127.0.0.1`.
 | brak zmiennej | 16 zmiennych po kolei: Compose kończy się błędem z nazwą |
 | `APP_DOMAIN` z `http://`, ścieżką, samym portem | backend odmawia startu (`CONFIG_INVALID APP_ORIGIN`) |
 | `seed-dev` | odmowa, kod 1 |
-| kopia i odtworzenie | po skasowaniu danych i na pustym wolumenie; `GRANT`y, trigger i logowanie działają |
-| retencja | stare wiersze usunięte, młodsze zostały, trigger znów włączony; błąd wycofuje całość |
-| rotacja JWT, haseł bazy, klucza MFA | jak w §7.5 |
 | blokada administratora | aktywna sesja 401, refresh 401, logowanie 401 |
-| aktualizacja i wycofanie | nowy tag z migracją, powrót do starych obrazów przy nowszej migracji w bazie |
+| wycofanie przy nowszej migracji w bazie | stare obrazy działają |
 
-**Nie sprawdzono:** prawdziwej domeny i Let's Encrypt, wysyłki przez Resend, webhooka z panelu Stripe na publiczny adres, zachowania na hoście Linux (firewall,
-cron, `logger`, adres klienta zamiast bramy Dockera), kopii poza serwerem, szyfrowania dysku. `age` uruchomiono w kontenerze.
+**Procedury z §7** wykonano od czystego startu po ich przepisaniu: bloki wycięte z tego dokumentu, wykonane w bashu w kontenerze Linux (Compose 2.33.0)
+jako root, z inną ścieżką niż `/opt/golabex`, na bazie z 60 000 zdarzeń (zrzut 3,9 MB) i z prawdziwymi sesjami przez API.
+
+| Sprawdzenie | Wynik |
+|---|---|
+| kopia nocna | kopia i retencja, wpisy w syslogu, stary `.part` usunięty |
+| błąd `age` albo `pg_dump` | kod 1, błąd w syslogu, retencja nie rusza, brak pliku `.dump.age` (po `pg_dump` zostaje `.part`) |
+| ucięta kopia: zaszyfrowana 95%, odszyfrowana 95% i 50%; uszkodzona w środku | blok kończy się na odczycie, przed `CREATE DATABASE`; w żywej bazie bez zmian konta, 24 klucze obce, 47 indeksów, 56 uprawnień roli aplikacji i trigger; aplikacja działa |
+| dobra kopia | nowa baza ma te same klucze, indeksy, uprawnienia, trigger, właściciela i kodowanie; 0 ważnych sesji |
+| lista zmian od kopii | dokładnie wykonane po niej: zmiana hasła, włączenie MFA, blokada aukcji, blokada konta |
+| po odtworzeniu | sesja wylogowana po kopii i pozostałe: 401 (także refresh); zablokowany sprzedawca 401; stare i nowe hasło konta ze zmianą 401 |
+| zamiana baz | przy `golabex_old` i przy otwartym połączeniu blok kończy się błędem i żadna nazwa się nie zmienia; powrót działa |
+| pusty wolumen bazy, ten sam `.env` | kroki 1, 2 i 5 wystarczą, logowanie działa; po zmianie klucza MFA potrzebny blok SQL z §7.5 |
+| aktualizacja | zły tag i nieudane budowanie: `APP_VERSION` i kontenery bez zmian; dobra: nowy `Caddyfile` działa, strona niedostępna ok. 15 s |
+| wycofanie | brak obrazów: bez zmian; dobre: stary `Caddyfile` znów działa; obrazy usunięte po tagu, poprzednie zostają |
+| retencja przy 8 równoległych klientach zapisujących jako `golabex_app` | 60 000 zdarzeń usuniętych, 25 225 zapisów bez błędu, najdłuższy 217 ms; zdarzenia z 89 dni, sesja z 29 dni i konto z 6 dni zostały |
+| retencja: błąd ostatniego polecenia, `lock_timeout`, `statement_timeout` | wszystkie dane i trigger bez zmian |
+| rotacja JWT i wylogowanie wszystkich, rotacja haseł bazy (także wklejona dwa razy), klucza MFA | jak w §7.5; `.env` zostaje `600`, sekrety losuje kontener z `--network none` |
+| `APP_DOMAIN` z `:80` | strona po HTTP bez HSTS, nic na 443, logowanie z `Origin: http://…` → 403 |
+
+**Nie sprawdzono:** prawdziwej domeny i Let's Encrypt, wysyłki przez Resend, webhooka z panelu Stripe na publiczny adres, prawdziwego hosta Linux
+(firewall, uruchomienie z crona, `journalctl`, adres klienta zamiast bramy Dockera), kopii poza serwerem, szyfrowania dysku, wpisywania hasła
+`create-admin` w terminalu przy odtwarzaniu §7 (podano je przez stdin), porównania płatności z panelem Stripe, ustawienia nowego hasła z e-maila
+po odtworzeniu. Krok 1 z §7.3 poszedł przez SSH do zwykłego konta w tym samym kontenerze. Odtworzenia na większej bazie i czasu RTO nie
+zmierzono.
