@@ -65,8 +65,8 @@ describe('paymentPhase', () => {
 describe('closedNote', () => {
   it('names the deadline only when it has passed', () => {
     const passed = { dueAt: inMs(-HOUR) };
-    expect(closedNote({ ...passed, status: 'PENDING' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET.');
-    expect(closedNote({ ...passed, status: 'EXPIRED' }, NOW)).toBe('The payment window closed on 25 Dec 2026, 12:00 CET. The sale was cancelled.');
+    expect(closedNote({ ...passed, status: 'PENDING' }, NOW, 'Europe/Warsaw')).toBe('The payment window closed on 25 Dec 2026, 12:00 CET.');
+    expect(closedNote({ ...passed, status: 'EXPIRED' }, NOW, 'Europe/Warsaw')).toBe('The payment window closed on 25 Dec 2026, 12:00 CET. The sale was cancelled.');
     expect(closedNote({ dueAt: inMs(HOUR), status: 'EXPIRED' }, NOW)).toBe('The sale was cancelled before the payment deadline.');
   });
 });
