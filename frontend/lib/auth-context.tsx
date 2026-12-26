@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, ApiFailure } from './api-client';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from './api-client';
+import { isOtherAccount, isSignedOut, type SessionStatus, statusAfterFailedCheck } from './session-state';
 
 export type Me = {
   id: string;
@@ -13,9 +14,9 @@ export type Me = {
 };
 
 type AuthState = {
-  status: 'loading' | 'guest' | 'user';
+  status: SessionStatus;
   me: Me | null;
-  reload: () => Promise<Me | null>;
+  reload: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -23,22 +24,24 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
-  const [status, setStatus] = useState<AuthState['status']>('loading');
+  const [status, setStatus] = useState<SessionStatus>('loading');
+  const shownId = useRef<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
       const current = await api.get<Me>('/auth/me');
+      if (isOtherAccount(shownId.current, current.id)) {
+        window.location.reload();
+        return;
+      }
+      shownId.current = current.id;
       setMe(current);
       setStatus('user');
-      return current;
     } catch (error) {
       if (isSignedOut(error)) {
         setMe(null);
-        setStatus('guest');
-      } else {
-        setStatus((current) => (current === 'loading' ? 'guest' : current));
       }
-      return null;
+      setStatus((current) => statusAfterFailedCheck(current, error));
     }
   }, []);
 
@@ -62,10 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ status, me, reload, logout }), [status, me, reload, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-function isSignedOut(error: unknown): boolean {
-  return error instanceof ApiFailure && error.code === 'UNAUTHENTICATED';
 }
 
 export function useAuth(): AuthState {

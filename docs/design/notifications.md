@@ -21,7 +21,7 @@ Decyzje: D7, D15, D19, D22, D41, D42.
   `breeder-application-decided` 3/h; od E5 `outbid` 10/h; od E6 `auction-won`, `auction-sold`, `auction-ended-no-bids` i `payment-confirmed` 10/h) i dzienny budżet
   całkowity `MAIL_DAILY_BUDGET` z konfiguracji; przekroczenie → brak wysyłki i zdarzenie `EMAIL_SUPPRESSED` (`WARN`).
   Budżet dzieli się na trzy osobne pule (D48, P78): 50% `verify-email`, `registration-attempt`, `account-locked`, `outbid` i reset konta
-  niepotwierdzonego; 25% `password-reset` kont potwierdzonych; 25% reszta. `security-alert` jest poza pulami.
+  niepotwierdzonego; 25% `password-reset` kont potwierdzonych; 25% reszta. Najmniejszy dozwolony budżet to 4. `security-alert` jest poza pulami.
 - `send` zwraca, czy dostawca przyjął e-mail; korzysta z tego tylko alert `HIGH`, który inaczej wraca w następnym przebiegu.
 - Szablony: funkcje TypeScript zwracające `{ subject, text, html }`; wartości wstawiane do HTML przechodzą przez
   funkcję escapującą; linki tylko z `APP_ORIGIN` (P24); tokeny we fragmencie URL (`#token=`, ENG-20).

@@ -140,15 +140,31 @@ describe('MailService', () => {
 
   it('VE43 does not count undelivered emails towards the limit of the address or the daily budget', async () => {
     jest.useFakeTimers();
-    const { mail, fetchMock } = setup(config({ MAIL_DAILY_BUDGET: '2' }));
-    const send = () => mail.send({ to: 'jan@example.com', template: 'account-locked', data: { minutes: 15 } });
+    const { mail, fetchMock } = setup(config({ MAIL_DAILY_BUDGET: '4' }));
+    const locked = () => mail.send({ to: 'jan@example.com', template: 'account-locked', data: { minutes: 15 } });
+    const changed = () => mail.send({ to: 'jan@example.com', template: 'password-changed', data: { signedOut: 'all' } });
     fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
-    const failing = send();
+    const failing = Promise.all([locked(), changed()]);
+    await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS);
+    expect(await failing).toEqual([false, false]);
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    expect([await locked(), await changed()]).toEqual([true, true]);
+    expect([await locked(), await changed()]).toEqual([false, false]);
+  });
+
+  it('VE43 does not give the budget of a new day back for an email that failed after midnight', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-25T23:59:59Z') });
+    const { mail, fetchMock } = setup(config({ MAIL_DAILY_BUDGET: '4' }));
+    const changed = (to: string) => mail.send({ to, template: 'password-changed', data: { signedOut: 'all' } });
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    const failing = changed('late@example.com');
+    await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS / 2);
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+    expect(await changed('first@example.com')).toBe(true);
     await jest.advanceTimersByTimeAsync(MAIL_RETRY_DELAY_MS);
     expect(await failing).toBe(false);
     fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-    expect(await send()).toBe(true);
-    expect(await send()).toBe(false);
+    expect(await changed('second@example.com')).toBe(false);
   });
 
   it('VE43 sends security alerts after the daily budget is used and never spends it', async () => {
