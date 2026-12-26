@@ -16,7 +16,7 @@ oraz potencjalne skutki”.
      aukcji; **3** przejęcie kont/admina, oszustwo finansowe, masowy wyciek, utrata integralności licytacji.
    - Poziom: **1-2 niskie**, **3-4 średnie**, **6-9 wysokie**.
 4. Ryzyko liczymy **przed** (inherentne) i **po** (rezydualne) zastosowaniu zabezpieczeń. Ryzyko rezydualne
-   średnie lub wyższe trafia do `13-dlug-bezpieczenstwa.md`.
+   4 i wyższe trafia do `13-dlug-bezpieczenstwa.md`; wartość 3 oznacza zwykle najcięższy skutek przy najniższym prawdopodobieństwie.
 5. Model jest żywy: każda nowa funkcja w `design/` dopisuje swoje zagrożenia tutaj.
 
 ## 2. Aktywa
@@ -54,7 +54,7 @@ Kolumny P/S/R: prawdopodobieństwo, skutek, ryzyko. „Przed” = bez zabezpiecz
 | T05 | S | sfałszowany webhook „zapłacono” | TB5 | 2/3/**6** | podpis HMAC Stripe na surowym ciele, tolerancja czasu, idempotencja, kontrola kwoty (D12) | 1/3/**3** | A08 |
 | T06 | S | przejęcie konta przez reset hasła (przewidywalny token, host header, brak wygaśnięcia) | TB2 | 2/3/**6** | 32 B z CSPRNG, SHA-256 w bazie, 30 min, jednorazowy, link z `APP_ORIGIN`, unieważnienie sesji (D22, D30) | 1/3/**3** | A07 |
 | T07 | I | enumeracja kont (rejestracja, reset, czas odpowiedzi) | TB2 | 3/1/**3** | jednakowe odpowiedzi, dolny próg czasu odpowiedzi, e-mail tylko do właściciela adresu (D30, D45, D47) | 1/1/**1** | A07 |
-| T08 | T | manipulacja ceną, czasem zakończenia lub zwycięzcą z klienta | TB2 | 3/3/**9** | wszystko liczone na serwerze, DTO bez tych pól, `now()` bazy (D8, D9, D17) | 1/3/**3** | A06, A01 |
+| T08 | T | manipulacja ceną, czasem zakończenia lub zwycięzcą z klienta | TB2 | 3/3/**9** | wszystko liczone na serwerze, DTO bez tych pól, czas bazy (D8, D9, D17) | 1/3/**3** | A06, A01 |
 | T09 | T | wyścig dwóch ofert w tej samej chwili (utracona oferta, cena niższa niż zaakceptowana) | TB3 | 2/3/**6** | transakcja + `SELECT … FOR UPDATE`, test 20 równoległych ofert (D9) | 1/3/**3** | A06, A10 |
 | T10 | T | shill bidding: hodowca podbija własną aukcję z drugiego konta | TB2 | 3/2/**6** | `bidder ≠ seller`, wykrywanie wspólnego IP/nowych kont → `SUSPICIOUS_BID`, zgłoszenia, moderacja | 2/2/**4** | A06 |
 | T11 | T/E | mass assignment (`role`, `status`, `sellerId` w ciele żądania) | TB2 | 2/3/**6** | `whitelist` + `forbidNonWhitelisted`, tożsamość z sesji (D17) | 1/3/**3** | A08, A01 |

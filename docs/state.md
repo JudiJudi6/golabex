@@ -22,12 +22,11 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#9 (do E7 włącznie) scalone do `main`.
-Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo, zamykanie, płatność i wygaszanie,
-zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
-E0b i E8 zrobione, ale tylko lokalnie: CI, compose produkcyjny, odchudzone obrazy, poprawki po niezależnym przeglądzie, sprawdzona kopia
-i odtworzenie bazy (D43-D50). Nic z nich nie jest wypchnięte, a CI ani razu nie działało na GitHubie.
-Testy 2026-12-26 po poprawkach `/review`: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste.
+Kod aplikacji jest skończony (E0a-E8). PR #1-#9 scalone do `main`; PR #10 (E0b i E8, gałąź `feat/e8-hardening`) jest otwarty, CI zielone
+(7 z 7 zadań na `a3bda1b`).
+E9 (PR #11, gałąź `feat/e9-report`, na wierzchu PR #10): raport jest gotowy jako `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu);
+diagramy, linki do kodu i scenariusz obrony też. Zostają decyzje i dane zespołu z tabeli „Czeka na użytkownika”.
+Testy 2026-12-26: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
 Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
 `qa-*`; haseł nie ma w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
@@ -36,13 +35,14 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E0b i E8 | `feat/e8-hardening` | kod, dokumentacja, `/qa`, `/review` i `/cso` gotowe | push i PR za zgodą użytkownika, pierwszy przebieg CI |
+| E0b i E8 | PR #10 | CI zielone | scala użytkownik: „merge commit”, nie squash (raport linkuje do `a3bda1b`) |
+| E9 | PR #11 | raport i scenariusz obrony gotowe | scala użytkownik po PR #10 |
 
 ## Następny krok
 
-1. Za zgodą użytkownika push (`git push origin feat/e8-hardening`) i jeden PR dla E0b + E8. Po pierwszym zielonym CI wiersz V45 w `12`
-   oraz A03 #5, #6 i A08 #5 w `08`. Po scaleniu usunąć worktree w `.claude/worktrees/` i ich gałęzie.
-2. E9: `raport.md` → `.docx`, diagramy do PNG, linki do kodu na GitHubie (hash commita), scenariusz obrony.
+1. Scalić PR #10, potem PR #11. Od tego miejsca projekt kontynuuje zespół (decyzja użytkownika z 2026-12-26).
+2. Po scaleniu PR #10 usunąć worktree w `.claude/worktrees/` i ich gałęzie.
+3. Gdy zespół poda podział prac: uzupełnić tabelę w rozdziale 11 `docs/raport.md` i uruchomić `node docs/report/build.mjs --skip-diagrams`.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -53,10 +53,11 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Podział prac w zespole | decyzja użytkownika 2026-12-24: najpierw cały projekt (E0b-E9), potem zespół go przejmuje do analizy i przeróbek; podział i autorstwo commitów (PDF §8) ustalane wtedy | 2026-12-23 |
-| Nazwiska zespołu w `docs/raport.md` | PDF §8 wymaga składu zespołu, a repozytorium jest publiczne: zostawić w repo czy wpisać dopiero do `.docx` | 2026-12-24 |
+| Podział prac w zespole | kto odpowiada za obszary A, B i C (`14`); w raporcie, rozdział 11, jest „do uzupełnienia”. Decyzja z 2026-12-24: zespół przejmuje gotowy projekt i wtedy ustala podział i autorstwo commitów (PDF §8) | 2026-12-23 |
+| Nazwiska zespołu w `docs/raport.md` | nazwiska są na stronie tytułowej raportu, a repozytorium jest publiczne: zostawić czy wpisać tylko w pliku oddawanym na platformę | 2026-12-24 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
-| Ustawienia GitHuba | po pierwszym zielonym CI: ochrona `main` z wymaganymi sprawdzeniami i alerty Dependabota | 2026-12-26 |
+| Ustawienia GitHuba | CI jest zielone, więc można włączyć: ochrona `main` z wymaganymi sprawdzeniami i alerty Dependabota | 2026-12-26 |
+| Zasady użycia AI na przedmiocie | rozdział 11 raportu i commity mówią, że kod i dokumentacja powstawały z Claude Code; sprawdzić, czy prowadzący tego nie ogranicza | 2026-12-26 |
 
 Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
 
@@ -81,7 +82,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 |---|---|---|
 | Projekt (dokumentacja PDF §3, OWASP, decyzje) | ZROBIONE (po `/autoplan`) | 2026-12-23 |
 | E0a Szkielet | ZROBIONE (gałąź `feat/e0a-skeleton`, PR #2) | 2026-12-23 |
-| E0b CI i łańcuch dostaw | W TOKU (gotowe lokalnie, bez pierwszego przebiegu na GitHubie) | |
+| E0b CI i łańcuch dostaw | ZROBIONE (PR #10, CI zielone; ochrona `main` po stronie użytkownika) | 2026-12-26 |
 | E1 Uwierzytelnianie | ZROBIONE (gałąź `feat/e1-auth`, PR #3) | 2026-12-23 |
 | E2 MFA | ZROBIONE (gałąź `feat/e2-mfa`, PR #4) | 2026-12-24 |
 | E3 RBAC i konto | ZROBIONE (gałąź `feat/e3-rbac`, PR #5) | 2026-12-24 |
@@ -89,13 +90,14 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
 | E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR #9) | 2026-12-26 |
-| E8 Utwardzenie i weryfikacja | W TOKU (gałąź `feat/e8-hardening`) | |
-| E9 Raport i obrona | - | |
+| E8 Utwardzenie i weryfikacja | ZROBIONE (gałąź `feat/e8-hardening`, PR #10) | 2026-12-26 |
+| E9 Raport i obrona | W TOKU (PR #11; brakuje podziału prac zespołu) | |
 
 ## Ostatnio zrobione
 
 | Data | Co |
 |---|---|
+| 2026-12-26 | E9: raport Word generowany z `docs/raport.md` (D51), 10 diagramów, kontrola fragmentów i linków, scenariusz obrony z przebiegiem pokazu; wynik CI wpisany do `08` i `12` |
 | 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, P81, SD45; migracja przed podmianą kontenerów (D44 p.16); produkcja przyjmuje tylko jedną nazwę domeny (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
 | 2026-12-26 | E0b i E8: CI (D43), compose produkcyjny (D44), odchudzone obrazy (D50), druga runda poprawek po przeglądzie (D46-D49), trzy pule budżetu e-maili (D48) |
 | 2026-12-26 | E8: dwa niezależne przeglądy kodu i poprawki (D45-D49, P73-P78, VE45-VE52), pomiar czasu odpowiedzi (V14), skan buildu frontendu (V43), analiza CVE (`10`) |
@@ -110,7 +112,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-25 | E5 T1-T7 (backend): moduły `bids` i `realtime`, throttler `user` (D38), e-mail `outbid`, `SUSPICIOUS_BID`, `seed-dev --ending-in` |
 | 2026-12-25 | E4 zamknięty (T11): `/review` (wyścig publikacji z blokadą konta P65, `null` w edycji P66), `/cso` (limit slotów uploadu na użytkownika P67, SD39), test V33 na surowy SQL, `/design-review` (dwie poprawki), `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`; README po angielsku |
 | 2026-12-25 | E4 T10e-T10f (frontend): `/breeder/auctions/new`, `/breeder/auctions/[id]/edit` (`PhotoManager`, ekran blokady DE11), `/breeder/auctions`, `/admin/auctions`, `/admin/auctions/[id]`; `auction-form.ts`, `photo-upload.ts`, `titleFromHistory` z testami; tekst modala blokady użytkownika |
-| 2026-12-24 | E4 T10a-T10d (frontend): `money.ts`, `auction-time.ts`, `auctions.ts`, `revisions.ts`, `catalog-query.ts` z testami; `api-client` z `postForm`/`delete`; CSP `img-src` z originem `SUPABASE_URL` (`lib/csp.ts`, `photoOrigin` odrzuca hosty spoza `[a-z0-9.-]`); `AuctionImage`, `PhotoPlaceholder`, `AuctionCard`; katalog `/` z filtrami w adresie; strona aukcji z galerią, licznikiem wg `serverNow`, blokiem właściciela i dialogami publikacji/anulowania; nawigacja BREEDER i ADMIN (Auctions) |
 
 ## Mapa repo
 
@@ -119,9 +120,11 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `CLAUDE.md` | zasady pracy agenta |
 | `README.md` | uruchomienie i konfiguracja (po angielsku) |
 | `.env.example` | lista zmiennych bez wartości |
-| `docs/` | dokumentacja projektowa, analiza bezpieczeństwa, raport roboczy, scenariusz obrony |
+| `docs/` | dokumentacja projektowa, analiza bezpieczeństwa, scenariusz obrony |
 | `docs/design/` | projekty funkcji: `auth`, `auctions`, `bidding`, `payments`, `uploads`, `notifications`, `admin`, `ui` |
-| `docs/diagrams/` | źródła PlantUML (`przypadki-uzycia.puml`) |
+| `docs/raport.md`, `docs/raport.docx` | raport końcowy: źródło i plik do oddania |
+| `docs/report/` | generator raportu: `build.mjs`, filtr pandoc, style Word, obraz z LibreOffice (D51) |
+| `docs/diagrams/` | źródło PlantUML (`przypadki-uzycia.puml`) i generowane PNG |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
 | `BAW_zadanie_projektowe.pdf`, `GołąbEx_opis_projektu.docx` | treść zadania i opis tematu |
 | `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy z `RolesGuard`, błędy, nagłówki, logi, `after-commit.ts`, `http/` ze stronicowaniem, DTO admina i `@Trim()`), `src/auth` (kontrolery auth, MFA, konta i admina użytkowników, serwisy haseł, sesji, blokady i step-upu, tokeny, polityka haseł), `src/breeder-applications` (wnioski hodowcy, obie strony), `src/auctions` (aukcje, zdjęcia, storage, widoczność, moderacja: blokada i odblokowanie), `src/bids` (składanie ofert, reguły, historia, podejrzane oferty), `src/realtime` (gateway WebSocket tylko do odczytu), `src/payments` (zamykanie aukcji, checkout, webhook, wygaszanie, `/account/won`), `src/reports` (zgłoszenia i decyzje), `src/scheduler` (kiedy uruchomić zadania z `payments` i alerty), `src/cli` (`create-admin`, `seed-dev`), `src/security-events` (zapis, agregacja, przegląd, alerty `HIGH`), `src/mail` (transport `fetch`, szablony, limity), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e, inwentarz tras) |

@@ -1,0 +1,32 @@
+{
+  "theme": "neutral",
+  "themeVariables": {
+    "fontFamily": "DejaVu Sans, Arial, sans-serif",
+    "fontSize": "16px"
+  },
+  "flowchart": {
+    "wrappingWidth": 120,
+    "nodeSpacing": 20,
+    "rankSpacing": 54,
+    "subGraphTitleMargin": {
+      "top": 4,
+      "bottom": 14
+    }
+  },
+  "er": {
+    "entityPadding": 6,
+    "fontSize": 16,
+    "nodeSpacing": 40,
+    "rankSpacing": 50
+  },
+  "sequence": {
+    "wrap": true,
+    "width": 150,
+    "actorMargin": 150,
+    "messageFontSize": 16,
+    "actorFontSize": 16,
+    "noteFontSize": 15,
+    "diagramMarginX": 10,
+    "messageMargin": 26
+  }
+}

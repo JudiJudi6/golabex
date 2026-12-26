@@ -49,13 +49,20 @@ rectangle "GołąbEx" {
   usecase "Zakończenie aukcji" as UC22
 }
 
+UC13 -[hidden]-> UC16
+UC14 -[hidden]-> UC17
+UC15 -[hidden]-> UC18
+UC8 -[hidden]-> UC19
+UC9 -[hidden]-> UC20
+UC1 -[hidden]-> UC22
+
 Guest --> UC1
 Guest --> UC2
 Guest --> UC3
 Guest --> UC4
 Guest --> UC5
 UC3 ..> UC3a : <<include>>
-UC4a .> UC4 : <<extend>>
+UC4 <.. UC4a : <<extend>>
 
 Buyer --> UC6
 Buyer --> UC7
@@ -68,22 +75,22 @@ Buyer --> UC12
 Breeder --> UC13
 Breeder --> UC14
 Breeder --> UC15
-UC13 ..> UC13a : <<include>>
+UC13 .> UC13a : <<include>>
 
-Admin --> UC4
-Admin --> UC7
-Admin --> UC16
-Admin --> UC17
-Admin --> UC18
-Admin --> UC19
-Admin --> UC20
-UC16 ..> UC4a : <<include>>
+UC4 <-- Admin
+UC7 <-- Admin
+UC16 <-- Admin
+UC17 <-- Admin
+UC18 <-- Admin
+UC19 <-- Admin
+UC20 <-- Admin
+UC16 .> UC4a : <<include>>
 
-Stripe --> UC21
+UC21 <-- Stripe
 UC10 ..> UC21 : <<include>>
-Clock --> UC22
+UC22 <-- Clock
 
-note right of UC8
+note bottom of Breeder
   Hodowca nie licytuje
   własnych aukcji.
   Administrator nie licytuje.

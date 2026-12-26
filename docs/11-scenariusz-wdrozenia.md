@@ -39,8 +39,8 @@ flowchart TB
         S["Stripe (webhooki)"]
         ADM["Administrator systemu"]
     end
+    FW["Firewall dostawcy: 80/tcp i 443/tcp<br/>SSH tylko przez VPN"]
     subgraph VM["VM Ubuntu 24.04 (UE)"]
-        FW["Firewall dostawcy: 80/tcp i 443/tcp<br/>SSH tylko przez VPN"]
         subgraph Docker
             C["caddy :80 → :443"]
             F["frontend"]
