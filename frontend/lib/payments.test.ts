@@ -105,7 +105,9 @@ describe('checkoutFailurePlan', () => {
 
   it('says that nothing was charged when the payment page did not open', () => {
     expect(checkoutFailurePlan(failure('PAYMENT_PROVIDER_UNAVAILABLE')).text).toContain("haven't been charged");
-    expect(checkoutFailurePlan(failure('PAYMENT_PROCESSING'))).toMatchObject({ next: 'stay', text: expect.stringContaining("Don't pay again") });
+    const processing = checkoutFailurePlan(failure('PAYMENT_PROCESSING'));
+    expect(processing.next).toBe('stay');
+    expect(processing.text).toContain("Don't pay again");
     expect(checkoutFailurePlan(failure('INTERNAL_ERROR', 'req-1')).text).toBe(`${NOT_OPENED} Reference: req-1`);
     expect(checkoutFailurePlan(new TypeError('network')).text).toBe(NOT_OPENED);
   });
