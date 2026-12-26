@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { MFA_SETUP_PATH } from '@/lib/auth-routing';
@@ -39,7 +39,6 @@ const MFA_PENDING_LINKS: NavLink[] = [{ href: MFA_SETUP_PATH, label: 'Set up MFA
 
 export function SiteHeader() {
   const { status, me, logout } = useAuth();
-  const router = useRouter();
   const pathname = usePathname();
 
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -50,9 +49,7 @@ export function SiteHeader() {
       await logout();
     } catch {
       setSignOutFailed(true);
-      return;
     }
-    router.push('/');
   }
 
   const links =
@@ -93,7 +90,7 @@ export function SiteHeader() {
           })}
           {status === 'user' && me !== null ? (
             <>
-              <span className="hidden max-w-40 truncate text-muted sm:block">{me.displayName}</span>
+              <span className="hidden max-w-40 truncate border-l border-border pl-3 text-sm text-muted sm:block">{me.displayName}</span>
               <button type="button" onClick={() => void signOut()} className="min-h-11 text-text hover:text-primary">
                 Log out
               </button>

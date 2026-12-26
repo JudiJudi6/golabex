@@ -46,8 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     }
-    setMe(null);
-    setStatus('guest');
+    window.location.assign('/');
   }, []);
 
   useEffect(() => {

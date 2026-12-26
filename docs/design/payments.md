@@ -298,7 +298,7 @@ Kolejność uwagi: ile, do kiedy, przycisk. Historia ofert zostaje pod blokiem.
 | „Pay” | „Opening Stripe…”, przycisk zablokowany | - | 14.4, przycisk wraca | przejście na `checkout.stripe.com` |
 | `/account/won` | 3 wiersze szkieletu | „You haven't won an auction yet.” + „Browse auctions” | `ListFailure` | lista, licznik „3 auctions” |
 | powrót z sukcesem | „Payment processing. This usually takes a few seconds.” | parametr obcy: bez komunikatu | po 60 s: „Still processing. Stripe hasn't confirmed the payment yet. Reference: <paymentId>.” + „Check again”; płatność wygasła: „The payment window closed before Stripe confirmed the payment. Reference: …” | „Payment received. You paid <kwota>.”, lista odświeżona |
-| powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can try again until <termin>.” |
+| powrót z anulowania | - | płatność nie `PENDING`: bez komunikatu | - | nad przyciskiem: „Payment not completed. You can still pay.” (termin stoi tuż pod spodem) |
 
 Zwycięzca wg `myPayment.status`: `PENDING` przed terminem → blok zapłaty; `PENDING` po terminie albo `EXPIRED` → „The payment
 window closed on <termin>. The sale was cancelled.”, a przy wygaszeniu przed terminem (blokada konta) „The sale was cancelled
@@ -327,7 +327,7 @@ time. You can list this pigeon again.” Na „My auctions” pod odznaką: „U
 | 2 | wraca następnego dnia | „miałem coś zrobić” | baner z kwotą i terminem, `/account/won` po logowaniu |
 | 3 | klika „Pay” | ostrożność, pieniądze | kwota na przycisku, zapowiedź strony Stripe, tryb testowy |
 | 4 | wraca po zapłacie | „czy przeszło?” | „Payment processing”, potem potwierdzenie z serwera |
-| 5 | rezygnuje na stronie Stripe | wahanie | „You can try again until …”, przycisk obok |
+| 5 | rezygnuje na stronie Stripe | wahanie | „You can still pay”, termin i przycisk obok |
 | 6 | spóźnia się | rozczarowanie | jedno zdanie z datą, bez przycisku, który by nie zadziałał |
 
 ### 14.6. Responsywność i dostępność

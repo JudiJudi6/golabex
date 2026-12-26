@@ -174,7 +174,7 @@ Po przeglądzie E6: `payments.md` §14 (DP1-DP13); treść niżej jest z nim zgo
   Po logowaniu bez `?next=` pierwszy ekran to `/account/won`.
 - Powrót z `success_url`: „Payment processing…”, odpytywanie co 3 s przez 60 s (stan z serwera, nie z adresu), potem „Still processing. Stripe
   hasn't confirmed the payment yet. Reference: <paymentId>.” z przyciskiem „Check again” (DX-10); w tym czasie wiersz nie ma „Pay now”.
-- Powrót z `cancel_url`: „Payment not completed. You can try again until <due>”.
+- Powrót z `cancel_url`: „Payment not completed. You can still pay.”.
 - Płatność `EXPIRED`: „The payment window closed on <data>. The sale was cancelled.”; odpowiedzi na „Pay”: `payments.md` §14.4.
 - `PAID` dla kupującego: „You paid <kwota>. Handover is arranged outside GołąbEx.”, na `/account/won` „Paid on <data>”.
 - Macierz status × widz (zawsze tekst obok koloru): odznaka ma jeden tekst na status, zdanie obok zależy od widza (DP8):

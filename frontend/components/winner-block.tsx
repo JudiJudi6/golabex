@@ -20,7 +20,7 @@ export function WinnerBlock({ auctionId, payment, nowMs, cancelled, onStale }: W
         <p>{closedNote(payment, nowMs)}</p>
       ) : (
         <>
-          {cancelled ? <Notice tone="info">Payment not completed. You can try again until {formatDateTime(payment.dueAt)}.</Notice> : null}
+          {cancelled ? <Notice tone="info">Payment not completed. You can still pay.</Notice> : null}
           <p>
             Pay by <time dateTime={payment.dueAt}>{formatDateTime(payment.dueAt)}</time>{' '}
             <span className="whitespace-nowrap font-medium text-warning">({formatDueIn(payment.dueAt, nowMs)})</span>
