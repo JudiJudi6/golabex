@@ -208,11 +208,11 @@ Tryb: aplikacja (zadanie do wykonania, nie prezentacja). Tabele i formularze, be
 (co to jest, co zrobić). Decyzje DR1-DR15 w `admin.md` §11.
 
 **Nawigacja (DR1).** Nagłówek w E3: BUYER i BREEDER: Browse, Account (My bids, Won, My auctions dochodzą w E4-E6);
-ADMIN: Users, Applications, Account (Reports, Auctions, Events w E4/E7); ADMIN bez MFA bez zmian (§6). „Account”
+ADMIN: Users, Applications, Account (od E7 kolejność z §9.2); ADMIN bez MFA bez zmian (§6). „Account”
 zastępuje dzisiejszy link „Security”. Bieżąca sekcja: `aria-current="page"`, tekst `primary` i podkreślenie.
 
 ```
-/account, /account/security, /account/breeder-application     /admin/users (/admin → tutaj do E7)
+/account, /account/security, /account/breeder-application     /admin/users (/admin: do E7 tutaj)
 ┌ GołąbEx            Browse  Account  Log out ┐   ┌ GołąbEx        Users  Applications  Account  Log out ┐
 │ Account                               (h1)  │   │ Users                                        (h1)   │
 │ Profile | Security | Breeder application    │   │ [Search e-mail or name    ] [Role ▾] [Status ▾] [Search]
@@ -236,7 +236,7 @@ zakładek mają h2. Ekran kodów odzyskiwania (§6) zostaje pełnoekranowy. Kole
 - Breeder application: stany w tabeli niżej; pola „Farm name”, „Registry number” (Plex Mono w odczycie), „Region”,
   „Why do you want to sell?” (textarea, licznik `n / 1000`).
 
-**Admin (DR2, DR3).** `/admin` przekierowuje do `/admin/users` (do E7). Każdy ekran: h1, pasek filtrów, licznik
+**Admin (DR2, DR3).** `/admin` przekierowuje do `/admin/users` (od E7 do `/admin/reports`, §9.2). Każdy ekran: h1, pasek filtrów, licznik
 wyników w regionie `role="status"`, tabela, stronicowanie „Previous / Page X of Y / Next” (20 na stronę).
 - Users: wyszukiwanie (etykieta „Search”, maks. 100 znaków), „Role” (Any role, Buyer, Breeder, Administrator),
   „Status” (Any status, Active, Pending verification, Blocked), przycisk „Search”. Kolumny: User (nazwa nad e-mailem),
@@ -311,7 +311,7 @@ przekieruje), `MFA_REQUIRED` → `AdminMfaGate` po `reload()`.
 
 ## 9.2. Moderacja i dziennik w E7 (po /plan-design-review 2026-12-25)
 
-Tryb: aplikacja, jak §9.1 (tabele, dialogi, bez kart). Decyzje DR16-DR26 w `admin.md` §13. Wszystko, czego tu nie ma, działa jak w §9.1.
+Tryb: aplikacja, jak §9.1 (tabele, dialogi, bez kart). Decyzje DR16-DR27 w `admin.md` §13. Wszystko, czego tu nie ma, działa jak w §9.1.
 
 ```
 nagłówek ADMIN: Reports · Applications · Users · Auctions · Events · Account

@@ -49,7 +49,7 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F21 | checkout z kwotą z bazy | `backend/src/payments/checkout.service.ts` | E6 |
 | F22 | webhook: podpis, idempotencja, kontrola kwoty | `backend/src/payments/stripe-webhook.controller.ts`, `stripe-webhook.service.ts` | E6 |
 | F23 | zamykanie aukcji idempotentne | `backend/src/payments/auction-closing.service.ts` | E6 |
-| F24 | zapis zdarzeń bezpieczeństwa i alerty | `backend/src/security-events/*` | E7 |
+| F24 | alerty `HIGH` z odczytu dziennika | `backend/src/security-events/security-alerts.service.ts` | E7 |
 | F25 | licznik nieudanych logowań i blokada konta | `backend/src/auth/auth.service.ts` (od E2 `lockout.service.ts`, F34) | E1 |
 | F26 | agregacja zdarzeń bezpieczeństwa per IP | `backend/src/security-events/security-events.service.ts` | E1 |
 | F27 | praca po commicie | `backend/src/common/after-commit.ts` | E1 |
@@ -74,6 +74,8 @@ i §10 (wskazanie kodu na obronie, wyjaśnienie mechanizmów bibliotek i framewo
 | F46 | zdjęcia: wszystko albo nic, storage poza transakcją | `backend/src/auctions/photos.service.ts` | E4 |
 | F47 | wygaszanie płatności: najpierw Stripe, potem baza | `backend/src/payments/payment-expiry.service.ts` | E6 |
 | F48 | wspólna transakcja z limitem czekania na blokadę | `backend/src/prisma/locking-transaction.ts` | E6 |
+| F49 | blokada i odblokowanie aukcji | `backend/src/auctions/auction-moderation.service.ts`, `block-auctions.ts` | E7 |
+| F50 | zgłoszenie i jedna decyzja o nim | `backend/src/reports/reports.service.ts` | E7 |
 
 ## Wpisy
 
@@ -109,7 +111,7 @@ wszystkie błędy naraz, wartość nie trafia do komunikatu).
 
 ### F02 - Globalne guardy i `@Public()` (deny by default)
 
-**Plik i wiersze:** `backend/src/app.module.ts:L46-L49`, `backend/src/common/auth/jwt-auth.guard.ts:L25-L29` (commit `5ef8871`)
+**Plik i wiersze:** `backend/src/app.module.ts:L50-L53`, `backend/src/common/auth/jwt-auth.guard.ts:L25-L30`
 
 ```ts
 { provide: APP_GUARD, useClass: IpThrottlerGuard },
@@ -282,7 +284,7 @@ reset hasła, polityka haseł) w `14-plan-implementacji.md`, oprócz F25-F27 (dz
 
 ### F08 - Argon2id, semafor i weryfikacja z atrapą
 
-**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L60`, `backend/src/auth/auth.service.ts:L100-L104`
+**Plik i wiersze:** `backend/src/auth/passwords.service.ts:L7-L60`, `backend/src/auth/auth.service.ts:L98-L102`
 
 ```ts
 if (user === null) {
@@ -418,17 +420,17 @@ token ma 256 bitów entropii; słownik ani tęcza nie mają tu zastosowania (ina
 
 ### F25 - Licznik nieudanych logowań w jednym zapytaniu i blokada poza transakcją
 
-**Plik i wiersze:** `backend/src/auth/auth.service.ts:L273-L302`
+**Plik i wiersze:** `backend/src/auth/lockout.service.ts:L60-L71` (do E2 w `auth.service.ts`)
 
 ```ts
-const rows = await this.prisma.$queryRaw<{ failed_login_count: number }[]>`
+const rows = await tx.$queryRaw<{ failed_login_count: number }[]>`
   UPDATE users SET
     failed_login_count = CASE
       WHEN failed_login_window_start IS NULL
         OR failed_login_window_start < now() - make_interval(mins => ${FAILED_LOGIN_WINDOW_MINUTES}::int)
       THEN 1 ELSE failed_login_count + 1 END,
   ...
-  WHERE id = ${user.id}::uuid
+  WHERE id = ${subject.id}::uuid
   RETURNING failed_login_count`;
 ```
 
@@ -480,7 +482,7 @@ zapisać przed rozłączeniem bazy.
 **Plik i wiersze:** `backend/src/common/after-commit.ts:L11-L34`
 
 ```ts
-run(task: string, work: () => Promise<void>): void {
+run(task: string, work: () => void | Promise<void>): void {
   const execution = Promise.resolve()
     .then(work)
     .catch((error: unknown) => this.report(task, error));
@@ -809,7 +811,7 @@ po stronie bazy; zwracana liczba wierszy mówi, czy warunek nadal był spełnion
 
 ### F36 - Admin bez wyłączania MFA, `create-admin --reset-mfa`, hasło ze stdin
 
-**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L124-L127`, `backend/src/auth/admin-accounts.service.ts:L60-L81`,
+**Plik i wiersze:** `backend/src/auth/mfa.service.ts:L116-L118`, `backend/src/auth/admin-accounts.service.ts:L93-L114`,
 `backend/src/cli/create-admin.ts:L67-L76`, `:L104-L106`
 
 ```ts
@@ -843,12 +845,12 @@ VE27; binarka ręcznie 2026-12-24 (`12-weryfikacja.md` VE27).
 ### F37 - Frontend: routing MFA, `AdminMfaGate`, ponowienie tylko po `UNAUTHENTICATED`
 
 **Plik i wiersze:** `frontend/lib/auth-routing.ts:L6-L15`, `frontend/components/admin-mfa-gate.tsx:L8-L20`,
-`frontend/lib/api-client.ts:L28`, `:L50-L58`
+`frontend/lib/api-client.ts:L28`, `:L51-L59`
 
 ```ts
 if (response.status === 401 && !NO_RETRY_PATHS.has(path)) {
   const failure = await failureOf(response);
-  if (failure.code !== 'UNAUTHENTICATED' || !(await refreshOnce())) {
+  if (failure.code !== 'UNAUTHENTICATED' || (!(await refreshOnce()) && !optionalSession)) {
     throw failure;
   }
   response = await send(path, method, body);
@@ -936,22 +938,32 @@ wylogowane (D5).
 
 ### F40 - Blokada użytkownika przez admina: warunkowy `UPDATE`, idempotencja, bez adminów
 
-**Plik i wiersze:** `backend/src/auth/admin-accounts.service.ts:L135-L191`
+**Plik i wiersze:** `backend/src/auth/admin-accounts.service.ts:L141-L205`
 
 ```ts
 const moved = await tx.user.updateMany({
-  where: { id, role: { not: 'ADMIN' }, status: { not: 'BLOCKED' } },
+  where: { id, ...MANAGEABLE, status: { not: 'BLOCKED' } },
   data: { status: 'BLOCKED' },
 });
 if (moved.count === 0) {
   return null;
 }
 await this.sessions.revokeAll(id, 'admin_block', tx);
-await this.events.record({ type: 'ADMIN_ACTION', severity: 'WARN', userId: admin.id, context,
-  details: { action: 'block_user', targetUserId: id, reason } }, tx);
+const blockedAuctions = await blockSellerAuctions(tx, id, admin.id);
+await this.events.record(
+  {
+    type: 'ADMIN_ACTION',
+    severity: 'WARN',
+    userId: admin.id,
+    context,
+    details: { action: 'block_user', targetUserId: id, reason, blockedAuctions: blockedAuctions.length },
+  },
+  tx,
+);
 ```
 
-**Co robi:** zmiana stanu, unieważnienie wszystkich sesji celu i zdarzenie w jednej transakcji. Warunek w `WHERE`
+**Co robi:** zmiana stanu, unieważnienie wszystkich sesji celu, blokada jego aukcji (F49) i zdarzenie w jednej transakcji. Warunek w `WHERE`
+(`MANAGEABLE` to `role: { not: 'ADMIN' }`)
 wyklucza adminów (także samego siebie) i konta już zablokowane, więc dwa kliknięcia albo dwóch adminów naraz dają
 jedną zmianę i jedno zdarzenie. Gdy nic się nie zmieniło, `unchangedTarget` rozróżnia 404 (brak celu), 403 (cel jest
 adminem) i 200 bez skutków (już zablokowany). `unblock` dwoma warunkowymi `UPDATE` przywraca `ACTIVE` tylko kontu z
@@ -1442,7 +1454,7 @@ sesję zamiast tworzyć drugą (P48).
 
 ### F22 - Webhook Stripe: podpis, idempotencja, kontrola kwoty
 
-**Plik i wiersze:** `backend/src/payments/stripe-webhook.controller.ts:L21-L35`, `backend/src/payments/stripe-webhook.service.ts:L26-L46`, `L74-L97`
+**Plik i wiersze:** `backend/src/payments/stripe-webhook.controller.ts:L21-L35`, `backend/src/payments/stripe-webhook.service.ts:L28-L51`, `L79-L106`
 
 ```ts
   @Public()
@@ -1479,6 +1491,9 @@ function assess(session: PaidSession, payment: LockedPayment | null): { payable:
   if (payment.status === 'PAID') {
     return { refusal: { type: 'PAYMENT_MISMATCH', severity: 'HIGH', reason: 'already_paid' } };
   }
+  if (payment.status === 'PENDING' && payment.auctionStatus === 'BLOCKED') {
+    return { refusal: { type: 'PAID_AFTER_EXPIRY', severity: 'HIGH', reason: AUCTION_BLOCKED } };
+  }
   if (payment.status !== 'PENDING' || payment.auctionStatus !== 'AWAITING_PAYMENT') {
     return { refusal: { type: 'PAID_AFTER_EXPIRY', severity: 'HIGH', reason: 'payment_closed' } };
   }
@@ -1502,6 +1517,10 @@ function assess(session: PaidSession, payment: LockedPayment | null): { payable:
       const { type, severity, reason } = assessment.refusal;
       const details = { reason, stripeSessionId: session.id, ...(payment !== null && { paymentId: payment.id, auctionId: payment.auctionId }) };
       await this.events.record({ type, severity, context, userId: payment?.buyerId, details }, tx);
+      if (payment !== null && reason === AUCTION_BLOCKED) {
+        await tx.payment.update({ where: { id: payment.id }, data: { status: 'EXPIRED' } });
+        await tx.paymentCheckoutSession.update({ where: { stripeSessionId: session.id }, data: { status: 'COMPLETE' } });
+      }
       return null;
     }
     const { id, auctionId, now } = assessment.payable;
@@ -1519,7 +1538,8 @@ transakcji co zmianę płatności, więc powtórka nic nie robi, a nieudana tran
 
 **Dlaczego ważne:** to jedyne miejsce, które ustawia `PAID`, a trasa jest publiczna i bez kontroli `Origin`, więc podpis jest całą autoryzacją
 (P16, P17, T05, T16). Podpisane, ale niezgodne zdarzenie dostaje 200 i zdarzenie `HIGH` w dzienniku: ponawianie niczego by nie
-naprawiło, a człowiek musi je zobaczyć. D12.
+naprawiło, a człowiek musi je zobaczyć (alert e-mail, F24). Zapłata za aukcję zablokowaną w międzyczasie zamyka płatność jako `EXPIRED`,
+żeby nie została `PENDING` na zawsze (D42 p.4). D12.
 
 **Mechanizm biblioteki:** `constructEvent` liczy HMAC-SHA256 z `timestamp.ciało`, porównuje w czasie stałym i odrzuca podpis starszy niż 5 minut.
 Potrzebuje dokładnych bajtów, stąd `rawBody: true` w `main.ts`.
@@ -1568,7 +1588,7 @@ blokada zamyka to okno i sprawia, że dwa przebiegi nie utworzą dwóch płatno�
 
 ### F47 - Wygaszanie płatności: najpierw Stripe, potem baza
 
-**Plik i wiersze:** `backend/src/payments/payment-expiry.service.ts:L35-L47`, `L68-L82`
+**Plik i wiersze:** `backend/src/payments/payment-expiry.service.ts:L58-L70`, `L95-L109`
 
 ```ts
   async expire(paymentId: string): Promise<boolean> {
@@ -1587,10 +1607,8 @@ blokada zamyka to okno i sprawia, że dwa przebiegi nie utworzą dwóch płatno�
 ```
 
 ```ts
-    if (auction?.status !== 'AWAITING_PAYMENT' || payment?.status !== 'PENDING') {
-      return false;
-    }
-    if (!payment.isOverdue && payment.buyerStatus !== 'BLOCKED') {
+    const reason = expiryReason(auction?.status, payment);
+    if (payment === undefined || reason === null) {
       return false;
     }
     const openedMeanwhile = await tx.paymentCheckoutSession.count({
@@ -1601,16 +1619,19 @@ blokada zamyka to okno i sprawia, że dwa przebiegi nie utworzą dwóch płatno�
     }
     await tx.paymentCheckoutSession.updateMany({ where: { paymentId, status: 'OPEN' }, data: { status: 'EXPIRED' } });
     await tx.payment.update({ where: { id: paymentId }, data: { status: 'EXPIRED' } });
-    await tx.auction.update({ where: { id: auctionId }, data: { status: 'UNPAID' } });
+    if (reason !== 'auction_blocked') {
+      await tx.auction.update({ where: { id: auctionId }, data: { status: 'UNPAID' } });
+    }
 ```
 
 **Co robi:** zamyka sesje w Stripe i dopiero gdy każda jest na pewno zamknięta, oznacza płatność jako `EXPIRED`, a aukcję jako `UNPAID`. Pod
-blokadą sprawdza stan jeszcze raz i rezygnuje, jeśli w międzyczasie powstała nowa sesja.
+blokadą sprawdza stan jeszcze raz (`expiryReason`: po terminie, zablokowany kupujący albo zablokowana aukcja) i rezygnuje, jeśli w międzyczasie
+powstała nowa sesja. Zablokowana aukcja zostaje `BLOCKED`.
 
 **Dlaczego ważne:** odwrotna kolejność pozwoliłaby zapłacić za anulowany zakup. Sesja `complete` albo brak odpowiedzi Stripe zostawia płatność w
 `PENDING`. Ta sama funkcja działa po terminie i po blokadzie kupującego; sama blokada konta nie czeka na Stripe (R4). D12, D29.
 
-**Test:** VE23, VE37 w `backend/test/payment-expiry.e2e-spec.ts`.
+**Test:** VE23, VE37 w `backend/test/payment-expiry.e2e-spec.ts`, VE40 w `auction-moderation.e2e-spec.ts`.
 
 ### F48 - Wspólna transakcja z limitem czekania na blokadę
 
@@ -1649,3 +1670,225 @@ sesje, D9) zapobiega zakleszczeniom, a ponowienie jest drugą linią. Webhook od
 zmienionego ustawienia.
 
 **Test:** VX20 w `backend/test/bids.e2e-spec.ts`, V27 (503) w `stripe-webhook.e2e-spec.ts`, VE23 (trzy procesy naraz) w `payment-expiry.e2e-spec.ts`.
+
+## Wpisy E7
+
+Zakresy wierszy według gałęzi `feat/e7-moderation` po `/review` i `/cso`. Autor: do ustalenia przy podziale prac (obszar osoby C w
+`14-plan-implementacji.md`).
+
+### F24 - Alerty `HIGH` z odczytu dziennika
+
+**Plik i wiersze:** `backend/src/security-events/security-alerts.service.ts:L20-L52`; harmonogram: `backend/src/scheduler/scheduler.service.ts:L23`
+
+```ts
+  async sendPending(): Promise<void> {
+    const now = Date.now();
+    const recent = await this.prisma.securityEvent.findMany({
+      where: { severity: 'HIGH', createdAt: { gte: new Date(now - SECURITY_ALERT_LOOKBACK_MS) } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, type: true, createdAt: true, requestId: true },
+    });
+    this.reported = new Set(recent.map(({ id }) => id).filter((id) => this.reported.has(id)));
+    const pending = recent.filter(({ id }) => !this.reported.has(id));
+    for (const type of new Set(pending.map((event) => event.type))) {
+      if (now - (this.alertedAt.get(type) ?? 0) >= SECURITY_ALERT_COOLDOWN_MS) {
+        await this.alert(
+          type,
+          pending.filter((event) => event.type === type),
+          now,
+        );
+      }
+    }
+  }
+
+  private async alert(type: string, events: HighEvent[], now: number): Promise<void> {
+    const [first, last] = [events[0], events.at(-1)];
+    if (first === undefined || last === undefined) {
+      return;
+    }
+    await this.mail.send({
+      to: this.config.mail.securityAlertEmail,
+      template: 'security-alert',
+      data: { type, count: events.length, firstAt: first.createdAt, lastAt: last.createdAt, requestId: last.requestId },
+    });
+    this.alertedAt.set(type, now);
+    events.forEach(({ id }) => this.reported.add(id));
+  }
+```
+
+**Co robi:** co 30 s czyta zatwierdzone zdarzenia `HIGH` z ostatnich 15 minut i na każdy typ wysyła najwyżej jeden e-mail na 10 minut, z liczbą
+zdarzeń. Zdarzenie jest oznaczane jako zgłoszone dopiero po udanej wysyłce, więc błąd poczty kończy się ponowieniem.
+
+**Dlaczego ważne:** dziennik, którego nikt nie czyta, nie wykrywa ataku (A09, CWE-778). Wysyłka w miejscu zapisu zgłaszałaby zdarzenia z
+wycofanych transakcji i pomijała te z CLI (P71, D41). E-mail nie zawiera IP, danych użytkownika ani `details`, a dzienny budżet poczty go nie
+wstrzymuje, więc nie da się go wyciszyć, zużywając budżet rejestracjami.
+
+**Mechanizm bazy:** w `READ COMMITTED` zapytanie widzi tylko wiersze zatwierdzone, z każdego procesu.
+
+**Test:** VE43 w `security-alerts.service.spec.ts`, `scheduler.service.spec.ts`, `mail.service.spec.ts` i `backend/test/security-log.e2e-spec.ts`.
+
+### F49 - Blokada i odblokowanie aukcji
+
+**Plik i wiersze:** `backend/src/auctions/auction-moderation.service.ts:L42-L96`, `:L98-L106`; `backend/src/auctions/block-auctions.ts:L8-L23`
+
+```ts
+  async blockWithin(tx: Prisma.TransactionClient, auctionId: string, block: AuctionBlock): Promise<BlockedAuction | null> {
+    const { admin, reason, context } = block;
+    const { status: previousStatus } = await this.lock(tx, auctionId);
+    if (previousStatus === 'BLOCKED') {
+      return null;
+    }
+    if (NEVER_PUBLIC_STATUSES.includes(previousStatus)) {
+      throw new ApiError('AUCTION_NOT_BLOCKABLE');
+    }
+    const blocked = { id: auctionId, previousStatus };
+    const { closedReports } = await blockLockedAuctions(tx, [blocked], { actorId: admin.id, reason });
+    await this.events.record(
+      {
+        type: 'ADMIN_ACTION',
+        severity: 'WARN',
+        userId: admin.id,
+        context,
+        details: { action: 'block_auction', auctionId, previousStatus, reason, closedReports },
+      },
+      tx,
+    );
+    return blocked;
+  }
+
+  announce(blocked: BlockedAuction[], reasonForSeller: string | null): void {
+    const ids = blocked.map(({ id }) => id);
+    this.afterCommit.run('auction-blocked-broadcast', () => ids.forEach((id) => this.realtime.auctionBlocked(id)));
+    this.afterCommit.run('blocked-auction-payments', () => this.payments.expireOfAuctions(ids));
+    for (const auction of blocked) {
+      this.afterCommit.run('auction-blocked-emails', () => this.emails.auctionBlocked(auction, reasonForSeller));
+    }
+  }
+```
+
+```ts
+  async unblock(admin: AuthUser, auctionId: string, context: RequestContext): Promise<ModeratedAuctionView> {
+    await lockingTransaction(this.prisma, async (tx) => {
+      const sellerStatus = await this.lockSeller(tx, auctionId);
+      const { status, ended } = await this.lock(tx, auctionId);
+      if (status !== 'BLOCKED') {
+        return;
+      }
+      if (ended) {
+        throw new ApiError('UNBLOCK_AFTER_END');
+      }
+      if (sellerStatus !== 'ACTIVE') {
+        throw new ApiError('SELLER_NOT_ACTIVE');
+      }
+      await tx.auction.update({ where: { id: auctionId }, data: { status: 'ACTIVE', blockedReason: null } });
+      await tx.auctionRevision.create({ data: { auctionId, actorId: admin.id, changes: { unblocked: { status: 'ACTIVE' } } } });
+      await this.events.record(
+        { type: 'ADMIN_ACTION', severity: 'INFO', userId: admin.id, context, details: { action: 'unblock_auction', auctionId } },
+        tx,
+      );
+    });
+    return this.view(auctionId);
+  }
+```
+
+```ts
+  await tx.auction.updateMany({ where: { id: { in: ids } }, data: { status: 'BLOCKED', blockedReason: reason } });
+  await tx.auctionRevision.createMany({
+    data: auctions.map(({ id, previousStatus }) => ({ auctionId: id, actorId, changes: { blocked: { previousStatus, reason } } })),
+  });
+  const closed = await tx.report.updateMany({
+    where: { auctionId: { in: ids }, status: 'OPEN' },
+    data: { status: 'ACTION_TAKEN', resolvedById: actorId, resolutionNote: reason },
+  });
+  return { closedReports: closed.count };
+```
+
+**Co robi:** pod blokadą wiersza zmienia status, zapisuje rewizję, zamyka otwarte zgłoszenia i zapisuje zdarzenie w jednej transakcji. Powtórka nic
+nie robi i nie dodaje drugiego zdarzenia. Broadcast, wygaszenie płatności i e-maile idą po commicie. Odblokowanie działa tylko przed
+końcem aukcji i tylko dla aktywnego sprzedawcy; czas czyta z bazy po uzyskaniu blokady.
+
+**Dlaczego ważne:** ta sama kolejność blokad co przy ofercie (użytkownik → aukcja) sprawia, że oferta i blokada wykonują się po kolei, więc po
+blokadzie nie powstanie żadna oferta (VE44). Zwycięzca zablokowanej aukcji nie może już zapłacić (P72, F47). Awaria Stripe nie wstrzymuje
+moderacji. Każda decyzja ma w dzienniku autora, powód i poprzedni status (T19). D42.
+
+**Mechanizm bazy:** `FOR SHARE OF u` na koncie sprzedawcy wyklucza równoległą blokadę tego konta, ale nie inne odczyty; `clock_timestamp()` podaje
+czas bieżący, a nie czas początku transakcji.
+
+**Test:** VE38, VE39, VE40, VE44 i V02 w `backend/test/auction-moderation.e2e-spec.ts`.
+
+### F50 - Zgłoszenie aukcji i dokładnie jedna decyzja
+
+**Plik i wiersze:** `backend/src/reports/reports.service.ts:L52-L74`, `:L90-L121`
+
+```ts
+  async create(user: AuthUser, auctionId: string, { reason, details }: CreateReportDto): Promise<CreatedReportView> {
+    try {
+      return await lockingTransaction(this.prisma, async (tx) => {
+        const [auction] = await tx.$queryRaw<{ status: AuctionStatus; sellerId: string }[]>`
+          SELECT status, seller_id AS "sellerId" FROM auctions WHERE id = ${auctionId}::uuid FOR SHARE`;
+        if (auction === undefined || !canViewAuction(auction, user)) {
+          throw new ApiError('NOT_FOUND');
+        }
+        if (auction.sellerId === user.id) {
+          throw new ApiError('OWN_AUCTION');
+        }
+        return tx.report.create({
+          data: { auctionId, reporterId: user.id, reason, details },
+          select: { id: true, status: true, createdAt: true },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ApiError('REPORT_OPEN');
+      }
+      throw error;
+    }
+  }
+```
+
+```ts
+  async resolve(admin: AuthUser, reportId: string, { action, note }: ResolveReportDto, context: RequestContext): Promise<AdminReportView> {
+    const blocked = await lockingTransaction(this.prisma, async (tx) => {
+      const report = await tx.report.findUnique({ where: { id: reportId }, select: { auctionId: true } });
+      if (report === null) {
+        throw new ApiError('NOT_FOUND');
+      }
+      const { auctionId } = report;
+      await tx.$queryRaw`SELECT id FROM auctions WHERE id = ${auctionId}::uuid FOR UPDATE`;
+      const resolved = await tx.report.updateMany({
+        where: { id: reportId, status: 'OPEN' },
+        data: { status: action === 'DISMISS' ? 'DISMISSED' : 'ACTION_TAKEN', resolvedById: admin.id, resolutionNote: note },
+      });
+      if (resolved.count === 0) {
+        throw new ApiError('REPORT_NOT_OPEN');
+      }
+      await this.events.record(
+        {
+          type: 'ADMIN_ACTION',
+          severity: 'INFO',
+          userId: admin.id,
+          context,
+          details: { action: 'resolve_report', reportId, auctionId, resolution: action, note },
+        },
+        tx,
+      );
+      return action === 'BLOCK_AUCTION' ? this.moderation.blockWithin(tx, auctionId, { admin, reason: note, context }) : null;
+    });
+    if (blocked !== null) {
+      this.moderation.announce([blocked], note);
+    }
+    return this.prisma.report.findUniqueOrThrow({ where: { id: reportId }, select: ADMIN_REPORT_SELECT });
+  }
+```
+
+**Co robi:** zgłoszenie bierze aukcję `FOR SHARE` i sprawdza tę samą regułę widoczności co strona aukcji. Drugie otwarte zgłoszenie tej samej osoby
+odrzuca indeks w bazie. Decyzja jest warunkowym `UPDATE` na `OPEN`, więc z dwóch adminów naraz jeden dostaje 409 `REPORT_NOT_OPEN`.
+„Zablokuj” używa tej samej funkcji i tej samej transakcji co blokada z F49.
+
+**Dlaczego ważne:** cudzy szkic odpowiada 404, więc zgłoszeniem nie da się sprawdzić, czy istnieje (A01). `FOR SHARE` koliduje z blokadą aukcji, więc
+nie zostanie otwarte zgłoszenie na aukcji już zablokowanej. Sprzedawca dostaje powód, nigdy autora zgłoszenia. Limit 10 zgłoszeń na dobę
+na użytkownika ogranicza zalewanie moderatora (A06). D42 p.6-p.9.
+
+**Mechanizm biblioteki:** Prisma zgłasza naruszenie unikalności jako `P2002`; częściowy indeks unikalny (tylko `OPEN`) powstaje w migracji SQL.
+
+**Test:** VE41, VE42 i V02 w `backend/test/reports.e2e-spec.ts`.

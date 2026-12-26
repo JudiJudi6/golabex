@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E6 wpisane (A02, A05, A06, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A08: płatności ZROBIONE, build w E0b; A04, A09 częściowo) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70), E7 (F24, F49, F50; P71, P72) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E7 wpisane (A02, A05, A06, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A08: płatności ZROBIONE, build w E0b; A09 ZROBIONE poza retencją i centralnym SIEM; A04 częściowo) |
 | 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E6, `pnpm audit` z 2026-12-25 (produkcja 0, 9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25) |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25), E7 (V02, V37, VE38-VE44, VX26, `/qa` 2026-12-25) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -87,7 +87,7 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   ataku ocenione; sekrety, zależności i OWASP częściowo (skanery wymagają hosta Linux, przegląd sekwencyjny bez
   niezależnego agenta). Kanały czasowe opisane jako dług (SD27).
 - **Ograniczenia:** pomiar czasu odpowiedzi (V14, P49) nie wykonany; alert e-mail o zdarzeniu `HIGH` dopiero
-  w E7; build frontendu zależy od Google Fonts (SD27-SD29).
+  w E7 (zrobiony); build frontendu zależy od Google Fonts (SD27-SD29).
 
 ### E2 MFA (2026-12-24, ZROBIONE)
 
@@ -164,7 +164,7 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   albo nic”, a wywołania Supabase są poza transakcją (F46, VE24). Blokada konta blokuje jego aktywne aukcje w tej samej
   transakcji (VE32).
 - **Proponowane, nie zrealizowane (stan po E4):** składanie ofert i historia ofert (zrobione w E5), płatność (E6), zgłoszenia i blokowanie
-  pojedynczej aukcji (E7).
+  pojedynczej aukcji (zrobione w E7).
 - **Przegląd `/review` + audyt `/cso`:** trzy defekty, wszystkie naprawione z testem. Publikacja w trakcie blokady konta
   tworzyła aktywną aukcję zablokowanego hodowcy (P65, F44). `null` w edycji kończył się 500 zamiast 400 (P66). Jeden
   hodowca mógł zająć oba miejsca uploadu powolnymi żądaniami (P67, F43). `/cso` był częściowy: bez skanera sekretów
@@ -180,7 +180,7 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   idą przez WebSocket tylko do odczytu, z kontrolą `Origin` i limitami (F20). Historia pokazuje pseudonimy, nie dane licytujących.
   Odrzucone i podejrzane oferty trafiają do dziennika.
 - **Proponowane, nie zrealizowane:** automatyczne zamykanie aukcji i wyłonienie zwycięzcy, płatność (E6); przegląd podejrzanych
-  ofert w panelu admina (E7).
+  ofert w panelu admina (zrobiony w E7).
 - **Przegląd `/review` + audyt `/cso`:** dwa defekty, oba naprawione z testem. API pokazywało każdemu stan płatności zakończonej
   aukcji, a ukrywał go tylko frontend (P68, D39). Limit `join` był liczony w połączeniu, więc ponowne połączenie go zerowało (P69).
   `/cso` był częściowy (tylko analiza statyczna), a `/review` zrobił autor kodu bez niezależnego recenzenta.
@@ -196,9 +196,23 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 - **Sprawdzone na koncie testowym Stripe:** płatność kartą testową do `PAID` i wygaszenie nieopłaconej sesji (`12` §3.7). Testy
   automatyczne używają prawdziwej funkcji podpisu Stripe z sekretem testowym, a wywołania API są w nich zastąpione atrapą.
 - **Nie sprawdzone na żywo:** karta odrzucona, 3-D Secure i zapłata po terminie.
-- **Proponowane, nie zrealizowane:** blokada aukcji oczekującej na płatność i alerty e-mail dla zdarzeń `HIGH` (E7), automatyczne
+- **Proponowane, nie zrealizowane:** blokada aukcji oczekującej na płatność i alerty e-mail dla zdarzeń `HIGH` (zrobione w E7), automatyczne
   zwroty (SD17), uzgadnianie płatności po zgubionym webhooku (SD41).
 - **Przegląd `/review` + audyt `/cso`:** kontener Stripe CLI działał jako root, poprawione. W logice płatności bez potwierdzonych
   defektów, ale oba przeglądy były niepełne: `/review` zrobił autor kodu, `/cso` był tylko statyczny. Przegląd projektu
   przed napisaniem kodu dał 14 ustaleń, na przykład zbyt krótki termin sesji płatniczej (P70).
 - **Dług:** tylko karty (SD18), zwroty ręczne (SD17), zgubiony webhook (SD41).
+
+### E7 Moderacja i dziennik (2026-12-26)
+
+- **Zrealizowane:** kupujący i hodowcy zgłaszają cudze aukcje, najwyżej jedno otwarte zgłoszenie na aukcję i 10 na dobę (VE41). Admin oddala
+  zgłoszenie albo blokuje aukcję; z dwóch decyzji naraz wygrywa jedna (F50, VE42). Blokada zdejmuje aukcję z widoku, zatrzymuje oferty i
+  zamyka otwartą płatność zwycięzcy, także gdy Stripe chwilowo nie działa (F49, VE38, VE40, P72). Odblokować można tylko przed końcem aukcji
+  i tylko, gdy konto sprzedawcy jest aktywne (VE39). Sprzedawca dostaje powód, ale nie dowiaduje się, kto go zgłosił. Dziennik bezpieczeństwa ma ekran
+  z filtrami (VX26), a zdarzenia `HIGH` wysyłają alert e-mail, najwyżej jeden na typ na 10 minut (F24, VE43, P71).
+- **Proponowane, nie zrealizowane:** odwołanie sprzedawcy od blokady, zwrot przez API Stripe po blokadzie opłaconej aukcji (SD17), eksport i statystyki
+  dziennika.
+- **Przegląd:** przegląd projektu przed kodem dał 13 ustaleń, między innymi otwartą płatność na zablokowanej aukcji. `/qa` znalazło dwa błędy
+  ekranu dziennika, a `/review` brak ostrzeżenia, że blokady zakończonej aukcji nie da się cofnąć. Wszystkie są poprawione. Ograniczenia:
+  `/review` zrobił autor kodu, `/cso` był częściowy i tylko statyczny (0 ustaleń).
+- **Dług:** alert może się powtórzyć po restarcie (SD42), podpisany URL zdjęcia działa do 5 minut po blokadzie (SD38), brak outboxa e-maili (SD04).

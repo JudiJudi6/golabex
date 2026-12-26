@@ -211,8 +211,8 @@ licznik czasu i `useNow` na froncie.
 ## 11. Poza zakresem E5
 
 - zamykanie aukcji i `auction.ended` po czasie: E6 (do tego czasu strona sama pokazuje „Ended”),
-- blokada pojedynczej aukcji i zgłoszenia: E7 (używa `RealtimeService.auctionBlocked`),
-- przegląd `SUSPICIOUS_BID` w panelu admina: E7 (dziennik),
+- blokada pojedynczej aukcji i zgłoszenia: E7, zrobione (używa `RealtimeService.auctionBlocked`, `admin.md` §12),
+- przegląd `SUSPICIOUS_BID` w panelu admina: E7, zrobione (`/admin/events`),
 - wspólny magazyn liczników dla wielu instancji: dług w `13`.
 
 ## 12. Przegląd projektu ekranu licytacji (`/plan-design-review`, 2026-12-25)

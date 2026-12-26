@@ -22,12 +22,12 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 ## Gdzie jesteśmy
 
-E0a, E1-E6 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#8 (do E6 włącznie) scalone do `main`.
-E7 powstaje na lokalnej gałęzi `feat/e7-moderation` (lokalna gałąź `main` jest nieaktualna); są na niej też dwa commity po próbie Stripe.
-Działa cały cykl: konto z MFA, role, wnioski hodowcy, panel admina, katalog i aukcje ze zdjęciami, licytacja na żywo, zamykanie
-aukcji co 15 s, płatność zwycięzcy, webhook, wygaszanie po 72 h, „Won auctions”, baner i e-maile o wyniku.
+E0a, E1-E7 zamknięte. Repozytorium `JudiJudi6/golabex` (publiczne); PR #1-#8 (do E6 włącznie) scalone do `main`.
+E7 jest na lokalnej gałęzi `feat/e7-moderation`, jeszcze niewypchniętej (lokalna gałąź `main` jest nieaktualna).
+Działa cały cykl: konto z MFA, role, wnioski hodowcy, aukcje ze zdjęciami, licytacja na żywo, zamykanie, płatność i wygaszanie,
+zgłoszenia, blokada aukcji, dziennik bezpieczeństwa i alerty e-mail.
 Płatność i wygaszenie sprawdzone na koncie testowym Stripe (`12` §3.7).
-Testy 2026-12-25: backend unit 210, e2e 373, frontend 149; lint i typecheck czyste.
+Testy 2026-12-25: backend unit 216, e2e 438, frontend 163; lint i typecheck czyste.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-buyer-0f7c8`, `qa-e4-admin-0f7c8` oraz starsze
 `qa-*`; hasła nie są zapisane w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
 
@@ -35,13 +35,13 @@ Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-breeder-0f7c8`, `qa-e4-
 
 | Sprawa | Gdzie | Stan | Dalej |
 |---|---|---|---|
-| E7 | `design/admin.md` §12.3 | plan po przeglądzie inżynierskim | T1 (blokowanie aukcji) |
+| E7: wypchnięcie i PR | `feat/e7-moderation` | gotowe lokalnie | zgoda użytkownika na `git push`, potem PR do `main` |
 
 ## Następny krok
 
-E7 (moderacja i dziennik), gałąź `feat/e7-moderation`: plan gotowy w `design/admin.md` §12 (D41, D42). Zadania T1-T8 po kolei od pierwszego
-nieodhaczonego. E7 dokańcza wiersze W TOKU w `12`: V02, V37; w `08`: A09 #5, #6; zamyka SD28.
-`/review` i `/cso` obowiązkowe.
+E0b (CI i łańcuch dostaw), nowa gałąź `feat/e0b-ci` od `main` po scaleniu E7: `.github/workflows/ci.yml` według D21 i wiersza E0b w `14`: akcje przypięte
+po SHA, `permissions: contents: read`, lint, typecheck, unit, e2e z Postgresem i rolami, `pnpm audit`, gitleaks, SBOM CycloneDX, kontrole VX05
+i VX06, Dependabot. Sprawdzenie: zielone CI na PR; wiersze V45, VX05, VX06 w `12` i A03 #1, #4-#6 w `08`. `/review` i `/cso` obowiązkowe.
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
 Testy e2e potrzebują portu Postgresa na hoście:
@@ -73,6 +73,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `/review` E4 niepełny: bez osobnych recenzentów (agenci tylko na prośbę użytkownika) i bez porównania z listą zadań planu | przegląd zrobił sam autor kodu; pełny przebieg do rozważenia w E8 | 2026-12-25 |
 | `/review` E5 zrobił sam autor kodu (bez niezależnego recenzenta, skan bramek gstacka nie działa na binarnych PDF/DOCX), a `/cso` E5 był częściowy i bez `--recheck` po poprawce | drugi przebieg do rozważenia w E8 | 2026-12-25 |
 | `/review` E6 zrobił sam autor kodu i jest zapisany jako niekompletny (żywa płatność sprawdzona dopiero po nim); `/cso` E6 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
+| `/review` E7 zrobił sam autor kodu i jest zapisany jako niekompletny; `/cso` E7 częściowy, tylko statyczny, 0 ustaleń | drugi przebieg do rozważenia w E8 | 2026-12-25 |
+| E7 nie sprawdzone w przeglądarce: limit 10 zgłoszeń na dobę, wysłanie blokady aukcji oczekującej na płatność, komunikat `SELLER_NOT_ACTIVE` | pokrywają je testy e2e API; do `/qa` w E8 | 2026-12-25 |
 | Po anulowaniu płatności komunikat „You can try again until …” powtarza termin podany tuż pod nim (/design-review E6) | kosmetyka | 2026-12-25 |
 | Pierwsza oferta złożona w innej karcie jest w historii „Bidder N” zamiast „You” do odświeżenia (/qa E5, niskie) | kosmetyka | 2026-12-25 |
 | „My auctions”: kolumna „Ends” pokazuje planowany koniec także dla zablokowanej aukcji | kosmetyka | 2026-12-25 |
@@ -94,7 +96,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | E4 Aukcje i zdjęcia | ZROBIONE (gałąź `feat/e4-auctions`, PR #6) | 2026-12-25 |
 | E5 Licytacja | ZROBIONE (gałąź `feat/e5-bidding`, PR #7) | 2026-12-25 |
 | E6 Zakończenie i płatność | ZROBIONE (gałąź `feat/e6-payments`, PR #8) | 2026-12-25 |
-| E7 Moderacja i dziennik | - | |
+| E7 Moderacja i dziennik | ZROBIONE (gałąź `feat/e7-moderation`, PR po zgodzie na push) | 2026-12-26 |
 | E8 Utwardzenie i weryfikacja | - | |
 | E9 Raport i obrona | - | |
 
@@ -102,6 +104,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-26 | E7 zamknięty (T8): `/qa` (ścieżka API dziennika, układ tabeli), `/design-review`, `/review` (nieodwracalność blokady, DR27), `/cso` (0 ustaleń, częściowy), dokumentacja; zakresy wierszy w `fragmenty-kodu.md` zgodne z kodem |
+| 2026-12-25 | E7 T1-T7: `AuctionModerationService`, moduł `reports`, `SecurityAlertsService`, przegląd dziennika, ekrany `/admin/reports` i `/admin/events`, zgłoszenie aukcji (D41, D42) |
 | 2026-12-25 | E6: próba na koncie testowym Stripe (karta 4242 → `PAID`, wygaszenie sesji), `--events` w kontenerze Stripe CLI |
 | 2026-12-25 | E6 zamknięty (T11): `/qa` (data przy anulowanym zakupie), `/design-review` (fokus po „Check again”), `/review` (Stripe CLI bez roota), `/cso` (0 ustaleń, częściowy), dokumentacja |
 | 2026-12-25 | E6 T1-T10: moduły `payments` i `scheduler`, checkout, webhook, wygaszanie, `lockingTransaction`, cztery szablony e-mail, `/account/won`, blok zwycięzcy, baner, `seed-dev` z płatnościami |
@@ -115,8 +119,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-24 | E4 T9: `seed-dev` dodaje siedem aukcji demo `breeder1` (szkic, trzy aktywne, bez ofert, anulowana, zablokowana) z historią zmian, idempotentnie; README; e2e każdy plik w osobnym procesie (SD36, commit `6333b64`) |
 | 2026-12-24 | E4 T8: `GET /account/auctions` (własne, także `DRAFT`, `payment: null`), `GET /admin/auctions` (wszystkie statusy, `q` po tytule/obrączce, okładka tylko dla aukcji widocznych dla admina) i `/:id/revisions`; blokada konta przełącza jego `ACTIVE` na `BLOCKED` w tej samej transakcji (R9, `seller-block.ts`), `blockedAuctions` w `ADMIN_ACTION`; e2e `auction-lists.e2e-spec.ts` ×10 |
 | 2026-12-24 | E4 T7: `POST /auctions/:id/photos` (multipart tylko na tej trasie, `FilesInterceptor` po guardach, `UserThrottlerGuard` 20/h/użytkownik, `UploadSlotInterceptor` 2 naraz, `image.ts`: sygnatura + `sharp` → WebP bez metadanych, 25 Mpx), wszystko albo nic z ponownym liczeniem pod blokadą, `DELETE /:id/photos/:photoId` z usunięciem obiektu po commicie; `sharp` 0.35.6 i `@types/multer` w `10` (multer 2.5.0, libwebp 1.6.0: CVE nie dotyczą wersji); `createApp(…, customize)` do podmiany providerów; e2e 242/242, unit 134/134 |
-| 2026-12-24 | E3 zamknięty (T12): `/review` (tekst wolny przycinany na serwerze, D35, VX17, P63), `/cso --diff` (partial, bez dalszych podatności), `08` (A01 #2, #3, #5, #7, #11, #12, #17, A05 #4), `09` (P63, indeks P41-P63), `fragmenty-kodu.md` (F41, F42, indeks F38-F42), `12` (V02, V20, VX17), `raport.md` §E3, `scenariusz-obrony.md` (osoba C: RBAC, MFA admina, blokada, wnioski, VX17); `/document-release`; e2e 156/156 |
-| 2026-12-24 | E3 T9-T10: rejestry zdarzeń (`SEED_EXECUTED`, `ADMIN_ACTION`, `BREEDER_APPLICATION_SUBMITTED`) i szablonów opisane w `auth.md` §5 i `notifications.md`; `seed-dev` część E3 (`backend/src/cli/dev-seed.service.ts`, `seed-dev.ts`; konta `buyer1`, `buyer2`, `breeder1@example.test`, hodowca przez wniosek `APPROVED`; odmowa poza `development`/`test`, bez admina, przy słabym `SEED_DEMO_PASSWORD`); `SEED_DEMO_PASSWORD` przekazywane do kontenera backendu; aliasy `pnpm cli:create-admin`, `pnpm cli:seed-dev` (D32 p.4); README |
 
 ## Mapa repo
 
@@ -130,8 +132,8 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `docs/diagrams/` | źródła PlantUML (`przypadki-uzycia.puml`) |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
 | `BAW_zadanie_projektowe.pdf`, `GołąbEx_opis_projektu.docx` | treść zadania i opis tematu |
-| `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy z `RolesGuard`, błędy, nagłówki, logi, `after-commit.ts`, `http/` ze stronicowaniem, DTO admina i `@Trim()`), `src/auth` (kontrolery auth, MFA, konta i admina użytkowników, serwisy haseł, sesji, blokady i step-upu, tokeny, polityka haseł), `src/breeder-applications` (wnioski hodowcy, obie strony), `src/auctions` (aukcje, zdjęcia, storage, widoczność, blokada aukcji sprzedawcy), `src/bids` (składanie ofert, reguły, historia, podejrzane oferty), `src/realtime` (gateway WebSocket tylko do odczytu), `src/payments` (zamykanie aukcji, checkout, webhook, wygaszanie, `/account/won`), `src/scheduler` (kiedy uruchomić zadania z `payments`), `src/cli` (`create-admin`, `seed-dev`), `src/security-events` (zapis i agregacja), `src/mail` (transport `fetch`, szablony, limity), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e, inwentarz tras) |
-| `frontend/` | Next.js: `app/` (layout, strony błędów, `login`, `login/mfa`, `register`, `verify-email`, `forgot-password`, `reset-password`, `account/` z profilem, bezpieczeństwem i wnioskiem hodowcy, `(buying)/account/bids`, `(buying)/account/won`, `admin/users`, `admin/applications`, `admin/auctions`, `auctions/[id]`, `breeder/auctions`), `components/` (nagłówek, UI, ponowna weryfikacja, blok oferty i historia, płatność zwycięzcy i baner), `lib/` (klient API, `AuthProvider`, `useSubmit`, `safeNextPath`, `url-token`, `useLiveAuction`, `bidding`, `payments`; testy Jest), `proxy.ts` (CSP z nonce) |
+| `backend/` | NestJS: `src/config` (walidacja `.env`), `src/common` (guardy z `RolesGuard`, błędy, nagłówki, logi, `after-commit.ts`, `http/` ze stronicowaniem, DTO admina i `@Trim()`), `src/auth` (kontrolery auth, MFA, konta i admina użytkowników, serwisy haseł, sesji, blokady i step-upu, tokeny, polityka haseł), `src/breeder-applications` (wnioski hodowcy, obie strony), `src/auctions` (aukcje, zdjęcia, storage, widoczność, moderacja: blokada i odblokowanie), `src/bids` (składanie ofert, reguły, historia, podejrzane oferty), `src/realtime` (gateway WebSocket tylko do odczytu), `src/payments` (zamykanie aukcji, checkout, webhook, wygaszanie, `/account/won`), `src/reports` (zgłoszenia i decyzje), `src/scheduler` (kiedy uruchomić zadania z `payments` i alerty), `src/cli` (`create-admin`, `seed-dev`), `src/security-events` (zapis, agregacja, przegląd, alerty `HIGH`), `src/mail` (transport `fetch`, szablony, limity), `src/prisma`, `src/health`, `prisma/` (schemat, migracje), `test/` (e2e, inwentarz tras) |
+| `frontend/` | Next.js: `app/` (layout, strony błędów, `login`, `login/mfa`, `register`, `verify-email`, `forgot-password`, `reset-password`, `account/` z profilem, bezpieczeństwem i wnioskiem hodowcy, `(buying)/account/bids`, `(buying)/account/won`, `admin/users`, `admin/applications`, `admin/auctions`, `admin/reports`, `admin/events`, `auctions/[id]`, `breeder/auctions`), `components/` (nagłówek, UI, ponowna weryfikacja, blok oferty i historia, płatność zwycięzcy i baner), `lib/` (klient API, `AuthProvider`, `useSubmit`, `safeNextPath`, `url-token`, `useLiveAuction`, `bidding`, `payments`; testy Jest), `proxy.ts` (CSP z nonce) |
 | `db/init/01-roles.sh` | role `golabex_migrator`/`golabex_app`, bazy test/shadow |
 | `caddy/Caddyfile` | routing, limity ciała, nagłówki |
 | `scripts/init-env.mjs` | generowanie lokalnych sekretów (`pnpm env:init`) |

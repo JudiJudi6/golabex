@@ -411,7 +411,7 @@ zależności. Rekomendowane opcje przyjęte bez pytań (preferencja użytkownika
 - [x] **T5 (P1)** `GET /admin/security-events` z filtrami. Testy: VX26, V37.
 - [x] **T6 (P1)** `/plan-design-review` ekranów: zgłoszenia, dziennik, blokada, okno zgłoszenia.
 - [x] **T7 (P1)** frontend.
-- [ ] **T8 (P1)** `/qa`, `/design-review`, `/review`, `/cso`, dokumentacja (`12`, `08`, `09`, `13`, `fragmenty-kodu.md`, raport).
+- [x] **T8 (P1)** `/qa`, `/design-review`, `/review`, `/cso`, dokumentacja (`12`, `08`, `09`, `13`, `fragmenty-kodu.md`, raport).
 
 Równoległość: T4 i T5 nie dotykają plików T1-T3. T2 potrzebuje T1. Jedna osoba: T1 → T2 → T3 → T4 → T5 → T6 → T7 → T8.
 

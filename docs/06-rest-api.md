@@ -144,7 +144,7 @@ Brak endpointów listy sesji i zdalnego wylogowania: `PROPOSED` w `13` (ENG-41).
 ciasteczka odpowiedź dla gościa, z nieważnym ciasteczkiem 401. `PATCH`, `cancel`, zdjęcia: aukcja po `ends_at` →
 `409 AUCTION_ENDED`, w innym stanie niż `DRAFT`/`ACTIVE` → `409 AUCTION_NOT_ACTIVE`. Stan: trasy aukcji działają od E4
 (`/:id/bids` od E5, `backend/src/bids/bids.controller.ts`; `/:id/checkout` od E6, `backend/src/payments/checkout.controller.ts`)
-poza `/:id/reports` (E7); `myAlias` od E5, `myPayment` od E6.
+`/:id/reports` od E7, `backend/src/reports/reports.controller.ts`; `myAlias` od E5, `myPayment` od E6.
 
 Limity: oferty 10/min/użytkownik, upload 20/h/użytkownik, zgłoszenia 10/dzień/użytkownik, `publish` i `PATCH` jak
 pozostałe zapisy (globalny limit per IP).
@@ -193,7 +193,7 @@ zmiany stanu, ze zdarzeniem `HIGH` w dzienniku.
 
 Brak endpointu zmieniającego rolę na `ADMIN` (D13). Zmiana `BUYER → BREEDER` tylko przez zatwierdzenie wniosku.
 `:id` spoza formatu UUID → `400 VALIDATION_FAILED`. Stan: `/users*` (`backend/src/auth/admin-users.controller.ts`) i `/breeder-applications*`
-(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`; blokada i odblokowanie aukcji w E7), `/reports*` i `/security-events` w E7. Każda trasa admina dla admina bez
+(`backend/src/breeder-applications/admin-breeder-applications.controller.ts`) działają od E3, odczyty `/auctions*` od E4 (`backend/src/auctions/admin-auctions.controller.ts`), a blokada i odblokowanie aukcji, `/reports*` (`backend/src/reports/admin-reports.controller.ts`) i `/security-events` (`backend/src/security-events/admin-security-events.controller.ts`) od E7. Każda trasa admina dla admina bez
 sesji po MFA → `403 MFA_REQUIRED` (D34).
 
 ## 7. Pozostałe

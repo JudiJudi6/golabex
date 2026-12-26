@@ -117,10 +117,10 @@ Kolejność: backend T1-T9 (jeden moduł `auctions`), potem `/plan-design-review
   pod blokadą (R3); `DELETE` z usunięciem obiektu po commicie. Testy: V29, V30, V31, „wszystko albo nic”, wyścig dwóch
   uploadów (suma ≤ 5), szóste zdjęcie, upload po ofercie [→E2E]; Caddy 27 MB → 413 ręcznie w `/qa` (R8).
 - [x] **T8 (P1)** `/account/auctions` (lista własnych, także `DRAFT`; `payment: null` do E6) oraz admin: `GET /admin/auctions`
-  i `GET /admin/auctions/:id/revisions` (tylko odczyt; blokada aukcji w E7). Blokada użytkownika: w tej samej transakcji
+  i `GET /admin/auctions/:id/revisions` (tylko odczyt; blokada aukcji od E7: `admin.md` §12). Blokada użytkownika: w tej samej transakcji
   `ACTIVE` → `BLOCKED` z `blocked_reason = 'Seller account blocked'` + rewizja na aukcję; `DRAFT` bez zmian (R9).
   Testy: VE32 rozszerzony, V03 (lista własnych nie zwraca cudzych), admin bez MFA → 403 [→E2E].
-  Stan: `account-auctions.controller.ts`, `admin-auctions.controller.ts`, `seller-block.ts` (`updateManyAndReturn` +
+  Stan: `account-auctions.controller.ts`, `admin-auctions.controller.ts`, `seller-block.ts` (od E7 `block-auctions.ts`; `updateManyAndReturn` +
   rewizje, wołane z `AdminAccountsService.block` w tej samej transakcji, liczba w `ADMIN_ACTION.details.blockedAuctions`);
   zablokowane są wszystkie `ACTIVE`, także po `ends_at` przed zamknięciem (E6 nie zamknie ich jako sprzedanych).
 - [x] **T9 (P2)** `seed-dev` część E4 (`DRAFT`, `ACTIVE`, `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED`, bez zdjęć; `created_at`
@@ -231,7 +231,7 @@ CHECK-i aukcji (`20261223000000_init`); E4 nie zmienia schematu.
 
 - historia ofert, `myAlias`, broadcast `auction.ended`/`auction.blocked` → E5 (moduł `realtime`),
 - `myPayment`, płatność na liście własnych, harmonogram zamykania → E6,
-- blokada/odblokowanie aukcji przez admina i ekran admina aukcji → E7,
+- blokada/odblokowanie aukcji przez admina i ekran admina aukcji → E7 (zrobione, `admin.md` §12),
 - sprzątanie osieroconych obiektów w storage → dług SD37 (zadanie okresowe porównujące bucket z `auction_photos`).
 
 ### Równoległość
@@ -464,7 +464,7 @@ Notki po akcjach (DE14): „Auction cancelled.” po anulowaniu z edycji.
 ### 12.8. Admin: aukcje (DE13)
 
 Odczyty z T8 dostają ekrany w E4, bo bez nich moderacja nie ma czego pokazać na obronie; blokada i odblokowanie
-aukcji w E7.
+aukcji w E7 (zrobione, `ui.md` §9.2).
 - `/admin/auctions`: wyszukiwanie „Search title or ring number”, „Status” (Any + 8 statusów), licznik, tabela:
   Auction (miniatura, tytuł, numer obrączki), Seller (nazwa), Status (odznaka; przy `BLOCKED` powód w jednej linii z
   pełnym tekstem w `title`), Price, Bids, Created, Action „History”. `DRAFT` bez linku do strony publicznej

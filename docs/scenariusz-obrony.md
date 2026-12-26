@@ -98,6 +98,13 @@ i oczekiwane odrzucenie. Przypisanie osób do obszarów: `14-plan-implementacji.
 | jedyny wyjątek od kontroli `Origin` | `pnpm --filter backend test:e2e route-inventory -t "VX23"` | wyjątek ma tylko webhook; każda inna trasa zmieniająca stan bez `Origin` → 403 | VX23 |
 | strona powrotu nie potwierdza płatności | `pnpm --filter frontend test -t "VX25"`; na żywo: wpisz `/account/won?paid=<id nieopłaconej aukcji>` | „Payment processing”, nigdy „Payment received”, dopóki webhook nie ustawi `PAID` | VX25 |
 | live klucz Stripe odrzucony przy starcie | `pnpm --filter backend test -t "VX01"` | `CONFIG_INVALID STRIPE_SECRET_KEY`, bez wartości klucza w komunikacie | VX01 |
+| blokada aukcji przez admina (D42) | `pnpm --filter backend test:e2e auction-moderation -t "VE38\|VE40"`; na żywo: admin blokuje aukcję otwartą w drugim oknie | aukcja znika (404 dla gościa), oferty odrzucone, powód widzi tylko sprzedawca i admin; nieopłacona płatność `EXPIRED`, nawet gdy Stripe chwilowo nie działa | VE38, VE40 |
+| warunki odblokowania | `pnpm --filter backend test:e2e auction-moderation -t "VE39"` | po końcu → 409 `UNBLOCK_AFTER_END`; zablokowany sprzedawca → 409 `SELLER_NOT_ACTIVE` | VE39 |
+| oferta i blokada naraz | `pnpm --filter backend test:e2e auction-moderation -t "VE44"` | wykonują się po kolei, po blokadzie nie ma nowej oferty | VE44 |
+| zgłoszenia i jedna decyzja | `pnpm --filter backend test:e2e reports -t "VE41\|VE42"`; na żywo: kupujący zgłasza aukcję dwa razy | drugie zgłoszenie → 409 `REPORT_OPEN`; druga decyzja → 409 `REPORT_NOT_OPEN`; sprzedawca nie widzi, kto zgłosił | VE41, VE42 |
+| moderacja i dziennik tylko dla admina | `pnpm --filter backend test:e2e -t "V02"` | kupujący, hodowca i właściciel aukcji → 403, gość → 401 | V02 |
+| alert e-mail o zdarzeniu `HIGH` (D41) | `pnpm --filter backend test -t "VE43"`; na żywo: webhook z fałszywym podpisem (wiersz V26), po najwyżej 30 s Mailpit | jeden e-mail na typ na 10 min, bez IP i danych użytkownika; link otwiera przefiltrowany `/admin/events` | VE43 |
+| dziennik bez danych osobowych | `pnpm --filter backend test:e2e security-log -t "VX26"` | odpowiedź bez e-maila i `User-Agent`; zły filtr → 400 | VX26 |
 
 ## 2. Runbook dnia obrony
 
@@ -125,3 +132,5 @@ Uwaga do pokazu: lokalnie wszystkie przeglądarki mają ten sam IP bramy Dockera
 | Skąd wiadomo, że płatność jest prawdziwa? | tylko podpisany webhook zmienia stan; kwota, waluta i id płatności z bazy; idempotencja po `event.id` (D12). |
 | Dlaczego webhook nie sprawdza `Origin` ani sesji? | wywołuje go serwer Stripe, nie przeglądarka; autoryzacją jest podpis HMAC surowego ciała z limitem 5 minut (D12, VX23). |
 | Co, gdy klient zapłaci dwa razy albo po terminie? | nie zmieniamy stanu, zapisujemy zdarzenie `HIGH`, zwrot robi człowiek w panelu Stripe (SD17). |
+| Dlaczego alert nie wychodzi od razu przy zapisie zdarzenia? | zdarzenie z wycofanej transakcji alarmowałoby bez powodu, a zdarzenie z CLI nie alarmowałoby wcale; zadanie czyta zatwierdzony dziennik co 30 s (D41, P71). |
+| Co, jeśli zwycięzca zapłacił w chwili blokady aukcji? | jeśli webhook był pierwszy, płatność zostaje `PAID`; jeśli blokada, zapisujemy `PAID_AFTER_EXPIRY` (`HIGH`) i zamykamy płatność; zwrot robi człowiek w panelu Stripe (D42, SD17, VE40). |

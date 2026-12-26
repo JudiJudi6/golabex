@@ -7,12 +7,14 @@ Resend, Supabase Storage. Design documents and the security analysis are in [`do
 progress in [`docs/state.md`](docs/state.md).
 
 > Status: stages E0a (skeleton), E1 (authentication), E2 (MFA), E3 (RBAC and account), E4 (auctions and photos),
-> E5 (bidding) and E6 (auction closing and payments) are closed; E7 (moderation and the security log) is next. Working today: registration with e-mail confirmation, login with account lockout,
+> E5 (bidding), E6 (auction closing and payments) and E7 (moderation and the security log) are closed; E0b (CI and supply chain)
+> is next. Working today: registration with e-mail confirmation, login with account lockout,
 > session rotation, logout, password reset, MFA (TOTP and backup codes) with two-step login, an admin account created
 > from the CLI, roles with admin MFA enforced on the server, profile and password change, breeder applications, the
 > admin panel (users, applications, auctions), a catalog with filters, creating and editing auctions with
 > photos, live bidding (bid history, late bids extend the auction, outbid e-mails, prices updated over WebSocket),
-> automatic auction closing, and card payments by the winner through Stripe Checkout (test mode, 72 hours to pay).
+> automatic auction closing, card payments by the winner through Stripe Checkout (test mode, 72 hours to pay), reporting
+> auctions, moderation (blocking and unblocking an auction), a filterable security log, and e-mail alerts for high-severity events.
 > Locally, e-mails go to Mailpit. Features arrive in stages, following `docs/14-plan-implementacji.md`.
 
 ## Requirements

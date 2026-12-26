@@ -91,7 +91,7 @@ a zdarzenie `HIGH` trafia do admina. Zwrot przy `PAID_AFTER_EXPIRY` wykonuje si�
   przy błędzie odczytujemy jej stan: `complete` → płatność zostaje `PENDING`, `expired` → dalej, brak odpowiedzi → bez zmian.
   Sesja, która pojawiła się między wywołaniem a transakcją, odkłada wygaszenie do następnego przebiegu.
 - Admin blokuje użytkownika: konto blokujemy od razu, a `expire` rusza po commicie; gdy zawiedzie, nadrabia harmonogram
-  (D29 p.2). Blokada aukcji `AWAITING_PAYMENT` (E7) użyje tej samej funkcji.
+  (D29 p.2). Blokada aukcji `AWAITING_PAYMENT` używa tej samej funkcji (E7, D42).
 - Równoległe: blokada + webhook + wygaszanie kończą się spójnym stanem i bez 500 (test e2e).
 
 ## 5. Lokalnie
@@ -237,8 +237,8 @@ Tabele i kody błędów płatności (E0a), `AfterCommit`, `MailService`, `Realti
 
 ## 13. Poza zakresem E6
 
-- blokada aukcji `AWAITING_PAYMENT` przez admina i przegląd zdarzeń: E7 (używa `PaymentExpiryService`),
-- e-mail `security-alert` dla zdarzeń `HIGH`: E7,
+- blokada aukcji `AWAITING_PAYMENT` przez admina i przegląd zdarzeń: E7, zrobione (używa `PaymentExpiryService`, D42),
+- e-mail `security-alert` dla zdarzeń `HIGH`: E7, zrobione (D41),
 - zwroty przez API (SD17), BLIK i przelewy (SD18), Stripe Connect (SD11), uzgadnianie ze Stripe (SD41).
 
 ## 14. Przegląd projektu ekranów płatności (`/plan-design-review`, 2026-12-25)

@@ -81,6 +81,8 @@ Szybki indeks:
 | P68 | Stan płatności w polu `status`, ukryty tylko przez frontend | A01 | ZROBIONE |
 | P69 | Licznik limitu trzymany w połączeniu WebSocket | A06 | ZROBIONE |
 | P70 | Termin sesji płatniczej równy minimum dostawcy, liczony przed wywołaniem | A10 | ZROBIONE |
+| P71 | Alert bezpieczeństwa wysyłany z miejsca zapisu zdarzenia | A09 | ZROBIONE |
+| P72 | Zablokowana aukcja z nadal otwartą płatnością | A06 | ZROBIONE |
 
 ---
 
@@ -275,7 +277,7 @@ i dostaje token, gdy ofiara kliknie.
 **Dobrze:** `UPDATE sessions SET revoked_at = now() WHERE user_id = … AND revoked_at IS NULL` przy zmianie/resecie
 hasła i blokadzie (D3, D29).
 **Test:** dwie sesje, zmiana hasła w jednej → druga dostaje 401 przy następnym żądaniu i przy refresh.
-**Kod:** `backend/src/auth/sessions.service.ts` (`revokeAll`), `backend/src/auth/auth.service.ts` (`resetPassword`), `backend/src/common/auth/jwt-auth.guard.ts` (status konta przy każdym żądaniu); `backend/test/auth.e2e-spec.ts` V10, V08. Włączenie i wyłączenie MFA unieważnia inne sesje (`sessions.service.ts` `revokeOthers`; `backend/test/mfa.e2e-spec.ts` VE29), `--reset-mfa` wszystkie (`admin-cli.e2e-spec.ts` VE27). Zmiana hasła zalogowanego użytkownika w E3 (`design/auth.md` §8), blokada przez admina w E7
+**Kod:** `backend/src/auth/sessions.service.ts` (`revokeAll`), `backend/src/auth/auth.service.ts` (`resetPassword`), `backend/src/common/auth/jwt-auth.guard.ts` (status konta przy każdym żądaniu); `backend/test/auth.e2e-spec.ts` V10, V08. Włączenie i wyłączenie MFA unieważnia inne sesje (`sessions.service.ts` `revokeOthers`; `backend/test/mfa.e2e-spec.ts` VE29), `--reset-mfa` wszystkie (`admin-cli.e2e-spec.ts` VE27). Zmiana hasła zalogowanego użytkownika w E3 (`design/auth.md` §8), blokada przez admina: `admin-accounts.service.ts` (E3, VE32)
 
 ### P26 - Porównanie sekretów operatorem `===`
 **Źle:** `if (code === expected)`: czas porównania zależy od liczby zgodnych znaków.
@@ -656,3 +658,19 @@ połączenie nie zeruje licznika; przed poprawką test padał).
 dostawcy, więc zapytanie sekundę później jest odrzucane, a ponowienie z tym samym kluczem nie uda się nigdy.
 **Dobrze:** zapas (35 min), ponowienie tej samej próby tylko, gdy zostało ≥ 31 min, potem nowa próba. D12, wykryte w przeglądzie E6.
 Status: ZROBIONE. **Test:** VE09. **Kod:** `backend/src/payments/payments.constants.ts` (`CHECKOUT_SESSION_MS`, `CHECKOUT_REUSE_MS`), `checkout.service.ts`.
+
+### P71 - Alert bezpieczeństwa wysyłany z miejsca zapisu zdarzenia
+**Źle:** `record({ severity: 'HIGH' })` od razu wysyła e-mail. Zapis w transakcji, która się wycofa, alarmuje o czymś, co się nie stało.
+Zdarzenie z CLI powstaje w innym procesie i nie alarmuje wcale. Seria fałszywych webhooków wysyła setki e-maili, a wspólny budżet
+poczty pozwala atakującemu najpierw go zużyć i działać bez alertu (CWE-778).
+**Dobrze:** osobne zadanie czyta zatwierdzone zdarzenia z dziennika co 30 s, grupuje je po typie i wysyła najwyżej jeden e-mail na typ na 10 minut,
+poza dziennym budżetem. Treść bez IP, danych użytkownika i `details`. D41, wykryte w przeglądzie E7.
+Status: ZROBIONE. **Test:** VE43. **Kod:** `backend/src/security-events/security-alerts.service.ts` (F24).
+
+### P72 - Zablokowana aukcja z nadal otwartą płatnością
+**Źle:** blokada zmienia tylko status aukcji `ACTIVE`. Zwycięzca aukcji oszusta nadal ma otwartą stronę Stripe i płaci, a płatność zostaje
+`PENDING` na zawsze, bo wygaszanie pomija aukcje `BLOCKED` (CWE-841).
+**Dobrze:** blokada obejmuje też `AWAITING_PAYMENT`, a po commicie zamyka sesję w Stripe i wygasza płatność; gdy Stripe nie działa, powtarza to
+harmonogram. Zapłata, która zdążyła wejść, daje `PAID_AFTER_EXPIRY` (`HIGH`) i zamkniętą płatność do ręcznego zwrotu (SD17). D42, wykryte w przeglądzie E7.
+Status: ZROBIONE. **Test:** VE40. **Kod:** `backend/src/auctions/auction-moderation.service.ts` (`announce`, F49),
+`backend/src/payments/payment-expiry.service.ts` (`expiryReason`, F47), `stripe-webhook.service.ts` (`complete`, F22).

@@ -87,7 +87,7 @@ Po opłaceniu aplikacja pokazuje kupującemu, że przekazanie ptaka odbywa się 
 
 ### F8. Powiadomienia e-mail (`design/notifications.md`)
 potwierdzenie konta, reset hasła, zmiana hasła, blokada konta po nieudanych próbach, przebicie oferty, wygrana,
-sprzedaż (do hodowcy), potwierdzenie płatności, alert bezpieczeństwa (do administratora).
+sprzedaż (do hodowcy), potwierdzenie płatności, blokada aukcji (do sprzedawcy i zwycięzcy), alert bezpieczeństwa (do administratora).
 
 ## 4. Poza zakresem (świadomie)
 
