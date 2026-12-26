@@ -1289,7 +1289,7 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
    Zmiana hasha w trakcie logowania zawsze kończy się 401, także wtedy, gdy zmieniło go równoległe logowanie po zmianie parametrów
    Argon2id. Ponowna próba się powiedzie.
 4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd. Brak sesji oznacza tylko 401
-   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie.
+   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie, także przy sprawdzaniu sesji po powrocie do karty.
 5. **Okno limitu e-maili z resetem jest równe życiu linku (30 min).** Przy oknie 60 min trzy obce prośby co godzinę zostawiały właściciela
    przez pół godziny bez ważnego linku i bez możliwości zamówienia nowego. Teraz odmowa wysyłki znaczy, że w skrzynce są trzy linki,
    które jeszcze działają. E-mail, którego dostawca nie przyjął, nie zużywa limitu.
@@ -1312,17 +1312,22 @@ do takiego kliknięcia zachęcić.
 i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wtedy, gdy `MailService` zapisał `EMAIL_FAILED`.
 
 **Decyzja.** (zmienia D22, uzupełnia D41)
-1. Budżet ma dwie pule z limitem i nienaruszalną resztę. `verify-email`, `registration-attempt` i `outbid` (można je wywołać masowo)
-   zużywają najwyżej 50%, `password-reset` najwyżej 25%. Pozostałe 25% zostaje dla e-maili o bezpieczeństwie konta i sprzedaży.
-   Reset dla konta niepotwierdzonego liczy się do pierwszej puli: takie konta każdy może założyć, więc inaczej jeden klient
-   wyczerpałby rejestracjami i resetami cały budżet w około 90 minut.
+1. Budżet dzieli się na trzy rozłączne pule, z których żadna nie sięga do cudzej:
+   - **masowa, 50%**: wszystko, co obcy wywoła bez logowania (`verify-email`, `registration-attempt`, `account-locked`), `outbid` oraz reset
+     dla konta niepotwierdzonego (takie konta każdy może założyć);
+   - **odzyskiwanie, 25%**: `password-reset` dla kont potwierdzonych;
+   - **powiadomienia, 25%**: reszta, czyli e-maile o bezpieczeństwie konta i sprzedaży.
+
+   Sam limit na e-maile masowe nie wystarczał. Jeden klient zakładał konta i blokował je złym hasłem, a ostrzeżenia `account-locked` spoza
+   limitu zjadały pozostałe pule w 250 minut (symulacja na `MailService`).
 2. `MailService.send` zwraca, czy e-mail został przyjęty przez dostawcę. Alert, który nie wyszedł, wraca w następnym przebiegu (30 s),
-   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa limitu 60/h na skrzynkę; inaczej 15 min awarii
-   dostawcy z dwoma typami zdarzeń wyciszałoby alerty na następną godzinę.
+   dopóki zdarzenie mieści się w oknie 15 min. Nieudana wysyłka nie zużywa ani limitu na skrzynkę, ani puli; inaczej awaria dostawcy
+   wyciszałaby alerty na następną godzinę, a resety do północy.
 
 **Ograniczenie (SD44).** Atakujący nadal może wyczerpać pierwszą pulę rejestracjami, więc do północy UTC nowe konta nie dostaną linku.
-Pulę resetów może wyczerpać tylko prośbami dla istniejących, potwierdzonych kont (3 na konto na 30 min). Jedno i drugie zobaczy
-administrator (`EMAIL_SUPPRESSED`).
+Zginą wtedy też ostrzeżenia o blokadzie konta, a blokada zostaje w dzienniku. Pulę resetów może wyczerpać tylko prośbami dla istniejących,
+potwierdzonych kont (3 na konto na 30 min), a pulę powiadomień tylko z kilkudziesięciu własnych potwierdzonych kont, np. zmianami hasła.
+Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`).
 
 **Odrzucone.** Reset w pierwszej puli dla wszystkich (rejestracje blokowałyby odzyskanie konta).
 

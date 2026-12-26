@@ -30,7 +30,7 @@ type TransportRequest = { url: string; headers: Record<string, string>; body: un
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly recentSends = new Map<string, number[]>();
-  private dailyCount = { day: '', count: 0, pools: { bulk: 0, recovery: 0 } };
+  private readonly poolUsage = new Map<BudgetPool, { day: string; count: number }>();
 
   constructor(
     private readonly config: AppConfig,
@@ -38,9 +38,10 @@ export class MailService {
   ) {}
 
   async send<K extends MailTemplateName>(message: MailMessage<K>): Promise<boolean> {
-    const { to, template, budgetPool = TEMPLATE_BUDGET_POOLS[template] } = message;
+    const { to, template, budgetPool = TEMPLATE_BUDGET_POOLS[template] ?? 'notices' } = message;
+    const pool = template === TEMPLATE_OUTSIDE_DAILY_BUDGET ? null : budgetPool;
     const admittedAt = Date.now();
-    if (!this.admit(to, template, budgetPool, admittedAt)) {
+    if (!this.admit(to, template, pool, admittedAt)) {
       await this.events.record({ type: 'EMAIL_SUPPRESSED', severity: 'WARN', details: { template } });
       return false;
     }
@@ -49,26 +50,14 @@ export class MailService {
       await this.deliverWithRetry(to, content);
       return true;
     } catch (error) {
-      this.release(to, template, admittedAt);
+      this.release(to, template, pool, admittedAt);
       this.logger.warn({ template, reason: describe(error) }, 'Email delivery failed');
       await this.events.record({ type: 'EMAIL_FAILED', severity: 'WARN', details: { template } });
       return false;
     }
   }
 
-  private admit(to: string, template: MailTemplateName, pool: BudgetPool | undefined, now: number): boolean {
-    const day = new Date(now).toISOString().slice(0, 10);
-    if (this.dailyCount.day !== day) {
-      this.dailyCount = { day, count: 0, pools: { bulk: 0, recovery: 0 } };
-    }
-    const budgeted = template !== TEMPLATE_OUTSIDE_DAILY_BUDGET;
-    const { dailyBudget } = this.config.mail;
-    if (budgeted && this.dailyCount.count >= dailyBudget) {
-      return false;
-    }
-    if (pool !== undefined && this.dailyCount.pools[pool] >= Math.floor(dailyBudget * BUDGET_POOL_SHARES[pool])) {
-      return false;
-    }
+  private admit(to: string, template: MailTemplateName, pool: BudgetPool | null, now: number): boolean {
     this.prune(now);
     const key = rateKey(to, template);
     const window = TEMPLATE_RATE_WINDOWS_MS[template] ?? MAIL_RATE_WINDOW_MS;
@@ -76,17 +65,18 @@ export class MailService {
     if (recent.length >= MAIL_LIMITS_PER_WINDOW[template]) {
       return false;
     }
+    if (pool !== null) {
+      const used = this.usedToday(pool, now);
+      if (used >= Math.floor(this.config.mail.dailyBudget * BUDGET_POOL_SHARES[pool])) {
+        return false;
+      }
+      this.poolUsage.set(pool, { day: utcDay(now), count: used + 1 });
+    }
     this.recentSends.set(key, [...recent, now]);
-    if (budgeted) {
-      this.dailyCount.count += 1;
-    }
-    if (pool !== undefined) {
-      this.dailyCount.pools[pool] += 1;
-    }
     return true;
   }
 
-  private release(to: string, template: MailTemplateName, admittedAt: number): void {
+  private release(to: string, template: MailTemplateName, pool: BudgetPool | null, admittedAt: number): void {
     const key = rateKey(to, template);
     const sends = this.recentSends.get(key) ?? [];
     const index = sends.indexOf(admittedAt);
@@ -94,6 +84,15 @@ export class MailService {
       key,
       sends.filter((_time, position) => position !== index),
     );
+    const usage = pool === null ? undefined : this.poolUsage.get(pool);
+    if (usage?.day === utcDay(admittedAt)) {
+      usage.count -= 1;
+    }
+  }
+
+  private usedToday(pool: BudgetPool, now: number): number {
+    const usage = this.poolUsage.get(pool);
+    return usage?.day === utcDay(now) ? usage.count : 0;
   }
 
   private prune(now: number): void {
@@ -150,6 +149,10 @@ export class MailService {
       },
     };
   }
+}
+
+function utcDay(time: number): string {
+  return new Date(time).toISOString().slice(0, 10);
 }
 
 function rateKey(to: string, template: MailTemplateName): string {

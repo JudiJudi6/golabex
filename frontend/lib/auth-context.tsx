@@ -31,9 +31,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(current);
       setStatus('user');
       return current;
-    } catch {
-      setMe(null);
-      setStatus('guest');
+    } catch (error) {
+      if (isSignedOut(error)) {
+        setMe(null);
+        setStatus('guest');
+      } else {
+        setStatus((current) => (current === 'loading' ? 'guest' : current));
+      }
       return null;
     }
   }, []);
@@ -42,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.post('/auth/logout');
     } catch (error) {
-      if (!(error instanceof ApiFailure && error.code === 'UNAUTHENTICATED')) {
+      if (!isSignedOut(error)) {
         throw error;
       }
     }
@@ -58,6 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ status, me, reload, logout }), [status, me, reload, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+function isSignedOut(error: unknown): boolean {
+  return error instanceof ApiFailure && error.code === 'UNAUTHENTICATED';
 }
 
 export function useAuth(): AuthState {
