@@ -725,7 +725,7 @@ Status: ZROBIONE. **Test:** VE49. **Kod:** `backend/src/common/http/client-key.t
 **Źle:** jeden dzienny limit dla wszystkich e-maili. Rejestracje z obcych adresów wyczerpują go i do północy nikt nie dostaje ostrzeżenia o
 zmianie hasła ani wiadomości o wygranej (CWE-770, CWE-778).
 Limit tylko na e-maile masowe też nie wystarcza: każdy szablon spoza limitu (np. ostrzeżenie o blokadzie konta) zjada resztę.
-**Dobrze:** trzy rozłączne pule. Wszystko, co obcy wywoła bez logowania, jest w puli masowej (50%), reset potwierdzonego konta ma
+**Dobrze:** trzy rozłączne pule. Wszystko, co obcy wywoła bez logowania, jest w puli masowej (50%), tylko reset potwierdzonego konta ma
 własną (25%), powiadomienia o koncie i sprzedaży własną (25%). Nieudana wysyłka niczego nie zużywa. Alert administracyjny jest poza budżetem i uznany za
 zgłoszony dopiero po przyjęciu przez dostawcę. D48; reszta ryzyka: SD44.
 Status: ZROBIONE. **Test:** VE47, VE43. **Kod:** `backend/src/mail/mail.service.ts`, `backend/src/security-events/security-alerts.service.ts`.

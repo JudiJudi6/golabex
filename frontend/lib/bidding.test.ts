@@ -14,6 +14,7 @@ import {
   withBidEvent,
   withPlacedBid,
 } from './bidding';
+import type { SessionStatus } from './session-state';
 
 const NOW = Date.parse('2026-12-25T12:00:00.000Z');
 const at = (ms: number) => new Date(NOW + ms).toISOString();
@@ -133,7 +134,7 @@ describe('auction phase', () => {
 });
 
 describe('who sees the bid form', () => {
-  const access = (change: Partial<AuctionDetail>, status: 'loading' | 'guest' | 'user' = 'user', isAdmin = false) =>
+  const access = (change: Partial<AuctionDetail>, status: SessionStatus = 'user', isAdmin = false) =>
     bidAccess({ ...AUCTION, isLeading: false, ...change }, 'live', status, isAdmin);
 
   it('opens the form only for a signed-in member who can raise the price', () => {
@@ -144,6 +145,7 @@ describe('who sees the bid form', () => {
     expect(access({}, 'user', true)).toBe('admin');
     expect(access({}, 'guest')).toBe('guest');
     expect(access({}, 'loading')).toBe('none');
+    expect(access({}, 'unavailable')).toBe('none');
   });
 
   it('closes the form at local zero and after the end', () => {

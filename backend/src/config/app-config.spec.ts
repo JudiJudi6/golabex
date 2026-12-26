@@ -79,6 +79,12 @@ describe('parseConfig', () => {
     ]);
   });
 
+  it.each(['0', '3', '4.5', 'many'])('VE47 rejects a daily e-mail budget of %s, which would leave a pool empty', (budget) => {
+    expect(errorsFor({ ...validEnv, MAIL_DAILY_BUDGET: budget })).toEqual([
+      expect.stringMatching(/^CONFIG_INVALID MAIL_DAILY_BUDGET: must be an integer of at least 4/),
+    ]);
+  });
+
   it('VE51 rejects a plain http origin in production', () => {
     expect(errorsFor({ ...validEnv, NODE_ENV: 'production' })).toContainEqual(
       expect.stringMatching(/^CONFIG_INVALID APP_ORIGIN: must use https in production/),

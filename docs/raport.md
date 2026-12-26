@@ -20,10 +20,10 @@ tu trzymamy strukturę, wnioski i stan kompletności.
 | 6. REST API | `06-rest-api.md` | projekt gotowy |
 | 7. Model zagrożeń i ocena ryzyka | `07-model-zagrozen.md` | projekt gotowy |
 | 8. Wymagania i decyzje bezpieczeństwa | `decisions.md` | projekt gotowy |
-| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70), E7 (F24, F49, F50; P71, P72) |
-| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E7 wpisane (A02, A05, A06, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A08: płatności ZROBIONE, build w E0b; A09 ZROBIONE poza retencją i centralnym SIEM; A04 częściowo) |
-| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje po E6, `pnpm audit` z 2026-12-25 (produkcja 0, 9 ostrzeżeń w narzędziach, ocenione); CVE do weryfikacji w E8 |
-| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25), E7 (V02, V37, VE38-VE44, VX26, `/qa` 2026-12-25) |
+| 9. Implementacja zabezpieczeń (z fragmentami kodu) | `fragmenty-kodu.md`, `09-katalog-podatnosci.md` | w trakcie: E0a (F01-F07, F12), E1 (F08-F11, F13, F25-F29), E2 (F14, F15, F30-F37; P40, P52-P59), E3 (F38-F42; P60-P63), E4 (F16, F17, F43-F46; P04, P06-P09, P19, P20, P31, P36, P38, P39, P64-P67), E5 (F18-F20; P13, P14, P68, P69), E6 (F21-F23, F47, F48; P15-P18, P41, P48, P70), E7 (F24, F49, F50; P71, P72), E0b i E8 (F51-F56; P73-P79) |
+| 10. Analiza OWASP Top 10:2025 | `08-owasp-top10.md` | projekt gotowy; statusy E0a-E7 wpisane (A02, A05, A06, A10 w większości ZROBIONE; A07 i większość A01 po E1-E3, w tym RBAC i wymuszenie MFA admina na serwerze; A08: płatności ZROBIONE, build gotowy, czeka na pierwszy przebieg CI; A09 ZROBIONE poza retencją i centralnym SIEM; A04 częściowo) |
+| 11. Komponenty i podatności (CVE) | `10-komponenty-i-cve.md` | wersje i analiza CVE z 2026-12-26 (`pnpm audit`: produkcja 0, 9 ostrzeżeń w narzędziach, ocenione; OSV i Trivy) |
+| 12. Weryfikacja | `12-weryfikacja.md` | w trakcie: E0a (unit, e2e HTTP i ról bazy, ręczne V44/VX12), E1 (64 e2e auth, unit frontu, `/qa` w przeglądarce), E2 (MFA: V20 część E2, V21, VE03, VE04, VE12, VE25-VE30, VX15, `/qa` 2026-12-24), E3 (VE31-VE34, VX03, VX16, VX17, V04/V05 część E3, `/qa` i `/design-review` 2026-12-24), E4 (V03 i V04 dla aukcji, V29-V33, VE13, VE24, VX07, VX08, VX18, VX19, `/qa` 2026-12-25), E5 (V22-V24, V42, VE01, VE05, VE22, VX08, VX10, VX20, VX21, `/qa` 2026-12-25), E6 (V25-V28, VE02, VE06-VE09, VE15, VE16, VE23, VE35-VE37, VX23-VX25, `/qa` 2026-12-25), E7 (V02, V37, VE38-VE44, VX26, `/qa` 2026-12-25), E0b i E8 (V14, V43, VX02, VX04-VX06, VX27, VX28, VE45-VE52) |
 | 13. Scenariusz wdrożenia | `11-scenariusz-wdrozenia.md` | projekt gotowy |
 | 14. Krytyczna ocena i dług bezpieczeństwa | `13-dlug-bezpieczenstwa.md` | w trakcie |
 | 15. Podział prac | `14-plan-implementacji.md` | do decyzji zespołu |
@@ -227,6 +227,16 @@ tu trzymamy strukturę, wnioski i stan kompletności.
   osobny proces (VX04).
 - **Pomiar kanału czasowego:** sam czas odpowiedzi `forgot-password` rozróżniał konta w 99,8% porównań, mimo identycznej treści. Dolny próg
   300 ms sprowadził to do poziomu zgadywania (V14, D45).
-- **Podatności komponentów:** pełna analiza w `10`. Dwie podatności obrazu Caddy (dostępność) nie mają jeszcze poprawionego obrazu (SD31).
+- **Druga runda przeglądu:** sprawdzenie samych poprawek znalazło kolejne luki, najważniejszą w budżecie e-maili: jeden anonimowy klient mógł
+  rejestracjami i blokadami kont zużyć cały dzienny limit. Budżet dzieli się teraz na trzy osobne pule (D48, P78, F28).
+- **CI i łańcuch dostaw (E0b, D43):** każdy pull request przechodzi typy, lint, testy jednostkowe i e2e, audyt zależności, podpisy pakietów npm, skan
+  sekretów, SBOM i budowę obrazów. Polecenia sprawdzone lokalnie, pierwszy przebieg na GitHubie jeszcze się nie odbył.
+- **Obrazy uruchomieniowe (D50):** usunięto z nich menedżery pakietów. Liczba znanych podatności w pakietach npm spadła według Trivy z 29 do 0 w
+  obrazach backendu i frontendu oraz z 34 do 9 w obrazie migracji, gdzie zostały tylko ostrzeżenia narzędzi Prismy, jest i eslint.
+- **Podatności komponentów:** pełna analiza w `10`. Podatności Caddy oceniono osobno dla środowiska lokalnego i produkcyjnego, bo w produkcji Caddy
+  kończy TLS i pobiera certyfikaty. Dwie z nich dotyczą dostępności i muszą zostać usunięte przed wdrożeniem publicznym (SD31).
+- **Konfiguracja produkcyjna (D44, `11` §7):** uruchomiona lokalnie z lokalnym urzędem certyfikacji: przekierowanie na HTTPS, HSTS, wersje TLS,
+  odmowa startu przy brakach w konfiguracji. **Proponowane, nie zrealizowane:** publiczny serwer, certyfikat Let's Encrypt, zapora,
+  monitoring i kopie bazy poza serwerem.
 - **Dług:** próg czasu nie chroni pod dużym obciążeniem (SD27), konto założone na cudzy adres można nieświadomie aktywować (SD43), rejestracje
   mogą zużyć połowę budżetu e-maili (SD44).

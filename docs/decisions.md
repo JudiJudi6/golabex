@@ -1312,7 +1312,9 @@ transakcji (blokada wiersza na czas żądania do cudzego serwera).
    Zmiana hasha w trakcie logowania zawsze kończy się 401, także wtedy, gdy zmieniło go równoległe logowanie po zmianie parametrów
    Argon2id. Ponowna próba się powiedzie.
 4. Wylogowanie, które się nie powiodło, nie udaje sukcesu: interfejs zostaje zalogowany i pokazuje błąd. Brak sesji oznacza tylko 401
-   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie, także przy sprawdzaniu sesji po powrocie do karty.
+   z odświeżania; 429, 503 i brak sieci to błąd, nie wylogowanie, także przy sprawdzaniu sesji po powrocie do karty. Gdy nie uda się już pierwsze
+   sprawdzenie, strona wymagająca konta pokazuje „Try again” zamiast odsyłać do logowania. Po zalogowaniu i po wykryciu innego konta
+   w tej samej przeglądarce strona ładuje się od nowa, żeby dane poprzedniego użytkownika nie zostały na ekranie.
 5. **Okno limitu e-maili z resetem jest równe życiu linku (30 min).** Przy oknie 60 min trzy obce prośby co godzinę zostawiały właściciela
    przez pół godziny bez ważnego linku i bez możliwości zamówienia nowego. Teraz odmowa wysyłki znaczy, że w skrzynce są trzy linki,
    które jeszcze działają. E-mail, którego dostawca nie przyjął, nie zużywa limitu.
@@ -1325,7 +1327,7 @@ do takiego kliknięcia zachęcić.
 
 **Odrzucone.** Hasło na stronie weryfikacji (dodatkowy krok dla każdego użytkownika; do rozważenia razem z SD43).
 
-**Weryfikacja.** V13, V18, VE45, VE46. **OWASP.** A07 (CWE-204, CWE-640, CWE-367).
+**Weryfikacja.** V13, V18, VE45, VE46, VX14. **OWASP.** A07 (CWE-204, CWE-640, CWE-367).
 
 ---
 
@@ -1336,8 +1338,8 @@ i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wte
 
 **Decyzja.** (zmienia D22, uzupełnia D41)
 1. Budżet dzieli się na trzy rozłączne pule, z których żadna nie sięga do cudzej:
-   - **masowa, 50%**: wszystko, co obcy wywoła bez logowania (`verify-email`, `registration-attempt`, `account-locked`), `outbid` oraz reset
-     dla konta niepotwierdzonego (takie konta każdy może założyć);
+   - **masowa, 50%**: wszystko, co obcy wywoła bez logowania poza resetem potwierdzonego konta (`verify-email`, `registration-attempt`,
+     `account-locked`), `outbid` oraz reset dla konta niepotwierdzonego (takie konta każdy może założyć);
    - **odzyskiwanie, 25%**: `password-reset` dla kont potwierdzonych;
    - **powiadomienia, 25%**: reszta, czyli e-maile o bezpieczeństwie konta i sprzedaży.
 
@@ -1349,8 +1351,10 @@ i wygranej aukcji. `SecurityAlertsService` uznawał alert za wysłany także wte
 
 **Ograniczenie (SD44).** Atakujący nadal może wyczerpać pierwszą pulę rejestracjami, więc do północy UTC nowe konta nie dostaną linku.
 Zginą wtedy też ostrzeżenia o blokadzie konta, a blokada zostaje w dzienniku. Pulę resetów może wyczerpać tylko prośbami dla istniejących,
-potwierdzonych kont (3 na konto na 30 min), a pulę powiadomień tylko z kilkudziesięciu własnych potwierdzonych kont, np. zmianami hasła.
-Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`).
+potwierdzonych kont (3 na konto na 30 min), a pulę powiadomień tylko z własnych potwierdzonych kont: jedno konto wywoła zmianami hasła i MFA do 12
+e-maili na godzinę, więc pulę 125 (budżet 500) zużyje w około 10 godzin, a 11 kont w godzinę. Dzienny limit na adres tylko podniósłby liczbę
+potrzebnych kont, a każde z nich zakłada się za darmo.
+Wszystko to zobaczy administrator (`EMAIL_SUPPRESSED`). Budżet poniżej 4 zatrzymuje start aplikacji, bo któraś pula miałaby zero.
 
 **Odrzucone.** Reset w pierwszej puli dla wszystkich (rejestracje blokowałyby odzyskanie konta).
 

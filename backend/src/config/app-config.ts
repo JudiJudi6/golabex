@@ -127,8 +127,8 @@ function parseMail(
   const transport = required('MAIL_TRANSPORT');
   const budgetRaw = required('MAIL_DAILY_BUDGET');
   const dailyBudget = Number(budgetRaw);
-  if (budgetRaw !== '' && (!Number.isInteger(dailyBudget) || dailyBudget < 1)) {
-    fail('MAIL_DAILY_BUDGET', 'must be a positive integer', 'set MAIL_DAILY_BUDGET=500');
+  if (budgetRaw !== '' && (!Number.isInteger(dailyBudget) || dailyBudget < 4)) {
+    fail('MAIL_DAILY_BUDGET', 'must be an integer of at least 4', 'set MAIL_DAILY_BUDGET=500');
   }
   if (transport === 'mailpit') {
     if (nodeEnv !== 'development' && nodeEnv !== 'test') {
