@@ -1,3 +1,4 @@
+import type { StorageService } from '../auctions/storage.service.js';
 import type { PasswordsService } from '../auth/passwords.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
@@ -31,7 +32,7 @@ describe('seed-dev guards', () => {
 
   it('VX03 refuses to seed without an admin account', async () => {
     const prisma = { user: { findFirst: jest.fn().mockResolvedValue(null) } } as unknown as PrismaService;
-    const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService);
+    const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService, {} as StorageService);
     await expect(seed.seedAccounts('Zq8-local-demo-pass')).rejects.toThrow(SeedError);
   });
 
@@ -43,7 +44,7 @@ describe('seed-dev guards', () => {
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(breeder), findFirst: jest.fn().mockResolvedValue(admin) },
     } as unknown as PrismaService;
-    const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService);
+    const seed = new DevSeedService(prisma, {} as PasswordsService, {} as SecurityEventsService, {} as StorageService);
     await expect(seed.seedAuctions()).rejects.toThrow(SeedError);
   });
 });

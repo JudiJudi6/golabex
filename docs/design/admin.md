@@ -64,7 +64,9 @@ Kody wyjścia obu komend: 0 sukces, 1 błąd wykonania, 2 błąd użycia. Aliasy
   - E3 konta: dwóch kupujących (`buyer1@`, `buyer2@example.test`) i hodowca; rola `BREEDER` wyłącznie przez wniosek
     `APPROVED` z `decided_by` = istniejący admin i `decision_reason = 'seed-dev'` (D27),
   - E4 aukcje: `DRAFT`, `ACTIVE` (przyszłe `ends_at`), `ENDED_NO_BIDS`, `CANCELLED`, `BLOCKED` (z `blocked_reason`),
-    bez zdjęć (seed nie woła Supabase),
+    bez zdjęć,
+  - aukcje ze zdjęciami: pięć `ACTIVE` na około 14 dni, pliki z `backend/seed-photos` przez `toWebp` do bucketa z `.env`; wgrywane przed
+    transakcją, a przy błędzie Storage usuwane (exit 1, pozostałe części zostają),
   - E5 aukcja „ending soon”: `--ending-in <minuty>` (zakres 2-60, inaczej exit 2), nowa przy każdym uruchomieniu z opcją (D32 p.2),
   - E6 płatności: `AWAITING_PAYMENT` (`PENDING`, przyszły `due_at`), `PAID`, `UNPAID` (`EXPIRED`), każda z `payments`,
     `winner_id` i najwyższą ofertą.

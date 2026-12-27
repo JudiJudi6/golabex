@@ -1,5 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
+import { toWebp } from '../auctions/image.js';
+import { StorageService } from '../auctions/storage.service.js';
 import { passwordPolicyViolations } from '../auth/password-policy.js';
+import { ApiError } from '../common/errors/api-error.js';
 import type { AuctionStatus, PaymentStatus, PigeonBreed, PigeonSex, Prisma } from '../generated/prisma/client.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -51,10 +57,20 @@ export const SEED_SALES: readonly SeedSale[] = [
   { ringNumber: 'PL-0420-22-9010', breed: 'KING', sex: 'FEMALE', hatchYear: 2022, title: 'King hen, buyer did not pay', status: 'UNPAID', startingPrice: 20_000, durationHours: 72, endsInHours: -100, bids: [20_000, 25_000], payment: 'EXPIRED', dueInHours: -28 },
 ];
 
+type SeedPhotoAuction = SeedAuction & { description: string; photo: string };
+
+export const SEED_PHOTO_AUCTIONS: readonly SeedPhotoAuction[] = [
+  { ringNumber: 'PL-0420-24-9011', breed: 'RACING_HOMER', sex: 'MALE', hatchYear: 2024, title: 'Racing homer cock, popular with cats', description: 'Calm bird, used to pets. The cat is not included.', photo: 'cat-kiss.jpg', status: 'ACTIVE', startingPrice: 12_000, durationHours: 336, endsInHours: 335 },
+  { ringNumber: 'PL-0420-22-9012', breed: 'OTHER', sex: 'MALE', hatchYear: 2022, title: 'Bathroom guard, always on duty', description: 'Large cock with a strong stance. Needs his own bathroom.', photo: 'bathroom.jpg', status: 'ACTIVE', startingPrice: 69_000, durationHours: 336, endsInHours: 330 },
+  { ringNumber: 'PL-0420-23-9013', breed: 'OTHER', sex: 'FEMALE', hatchYear: 2023, title: 'Show hen in red, always watching', description: 'Known in every park. Confident in front of an audience.', photo: 'park.jpg', status: 'ACTIVE', startingPrice: 45_000, durationHours: 336, endsInHours: 325 },
+  { ringNumber: 'PL-0420-24-9014', breed: 'RACING_HOMER', sex: 'FEMALE', hatchYear: 2024, title: 'Racing homer hen with a loud voice', description: 'Healthy, vaccinated, ringed. Photographed with her best friend.', photo: 'cat-nap.jpg', status: 'ACTIVE', startingPrice: 18_000, durationHours: 336, endsInHours: 320 },
+  { ringNumber: 'PL-0420-21-9015', breed: 'MODENA', sex: 'MALE', hatchYear: 2021, title: 'Modena cock with a serious look', description: 'Experienced breeding cock. No filter was used in the photo.', photo: 'portrait.webp', status: 'ACTIVE', startingPrice: 30_000, durationHours: 336, endsInHours: 315 },
+];
+
 const SEED_DESCRIPTION = 'Demo auction created by seed-dev for local testing. Healthy, vaccinated, ringed.';
 export const SEED_BLOCK_REASON = 'Misleading description (seed-dev)';
 
-export type SeedReport = { part: 'accounts' | 'auctions' | 'payments' | 'ending-soon auction'; created: string[] };
+export type SeedReport = { part: 'accounts' | 'auctions' | 'payments' | 'ending-soon auction' | 'photo auctions'; created: string[] };
 
 const ENDING_IN_MINUTES = { min: 2, max: 60 } as const;
 const ENDING_SOON_RING_PREFIX = 'PL-0421-24-';
@@ -87,6 +103,7 @@ export class DevSeedService {
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordsService,
     private readonly events: SecurityEventsService,
+    private readonly storage: StorageService,
   ) {}
 
   async seedAccounts(password: string): Promise<SeedReport> {
@@ -174,6 +191,44 @@ export class DevSeedService {
     return { part: 'ending-soon auction', created: [ringNumber] };
   }
 
+  async seedPhotoAuctions(photosDir: string): Promise<SeedReport> {
+    const owners = await this.demoOwners();
+    const created = SEED_PHOTO_AUCTIONS.map((auction) => auction.ringNumber);
+    if ((await this.prisma.pigeon.count({ where: { ringNumber: { in: created } } })) > 0) {
+      return { part: 'photo auctions', created: [] };
+    }
+    const prepared: { auction: SeedPhotoAuction; id: string; storageKey: string; image: Buffer }[] = [];
+    for (const auction of SEED_PHOTO_AUCTIONS) {
+      const image = await toWebp(await readFile(join(photosDir, auction.photo)));
+      if (image === null) {
+        throw new SeedError(`Demo photo ${auction.photo} is not a valid image`);
+      }
+      const id = randomUUID();
+      prepared.push({ auction, id, storageKey: `${id}/${randomUUID()}.webp`, image });
+    }
+    const storageKeys = prepared.map(({ storageKey }) => storageKey);
+    try {
+      for (const { storageKey, image } of prepared) {
+        await this.storage.upload(storageKey, image);
+      }
+      await this.prisma.$transaction(async (tx) => {
+        const now = await this.databaseNow(tx);
+        for (const { auction, id, storageKey } of prepared) {
+          await this.createAuction(tx, auction, { ...owners, now, id, description: auction.description });
+          await tx.auctionPhoto.create({ data: { auctionId: id, storageKey, position: 1 } });
+        }
+        await this.events.record({ type: 'SEED_EXECUTED', severity: 'INFO', details: { part: 'photo-auctions', created } }, tx);
+      });
+    } catch (error) {
+      await this.storage.remove(storageKeys);
+      if (error instanceof ApiError) {
+        throw new SeedError('Photo auctions were not added: Supabase Storage rejected the upload; check the SUPABASE_* values in .env');
+      }
+      throw error;
+    }
+    return { part: 'photo auctions', created };
+  }
+
   private async demoOwners(): Promise<{ sellerId: string; adminId: string }> {
     const [breeder, admin] = await Promise.all([
       this.prisma.user.findUnique({ where: { email: SEED_BREEDER }, select: { id: true, role: true } }),
@@ -228,9 +283,9 @@ export class DevSeedService {
   private async createAuction(
     tx: Prisma.TransactionClient,
     auction: SeedAuction,
-    context: { sellerId: string; adminId: string; now: Date },
+    context: { sellerId: string; adminId: string; now: Date; id?: string; description?: string },
   ): Promise<string> {
-    const { sellerId, adminId, now } = context;
+    const { sellerId, adminId, now, id, description = SEED_DESCRIPTION } = context;
     const endsAt = auction.endsInHours === null ? null : new Date(now.getTime() + auction.endsInHours * HOUR_MS);
     const createdAt = new Date((endsAt ?? now).getTime() - (auction.durationHours + 1) * HOUR_MS);
     const pigeon = await tx.pigeon.create({
@@ -239,10 +294,11 @@ export class DevSeedService {
     });
     const record = await tx.auction.create({
       data: {
+        id,
         pigeonId: pigeon.id,
         sellerId,
         title: auction.title,
-        description: SEED_DESCRIPTION,
+        description,
         startingPrice: auction.startingPrice,
         currentPrice: auction.startingPrice,
         durationHours: auction.durationHours,

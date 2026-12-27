@@ -1,22 +1,43 @@
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import { hasImageSignature } from '../src/auctions/image.js';
+import { StorageService } from '../src/auctions/storage.service.js';
 import { PasswordsService } from '../src/auth/passwords.service.js';
-import { DevSeedService, SEED_AUCTIONS, SEED_BLOCK_REASON, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON, SEED_SALES } from '../src/cli/dev-seed.service.js';
+import { DevSeedService, SEED_AUCTIONS, SEED_BLOCK_REASON, SEED_BREEDER, SEED_BUYERS, SEED_DECISION_REASON, SEED_PHOTO_AUCTIONS, SEED_SALES, SeedError } from '../src/cli/dev-seed.service.js';
+import { ApiError } from '../src/common/errors/api-error.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SecurityEventsService } from '../src/security-events/security-events.service.js';
 import { accessCookie, Client, login, signedInAs } from './auth-helpers.js';
 import { createApp } from './create-app.js';
 
 const DEMO_PASSWORD = 'Zq8-local-demo-pass';
+const PHOTOS_DIR = join(process.cwd(), 'seed-photos');
 
 describe('seed-dev', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let seed: DevSeedService;
+  let uploaded: Map<string, Buffer>;
+  let failUploadAt: number;
 
   beforeEach(async () => {
     app = await createApp();
     prisma = app.get(PrismaService);
-    seed = new DevSeedService(prisma, app.get(PasswordsService), app.get(SecurityEventsService));
+    uploaded = new Map();
+    failUploadAt = Number.POSITIVE_INFINITY;
+    const storage = app.get(StorageService);
+    jest.spyOn(storage, 'upload').mockImplementation((key, body) => {
+      if (uploaded.size + 1 === failUploadAt) {
+        return Promise.reject(new ApiError('STORAGE_UNAVAILABLE'));
+      }
+      uploaded.set(key, body);
+      return Promise.resolve();
+    });
+    jest.spyOn(storage, 'remove').mockImplementation((keys) => {
+      keys.forEach((key) => uploaded.delete(key));
+      return Promise.resolve(true);
+    });
+    seed = new DevSeedService(prisma, app.get(PasswordsService), app.get(SecurityEventsService), storage);
   });
 
   afterEach(async () => {
@@ -101,6 +122,41 @@ describe('seed-dev', () => {
       expect(auction).toMatchObject({ status: sale.status, currentPrice: sale.bids.at(-1), bidCount: sale.bids.length });
       expect(auction.winnerId).toBe(auction.highestBidderId);
       expect(auction.bids).toHaveLength(sale.bids.length);
+    }
+  });
+
+  it('VX29 leaves no auction and no object behind when the storage rejects a photo', async () => {
+    await signedInAs(app, 'ADMIN');
+    await seed.seedAccounts(DEMO_PASSWORD);
+    const rings = { in: SEED_PHOTO_AUCTIONS.map((auction) => auction.ringNumber) };
+    failUploadAt = 3;
+    await expect(seed.seedPhotoAuctions(PHOTOS_DIR)).rejects.toThrow(SeedError);
+    expect(uploaded.size).toBe(0);
+    expect(await prisma.pigeon.count({ where: { ringNumber: rings } })).toBe(0);
+  });
+
+  it('VX29 seeds live auctions with uploaded photos once, also on top of older demo data', async () => {
+    await signedInAs(app, 'ADMIN');
+    await seed.seedAccounts(DEMO_PASSWORD);
+    await seed.seedAuctions();
+    await seed.seedPhotoAuctions(PHOTOS_DIR);
+    expect((await seed.seedPhotoAuctions(PHOTOS_DIR)).created).toEqual([]);
+    const auctions = await prisma.auction.findMany({
+      where: { pigeon: { ringNumber: { in: SEED_PHOTO_AUCTIONS.map((auction) => auction.ringNumber) } } },
+      select: { id: true, status: true, endsAt: true, photos: { select: { storageKey: true, position: true } } },
+    });
+    expect(auctions).toHaveLength(SEED_PHOTO_AUCTIONS.length);
+    expect(uploaded.size).toBe(SEED_PHOTO_AUCTIONS.length);
+    const guest = new Client(app);
+    for (const auction of auctions) {
+      expect(auction.status).toBe('ACTIVE');
+      expect((auction.endsAt?.getTime() ?? 0) > Date.now()).toBe(true);
+      expect(auction.photos).toHaveLength(1);
+      const storageKey = auction.photos[0]?.storageKey ?? '';
+      expect(storageKey.startsWith(`${auction.id}/`)).toBe(true);
+      const image = uploaded.get(storageKey) ?? Buffer.alloc(0);
+      expect(hasImageSignature(image) && image.subarray(8, 12).toString() === 'WEBP').toBe(true);
+      expect((await guest.get(`/auctions/${auction.id}`)).status).toBe(200);
     }
   });
 

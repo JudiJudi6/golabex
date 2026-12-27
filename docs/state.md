@@ -24,7 +24,7 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 
 Projekt jest skończony: wszystkie etapy E0-E9 są na `main` (PR #1-#11), CI zielone. Dalej prowadzi go zespół (od 2026-12-26).
 Raport do oddania to `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu), pokaz opisuje `docs/scenariusz-obrony.md`.
-Testy 2026-12-26: e2e 464/464, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
+Testy 2026-12-27: e2e 466/466, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
 Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
 `qa-*`; haseł nie ma w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
@@ -91,6 +91,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-27 | `seed-dev` dodaje pięć aukcji ze zdjęciami z `backend/seed-photos` (D32, VX29) |
 | 2026-12-26 | E9: raport Word generowany z `docs/raport.md` (D51), 10 diagramów, kontrola fragmentów i linków, scenariusz obrony z przebiegiem pokazu; wynik CI wpisany do `08` i `12` |
 | 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, P81, SD45; migracja przed podmianą kontenerów (D44 p.16); produkcja przyjmuje tylko jedną nazwę domeny (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
 | 2026-12-26 | E0b i E8: CI (D43), compose produkcyjny (D44), odchudzone obrazy (D50), druga runda poprawek po przeglądzie (D46-D49), trzy pule budżetu e-maili (D48) |
@@ -105,7 +106,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-25 | E5 T8-T9 (frontend): `BidPanel`, `BidForm`, `BidHistory`, `use-live-auction.ts`, `/account/bids` |
 | 2026-12-25 | E5 T1-T7 (backend): moduły `bids` i `realtime`, throttler `user` (D38), e-mail `outbid`, `SUSPICIOUS_BID`, `seed-dev --ending-in` |
 | 2026-12-25 | E4 zamknięty (T11): `/review` (wyścig publikacji z blokadą konta P65, `null` w edycji P66), `/cso` (limit slotów uploadu na użytkownika P67, SD39), test V33 na surowy SQL, `/design-review` (dwie poprawki), `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`; README po angielsku |
-| 2026-12-25 | E4 T10e-T10f (frontend): `/breeder/auctions/new`, `/breeder/auctions/[id]/edit` (`PhotoManager`, ekran blokady DE11), `/breeder/auctions`, `/admin/auctions`, `/admin/auctions/[id]`; `auction-form.ts`, `photo-upload.ts`, `titleFromHistory` z testami; tekst modala blokady użytkownika |
 
 ## Mapa repo
 
