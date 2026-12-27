@@ -824,6 +824,9 @@ dane testowe i e2e na tej samej bazie co aplikacja to długi czas do pierwszego 
    płatności), idempotentny per część, każda część w jednej transakcji; opcja `--ending-in <minuty>` (2-60) dodaje przy
    każdym uruchomieniu nową aukcję „kończącą się wkrótce” (bez opcji nie powstaje: jednorazowa byłaby po kilku minutach
    nieprzydatna do pokazu, zmiana w E5); zapisuje `SEED_EXECUTED`, nie wypisuje haseł (CEO-2, DX-7, DX-8).
+   Zmiana 2026-12-27: osobna część dodaje pięć aukcji ze zdjęciami. Pliki są w `backend/seed-photos` (publiczne, bez metadanych) i idą tą samą
+   drogą co upload użytkownika: `toWebp`, a potem prywatny bucket z `.env` danej osoby. Wspólne obiekty w jednym buckecie odrzucone: wymagałyby
+   tych samych kluczy u wszystkich, a usunięcie zdjęcia u jednej osoby kasowałoby je u reszty. Błąd Storage nie zostawia aukcji ani obiektów.
 3. Bazy `golabex_test` i `golabex_shadow` (D16); konfiguracja e2e odmawia startu, gdy baza nie jest `golabex_test`
    (DX-5). `golabex_test_2` (E5) pozwala uruchomić drugą połowę e2e równolegle: `E2E_SECOND_SHARD=1 … --shard=2/2`.
 4. Kody wyjścia CLI: 0 sukces, 1 błąd wykonania, 2 błąd użycia; aliasy `env:init`, `cli:create-admin`,

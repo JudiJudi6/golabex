@@ -1,15 +1,18 @@
 import 'reflect-metadata';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { StorageService } from '../auctions/storage.service.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { type AppConfig, parseConfig } from '../config/app-config.js';
 import { ConfigModule } from '../config/config.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { SecurityEventsModule } from '../security-events/security-events.module.js';
-import { assertSeedAllowed, assertSeedPassword, DevSeedService, parseEndingIn, SeedError } from './dev-seed.service.js';
+import { assertSeedAllowed, assertSeedPassword, DevSeedService, parseEndingIn, SeedError, type SeedReport } from './dev-seed.service.js';
 
 const USAGE = 'Usage: node dist/cli/seed-dev.js [--ending-in <2-60 minutes>]  (demo password from SEED_DEMO_PASSWORD)';
+const PHOTOS_DIR = join(__dirname, '../../seed-photos');
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
@@ -20,7 +23,7 @@ class SeedModule {
     return {
       module: SeedModule,
       imports: [ConfigModule.register(config), PrismaModule, SecurityEventsModule],
-      providers: [PasswordsService, DevSeedService],
+      providers: [PasswordsService, StorageService, DevSeedService],
     };
   }
 }
@@ -32,6 +35,10 @@ function endingInOption(): number | null | undefined {
   } catch {
     return undefined;
   }
+}
+
+function print(report: SeedReport): void {
+  console.log(report.created.length === 0 ? `already seeded: ${report.part}` : `seeded ${report.part}: ${report.created.join(', ')}`);
 }
 
 async function run(): Promise<number> {
@@ -51,13 +58,13 @@ async function run(): Promise<number> {
     const app = await NestFactory.createApplicationContext(SeedModule.register(parsed.config), { logger: ['error'] });
     try {
       const seed = app.get(DevSeedService);
-      const reports = [await seed.seedAccounts(password), await seed.seedAuctions(), await seed.seedPayments()];
+      print(await seed.seedAccounts(password));
+      print(await seed.seedAuctions());
+      print(await seed.seedPayments());
       if (endingIn !== null) {
-        reports.push(await seed.seedEndingSoon(endingIn));
+        print(await seed.seedEndingSoon(endingIn));
       }
-      for (const report of reports) {
-        console.log(report.created.length === 0 ? `already seeded: ${report.part}` : `seeded ${report.part}: ${report.created.join(', ')}`);
-      }
+      print(await seed.seedPhotoAuctions(PHOTOS_DIR));
       return EXIT_OK;
     } finally {
       await app.close();

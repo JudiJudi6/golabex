@@ -18,10 +18,14 @@ type AuctionImageProps = {
   src: string | null;
   alt: string;
   className?: string;
+  uncropped?: boolean;
   onBroken?: () => void;
 };
 
-export function AuctionImage({ src, alt, className = '', onBroken }: AuctionImageProps) {
+const CROPPED = 'aspect-[4/3] w-full object-cover object-[50%_10%]';
+const UNCROPPED = 'mx-auto max-h-[65vh] max-w-full';
+
+export function AuctionImage({ src, alt, className = '', uncropped = false, onBroken }: AuctionImageProps) {
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
 
   if (src === null || src === brokenSrc) {
@@ -31,7 +35,7 @@ export function AuctionImage({ src, alt, className = '', onBroken }: AuctionImag
     <img
       src={src}
       alt={alt}
-      className={`aspect-[4/3] w-full bg-primary-soft object-cover ${className}`}
+      className={`bg-primary-soft ${uncropped ? UNCROPPED : CROPPED} ${className}`}
       onError={() => {
         setBrokenSrc(src);
         onBroken?.();

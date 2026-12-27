@@ -54,7 +54,8 @@ tłach. `warning` i `success` zmienione przy przeglądzie (DES-17). `/design-rev
 Przycisk (primary/secondary/danger), pole formularza z widoczną etykietą i błędem pod polem, karta aukcji (zdjęcie
 4:3, tytuł, cena, licznik czasu, liczba ofert), odznaka statusu, licznik czasu, tabela (panel admina), toast
 (`role="status"`), modal (pułapka focusu, powrót focusu), szkielety ładowania kart i tabel. Placeholder zdjęcia:
-inline SVG sylwetki gołębia na `primary-soft`, 4:3, `alt="No photo"` (DES-11). Zdjęcia zwykłym `<img>`, bez
+inline SVG sylwetki gołębia na `primary-soft`, 4:3, `alt="No photo"` (DES-11). Kadr 4:3 trzyma się góry zdjęcia
+(`object-position: 50% 10%`), bo w pionowych zdjęciach głowa gołębia jest wysoko, a środek kadru ją ucinał. Zdjęcia zwykłym `<img>`, bez
 `next/image`; `onError` → jedno ponowne pobranie `GET /auctions/:id` i podmiana URL (DES-12).
 
 ## 4. Tailwind 4
@@ -121,7 +122,8 @@ zaczynająca się od jednego `/` (odrzuca `//evil`, `https://`).
 
 Blok oferty, historia i `/account/bids` po przeglądzie E5: `bidding.md` §12 (DB1-DB12); treść niżej jest z nim zgodna.
 
-**Układ.** Desktop w dwóch kolumnach. Lewa: galeria (4:3, miniatury, przyciski i strzałki), dane gołębia (numer
+**Układ.** Desktop w dwóch kolumnach. Lewa: galeria (4:3, miniatury, przyciski i strzałki; klik w zdjęcie otwiera je
+w całości, bez przycięcia, w `Dialog` z `lightbox`: Esc, „Close” i klik w tło zamykają, strzałki zmieniają zdjęcie), dane gołębia (numer
 obrączki w Plex Mono, rasa, płeć, rok wylęgu, `displayName` sprzedawcy), opis jako zwykły tekst. Prawa, przyklejona:
 odznaka statusu, cena (32 px), licznik i liczba ofert, blok oferty, podpowiedź „Bids in the last 2 min extend the
 auction by 2 min”, historia na żywo (5 ostatnich, „Show all N bids” w dialogu). Mobile: galeria pierwsza, dolny
