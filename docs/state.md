@@ -91,6 +91,7 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 
 | Data | Co |
 |---|---|
+| 2026-12-27 | strona aukcji: klik w zdjęcie otwiera je w całości; kadr 4:3 trzyma się góry zdjęcia, więc nie ucina głowy (`design/ui.md` §3, §7) |
 | 2026-12-27 | `seed-dev` dodaje pięć aukcji ze zdjęciami z `backend/seed-photos` (D32, VX29) |
 | 2026-12-26 | E9: raport Word generowany z `docs/raport.md` (D51), 10 diagramów, kontrola fragmentów i linków, scenariusz obrony z przebiegiem pokazu; wynik CI wpisany do `08` i `12` |
 | 2026-12-26 | E8: `11` §7 wykonane w całości na osobnym stosie (kopia, odtworzenie do nowej bazy, aktualizacja, wycofanie, rotacja, retencja), P80, P81, SD45; migracja przed podmianą kontenerów (D44 p.16); produkcja przyjmuje tylko jedną nazwę domeny (VE51); `/qa` i CSP na wszystkich trasach (VX06) |
@@ -105,7 +106,6 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | 2026-12-25 | E5 zamknięty (T10): `/qa` w dwóch przeglądarkach, `/design-review`, `/review` (stan płatności w publicznym `status`, D39, P68), `/cso` (limit `join` per IP, P69, SD40), dokumentacja |
 | 2026-12-25 | E5 T8-T9 (frontend): `BidPanel`, `BidForm`, `BidHistory`, `use-live-auction.ts`, `/account/bids` |
 | 2026-12-25 | E5 T1-T7 (backend): moduły `bids` i `realtime`, throttler `user` (D38), e-mail `outbid`, `SUSPICIOUS_BID`, `seed-dev --ending-in` |
-| 2026-12-25 | E4 zamknięty (T11): `/review` (wyścig publikacji z blokadą konta P65, `null` w edycji P66), `/cso` (limit slotów uploadu na użytkownika P67, SD39), test V33 na surowy SQL, `/design-review` (dwie poprawki), `08`, `09`, `12`, `fragmenty-kodu.md`, `scenariusz-obrony.md`, `raport.md`; README po angielsku |
 
 ## Mapa repo
 

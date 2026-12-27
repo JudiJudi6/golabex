@@ -228,9 +228,16 @@ export function StatusBadge({ tone, children }: { tone: BadgeTone; children: Rea
   );
 }
 
-type DialogProps = { open: boolean; title: string; onClose: () => void; returnFocus?: RefObject<HTMLElement | null>; children: ReactNode };
+type DialogProps = {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
+  lightbox?: boolean;
+  children: ReactNode;
+};
 
-export function Dialog({ open, title, onClose, returnFocus, children }: DialogProps) {
+export function Dialog({ open, title, onClose, returnFocus, lightbox = false, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -253,11 +260,14 @@ export function Dialog({ open, title, onClose, returnFocus, children }: DialogPr
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      closedby={lightbox ? 'any' : 'closerequest'}
       onClose={() => {
         onClose();
         (returnFocus?.current ?? opener.current)?.focus();
       }}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-6 text-text shadow-[0_4px_12px_rgb(28_36_48/0.15)] backdrop:bg-text/40"
+      className={`m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface text-text shadow-[0_4px_12px_rgb(28_36_48/0.15)] ${
+        lightbox ? 'max-w-4xl p-4 backdrop:bg-text/80' : 'max-w-lg p-6 backdrop:bg-text/40'
+      }`}
     >
       {open ? (
         <div className="flex flex-col gap-4">
