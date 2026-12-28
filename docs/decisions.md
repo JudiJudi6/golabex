@@ -1453,3 +1453,20 @@ instalacja pandoc i LibreOffice na komputerze każdego członka zespołu (różn
 **OWASP.** A03 (narzędzia przypięte i odcięte od sieci).
 
 ---
+
+## D52 - Nowy, krótszy raport końcowy obok dotychczasowego -> PRZYJĘTE (2026-12-28, decyzja użytkownika)
+
+**Problem.** Dotychczasowy raport (D51) ma 52 strony. Potrzebny jest krótszy tekst napisany od nowa, ułożony według zagrożeń.
+
+**Decyzja.**
+1. Nowy raport to `docs/raport-koncowy.md` i `docs/raport-koncowy.docx`: około 20 stron w sumie, bez załączników. Najważniejsze tabele są w tekście, pełne rejestry zostają w `docs/`.
+2. `docs/raport.md`, `docs/raport.docx` i generator z D51 zostają bez zmian. D51 dotyczy tylko ich.
+3. Odnośniki do kodu wskazują commit `5be0831`. Po zmianie opisywanego kodu trzeba zaktualizować fragmenty i odnośniki.
+4. Plik Word zbudowano jednorazowo skryptem spoza repozytorium. Dalsze poprawki trzeba wprowadzać w obu plikach.
+5. Przed oddaniem w repozytorium zostaje jeden raport (PDF §9).
+
+**Odrzucone.** Zastąpienie starego raportu od razu (użytkownik chce na razie nowy plik). Pełne tabele w załącznikach A-H: razem 42 strony, za długo.
+
+**Weryfikacja.** Liczba stron z Worda, przegląd stron po eksporcie do PDF, kontrola istnienia plików i zakresów wierszy w commicie `5be0831`.
+
+---

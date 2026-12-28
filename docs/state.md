@@ -23,19 +23,21 @@ następny krok bez pytania o cokolwiek; jeśli nie może, ten plik jest niekompl
 ## Gdzie jesteśmy
 
 Projekt jest skończony: wszystkie etapy E0-E9 są na `main` (PR #1-#11), CI zielone. Dalej prowadzi go zespół (od 2026-12-26).
-Raport do oddania to `docs/raport.docx` (52 strony, 40 tabel, 10 rysunków, 22 fragmenty kodu), pokaz opisuje `docs/scenariusz-obrony.md`.
+Są dwa raporty: nowy `docs/raport-koncowy.docx` (20 stron, D52) i starszy `docs/raport.docx` (52 strony, D51); do oddania zostaje jeden. Pokaz opisuje `docs/scenariusz-obrony.md`.
 Testy 2026-12-27: e2e 466/466, backend unit 264, frontend 181, testy skryptów 45 (1 pominięty na Windows), lint i typecheck czyste; E9 nie zmienia kodu aplikacji.
-Kontenery lokalne (`http://localhost:8080`) są z `1ca4b92`; późniejsza zmiana kodu dotyczy tylko walidacji konfiguracji produkcyjnej.
+Kontenery na maszynie, na której powstał projekt, są z `1ca4b92`. Późniejsze zmiany (galeria zdjęć, `seed-dev` ze zdjęciami, walidacja konfiguracji produkcyjnej) wymagają przebudowania obrazów.
 Konta w bazie dev (syntetyczne, `@example.test`): `qa-e4-{breeder,buyer,admin}-0f7c8`, `qa-e8-admin-1`, `qa-e8-new-1798291705` i starsze
 `qa-*`; haseł nie ma w repozytorium. Aukcje „QA sale …” i jedna `PAID` ze sztuczną sesją `cs_test_qa…` to dane z /qa.
 
 ## W toku
 
-Nic.
+Nowy raport końcowy: `docs/raport-koncowy.md` i `docs/raport-koncowy.docx` (20 stron w sumie, bez załączników). Napisany według `docs/plan-raportu.md` (D52). Otwarte: fazy 5 i 6 oraz dwa punkty fazy 1 (ponowne testy i ponowna analiza podatności).
 
 ## Następny krok
 
-Nic obowiązkowego. Opcjonalnie: poprawki wyglądu frontendu (zasady w `docs/design/ui.md`, ekrany w `frontend/app`, sprawdzenie przez
+Faza 5 z `docs/plan-raportu.md`: zespół czyta nowy raport i uzupełnia podział prac w rozdziale 9, w obu plikach (`.docx` i `.md`).
+
+Opcjonalnie: poprawki wyglądu frontendu (zasady w `docs/design/ui.md`, ekrany w `frontend/app`, sprawdzenie przez
 `/design-review`, `pnpm lint` i `pnpm --filter frontend test`).
 
 Od E6 backend nie startuje bez `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` (R10). Testy ich nie potrzebują.
@@ -47,11 +49,12 @@ Jeden commit na zadanie, po angielsku. Pytania do użytkownika tylko krytyczne (
 
 | Sprawa | Opcje / co potrzebne | Od |
 |---|---|---|
-| Podział prac w zespole | kto odpowiada za obszary A, B i C (`14`); w raporcie, rozdział 11, jest „do uzupełnienia” (po wpisaniu: `node docs/report/build.mjs --skip-diagrams`). Decyzja z 2026-12-24: zespół przejmuje gotowy projekt i wtedy ustala podział i autorstwo commitów (PDF §8) | 2026-12-23 |
-| Nazwiska zespołu w `docs/raport.md` | nazwiska są na stronie tytułowej raportu, a repozytorium jest publiczne: zostawić czy wpisać tylko w pliku oddawanym na platformę | 2026-12-24 |
+| Nowy raport końcowy | podział prac w rozdziale 9 (`[DO UZUPEŁNIENIA]`); przed oddaniem decyzja, który raport zostaje w repozytorium (D51, D52) | 2026-12-28 |
+| Podział prac w zespole | kto odpowiada za obszary A, B i C (`14`); w starszym raporcie, rozdział 11, też jest „do uzupełnienia” (po wpisaniu tam: `node docs/report/build.mjs --skip-diagrams`). Decyzja z 2026-12-24: zespół przejmuje gotowy projekt i wtedy ustala podział i autorstwo commitów (PDF §8) | 2026-12-23 |
+| Nazwiska zespołu w raportach | nazwiska są na stronach tytułowych obu raportów, a repozytorium jest publiczne: zostawić czy wpisać tylko w pliku oddawanym na platformę | 2026-12-24 |
 | Resend (tylko produkcja) | lokalnie e-maile idą do Mailpit (`MAIL_TRANSPORT=mailpit`); `RESEND_API_KEY`, `MAIL_FROM`, `SECURITY_ALERT_EMAIL` potrzebne dopiero przy `MAIL_TRANSPORT=resend` | 2026-12-23 |
 | Ustawienia GitHuba | CI jest zielone, więc można włączyć: ochrona `main` z wymaganymi sprawdzeniami i alerty Dependabota | 2026-12-26 |
-| Zasady użycia AI na przedmiocie | rozdział 11 raportu i commity mówią, że kod i dokumentacja powstawały z Claude Code; sprawdzić, czy prowadzący tego nie ogranicza | 2026-12-26 |
+| Zasady użycia AI na przedmiocie | rozdział 11 starszego raportu i commity mówią (nowy raport o tym nie wspomina), że kod i dokumentacja powstawały z Claude Code; sprawdzić, czy prowadzący tego nie ogranicza | 2026-12-26 |
 
 Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repozytorium ani issue.
 
@@ -116,7 +119,9 @@ Wspólne klucze testowe zespół przekazuje prywatnym kanałem, nigdy przez repo
 | `.env.example` | lista zmiennych bez wartości |
 | `docs/` | dokumentacja projektowa, analiza bezpieczeństwa, scenariusz obrony |
 | `docs/design/` | projekty funkcji: `auth`, `auctions`, `bidding`, `payments`, `uploads`, `notifications`, `admin`, `ui` |
-| `docs/raport.md`, `docs/raport.docx` | raport końcowy: źródło i plik do oddania |
+| `docs/raport.md`, `docs/raport.docx` | starszy raport końcowy: źródło i wygenerowany plik (D51) |
+| `docs/wymagania-projektu.md`, `docs/plan-raportu.md` | lista celów z zadania i plan nowego raportu |
+| `docs/raport-koncowy.md`, `docs/raport-koncowy.docx` | nowy raport końcowy (D52) |
 | `docs/report/` | generator raportu: `build.mjs`, filtr pandoc, style Word, obraz z LibreOffice (D51) |
 | `docs/diagrams/` | źródło PlantUML (`przypadki-uzycia.puml`) i generowane PNG |
 | `docs/zrodla/` | streszczenia OWASP Top 10:2025, API Top 10, ASVS 5.0 |
